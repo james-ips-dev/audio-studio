@@ -18,9 +18,9 @@ export interface RotaryKnobProps {
 }
 
 const SIZE_MAP = {
-  sm: { px: 42, stroke: 3.2, fontSize: 'text-[10px]' },
-  md: { px: 54, stroke: 3.8, fontSize: 'text-[11px]' },
-  lg: { px: 68, stroke: 4.4, fontSize: 'text-xs' },
+  sm: { px: 63, stroke: 4.2, fontSize: 'text-[10px]' },
+  md: { px: 81, stroke: 5.0, fontSize: 'text-[11px]' },
+  lg: { px: 102, stroke: 5.8, fontSize: 'text-xs' },
 } as const;
 
 // Angles in degrees: -135 deg (7:30) to +135 deg (4:30) -> 270 deg total sweep
@@ -259,7 +259,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
   return (
     <div
       ref={rootRef}
-      className={`inline-flex flex-col items-center select-none touch-none-control ${
+      className={`inline-flex flex-col items-center min-w-0 max-w-full select-none touch-none-control ${
         disabled ? 'opacity-40 pointer-events-none' : 'cursor-ns-resize'
       }`}
       onPointerDown={handlePointerDown}
@@ -269,8 +269,13 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
       onDoubleClick={handleReset}
       title={`${label}: ${displayString} (Drag or Scroll • Hold Shift for 10× Fine • Double-click to Reset)`}
     >
-      <div className="relative flex items-center justify-center">
-        <svg width={px} height={px} className="overflow-visible">
+      <div className="relative flex items-center justify-center max-w-full">
+        <svg
+          width={px}
+          height={px}
+          viewBox={`0 0 ${px} ${px}`}
+          className="max-w-full h-auto overflow-visible"
+        >
           {/* Background sweep arc */}
           <path
             d={describeArc(center, center, radius, START_ANGLE, END_ANGLE)}

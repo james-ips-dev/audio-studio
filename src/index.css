@@ -70,6 +70,26 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
+html {
+  font-size: clamp(11px, 1.25vw, 24px);
+}
+
+/* Fluid viewport-responsive font scaling (resizes smoothly instead of wrapping) */
+[class*="text-[7px]"],
+[class*="text-[7.5px]"] { font-size: clamp(7px, 0.58vw, 11.5px) !important; }
+[class*="text-[8px]"] { font-size: clamp(8px, 0.65vw, 12.5px) !important; }
+[class*="text-[8.5px]"] { font-size: clamp(8.5px, 0.69vw, 13.2px) !important; }
+[class*="text-[9px]"] { font-size: clamp(9px, 0.73vw, 14px) !important; }
+[class*="text-[9.5px]"] { font-size: clamp(9.5px, 0.77vw, 14.8px) !important; }
+[class*="text-[10px]"] { font-size: clamp(10px, 0.81vw, 15.6px) !important; }
+[class*="text-[11px]"] { font-size: clamp(11px, 0.89vw, 17.2px) !important; }
+[class*="text-[12px]"] { font-size: clamp(12px, 0.97vw, 18.7px) !important; }
+
+/* Prevent button text from wrapping onto multiple lines during resize */
+button {
+  white-space: nowrap;
+}
+
 /* Host shell monospace typography helper */
 .font-studio-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;

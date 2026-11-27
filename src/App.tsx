@@ -2,13 +2,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from './core/useTranslation';
 import { audioGuard } from './core/audioGuard';
 import { DEFAULT_INSTRUMENT_ID, INSTRUMENT_REGISTRY } from './core/registry';
+import {
+  StudioHostContext,
+  type StudioTheme,
+} from './core/StudioHostContext';
 import type { InstrumentHandle } from './core/types';
 import { useGlobalRangePrecision } from './core/useGlobalRangePrecision';
 
 const LAST_ACTIVE_TAB_KEY = 'studio_suite_last_active_tab';
 const STUDIO_THEME_KEY = 'studio_suite_theme';
-
-type StudioTheme = 'light' | 'soft-light' | 'soft-dark' | 'dark';
 
 const STUDIO_THEMES: ReadonlyArray<{
   value: StudioTheme;
@@ -60,7 +62,7 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<StudioTheme>(getInitialTheme);
   const [isSwitching, setIsSwitching] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [panicFlashing, setPanicFlashing] = useState<boolean>(false);
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [audioStatus, setAudioStatus] = useState(() =>
     audioGuard.getStatusSnapshot()
   );
@@ -97,14 +99,6 @@ export const App: React.FC = () => {
   // Callback passed to the mounted instrument to register its lifecycle handle
   const registerHandle = useCallback((handle: InstrumentHandle) => {
     currentHandleRef.current = handle;
-  }, []);
-
-  const handleGlobalPanic = useCallback(() => {
-    setPanicFlashing(true);
-    window.setTimeout(() => setPanicFlashing(false), 450);
-    if (currentHandleRef.current?.panic) {
-      currentHandleRef.current.panic();
-    }
   }, []);
 
   /**
@@ -232,113 +226,140 @@ export const App: React.FC = () => {
           })}
         </nav>
 
-        {/* Right Utility Slot: !PANIC, Audio Isolation Telemetry, Theme Toggle, Language Toggle & Fullscreen Toggle */}
+        {/* Right Utility Slot: Unified Settings Menu */}
         <div className="flex items-center gap-1.5">
-          {/* Global !PANIC All Notes Off Button */}
-          <button
-            type="button"
-            onClick={handleGlobalPanic}
-            title={
-              language === 'ja'
-                ? '緊急オールノートオフ (!PANIC)：すべての発音・ディレイ残響・暴走フィードバックを即座に停止します'
-                : 'Emergency All Notes Off (!PANIC): Immediately kills all active voices, resonant tails & delay feedback'
-            }
-            className={`h-6 px-2 rounded flex items-center justify-center font-studio-mono text-[10px] font-extrabold border transition-all cursor-pointer ${
-              panicFlashing
-                ? 'bg-rose-500 text-black border-white scale-105 shadow-[0_0_14px_#F43F5E]'
-                : 'bg-rose-500/20 hover:bg-rose-500 hover:text-black border-rose-500/50 text-rose-300'
-            }`}
-          >
-            !PANIC
-          </button>
-
-          <div
-            className="hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#10131C] border border-white/[0.07] font-studio-mono text-[10px]"
-            title={
-              language === 'ja'
-                ? '単一のAudioContextを保ち、切替時のノイズや過負荷を完全に防止します'
-                : 'Enforces single active AudioContext and 20ms click-free teardown on switch'
-            }
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isSwitching
-                  ? 'bg-amber-400 animate-ping'
-                  : audioStatus.runningCount > 0
-                    ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]'
-                    : 'bg-gray-500'
-              }`}
-            />
-            <span className="text-gray-300 tracking-wider">
-              {isSwitching
-                ? t('shell.teardown', 'TEARDOWN • SWITCHING...')
-                : audioStatus.runningCount > 0
-                  ? `${t('shell.audioActive', 'AUDIO ISOLATED • ACTIVE')} (${Math.round((audioStatus.sampleRate ?? 48000) / 1000)}kHz)`
-                  : t('shell.audioIsolated', 'AUDIO ISOLATED • READY')}
-            </span>
-          </div>
-
-          {/* 4-Mode Theme Selector Dropdown */}
-          <select
-            aria-label={language === 'ja' ? 'テーマ選択' : 'Select Studio Theme'}
-            value={theme}
-            onChange={(e) => setTheme(e.target.value as StudioTheme)}
-            title={
-              language === 'ja'
-                ? 'スタジオのカラーテーマを選択'
-                : 'Select Studio Color Theme'
-            }
-            className="h-6 px-2 rounded bg-[#10131C] hover:bg-white/10 border border-white/[0.12] text-amber-300 font-studio-mono text-[10px] font-bold transition-all cursor-pointer shadow-xs outline-none"
-          >
-            {STUDIO_THEMES.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {language === 'ja' ? opt.labelJa : opt.labelEn}
-              </option>
-            ))}
-          </select>
-
-          {/* Language Toggle Button [EN | 日本語] */}
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            title={
-              language === 'en'
-                ? '日本語に切り替え（ツールチップ・操作説明を翻訳）'
-                : 'Switch to English (Tooltips & labels in English)'
-            }
-            className="h-6 px-2 rounded flex items-center justify-center bg-[#10131C] hover:bg-white/10 border border-white/[0.12] text-sky-300 hover:text-white font-studio-mono text-[10px] font-bold transition-all cursor-pointer shadow-xs"
-          >
-            🌐 {language === 'en' ? 'EN / 日本語' : '日本語 / EN'}
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            title={
-              isFullscreen
-                ? t('shell.fullscreen', 'Exit Fullscreen')
-                : t('shell.fullscreen', 'Enter Fullscreen')
-            }
-            className="h-6 w-6 rounded flex items-center justify-center bg-[#10131C] hover:bg-white/10 border border-white/[0.08] text-gray-300 hover:text-white text-xs transition-colors cursor-pointer"
-          >
-            ⛶
-          </button>
+          {activeInstrumentId !== 'groovebox' && (
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              title={language === 'ja' ? 'スタジオ設定メニュー' : 'Studio Settings Menu'}
+              className="h-6 px-2.5 rounded flex items-center justify-center gap-1 bg-[#10131C] hover:bg-white/10 border border-white/[0.14] text-gray-200 hover:text-white font-studio-mono text-[10px] font-bold transition-all cursor-pointer"
+            >
+              ⚙️ {language === 'ja' ? 'メニュー' : 'MENU'}
+            </button>
+          )}
         </div>
       </header>
 
+      {/* Unified Host Studio Settings Modal */}
+      {menuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setMenuOpen(false)}
+        >
+          <div
+            className="max-w-sm w-full rounded-xl border border-white/15 bg-[#151821] p-4 shadow-2xl space-y-3 font-studio-mono"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-2">
+              <span className="text-xs font-bold text-white uppercase">
+                ⚙️ {language === 'ja' ? 'スタジオ設定' : 'STUDIO SETTINGS'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="text-xs text-gray-400 hover:text-white cursor-pointer px-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Audio Telemetry */}
+            <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-black/40 border border-white/10 text-[10px]">
+              <span className="text-gray-400">AUDIO ENGINE</span>
+              <span className="flex items-center gap-1.5 text-gray-200 font-bold">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isSwitching
+                      ? 'bg-amber-400 animate-ping'
+                      : audioStatus.runningCount > 0
+                        ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]'
+                        : 'bg-gray-500'
+                  }`}
+                />
+                {isSwitching
+                  ? t('shell.teardown', 'TEARDOWN...')
+                  : audioStatus.runningCount > 0
+                    ? `${t('shell.audioActive', 'ACTIVE')} (${Math.round((audioStatus.sampleRate ?? 48000) / 1000)}kHz)`
+                    : t('shell.audioIsolated', 'ISOLATED • READY')}
+              </span>
+            </div>
+
+            {/* 4-Mode Theme Selector */}
+            <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-black/40 border border-white/10 text-[10px]">
+              <span className="text-gray-400">
+                {language === 'ja' ? 'カラーテーマ' : 'COLOR THEME'}
+              </span>
+              <select
+                aria-label={language === 'ja' ? 'テーマ選択' : 'Select Studio Theme'}
+                value={theme}
+                onChange={(e) => setTheme(e.target.value as StudioTheme)}
+                className="h-7 px-2 rounded bg-[#10131C] border border-white/15 text-amber-300 font-bold cursor-pointer outline-none"
+              >
+                {STUDIO_THEMES.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {language === 'ja' ? opt.labelJa : opt.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Language Toggle */}
+            <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-black/40 border border-white/10 text-[10px]">
+              <span className="text-gray-400">
+                {language === 'ja' ? '言語 / LANGUAGE' : 'LANGUAGE'}
+              </span>
+              <button
+                type="button"
+                onClick={toggleLanguage}
+                className="h-7 px-2.5 rounded bg-[#10131C] hover:bg-white/10 border border-white/15 text-sky-300 font-bold cursor-pointer"
+              >
+                🌐 {language === 'en' ? 'EN / 日本語' : '日本語 / EN'}
+              </button>
+            </div>
+
+            {/* Fullscreen Toggle */}
+            <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-black/40 border border-white/10 text-[10px]">
+              <span className="text-gray-400">DISPLAY</span>
+              <button
+                type="button"
+                onClick={() => {
+                  toggleFullscreen();
+                  setMenuOpen(false);
+                }}
+                className="h-7 px-2.5 rounded bg-[#10131C] hover:bg-white/10 border border-white/15 text-gray-200 font-bold cursor-pointer"
+              >
+                ⛶ {isFullscreen ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ====================================================================
-          WORKSPACE VIEWPORT: calc(100vh - 36px) Hosting Active Instrument
+          WORKSPACE VIEWPORT: Flex-1 Hosting Active Instrument (Zero Clipping)
           ==================================================================== */}
-      <div
-        className="w-full overflow-hidden relative"
-        style={{ height: 'calc(100dvh - 36px)' }}
+      <StudioHostContext.Provider
+        value={{
+          theme,
+          setTheme,
+          language,
+          toggleLanguage,
+          isFullscreen,
+          toggleFullscreen,
+          audioRunningCount: audioStatus.runningCount,
+          audioSampleRate: audioStatus.sampleRate,
+          isSwitching,
+        }}
       >
-        <ActiveComponent
-          key={activeInstrument.id}
-          registerHandle={registerHandle}
-          storageNamespace={`suite_${activeInstrument.id}`}
-        />
-      </div>
+        <div className="flex-1 min-h-0 w-full overflow-hidden relative">
+          <ActiveComponent
+            key={activeInstrument.id}
+            registerHandle={registerHandle}
+            storageNamespace={`suite_${activeInstrument.id}`}
+          />
+        </div>
+      </StudioHostContext.Provider>
     </div>
   );
 };

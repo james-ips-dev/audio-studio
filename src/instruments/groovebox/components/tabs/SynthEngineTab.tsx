@@ -47,6 +47,151 @@ const FILTER_TYPES: FilterType[] = ['lp12', 'lp24', 'bp12', 'hp12', 'notch'];
 const LFO_WAVES: LfoWave[] = ['sine', 'triangle', 'saw', 'square', 'sample-hold'];
 const LFO_DIVISIONS: Subdivision[] = ['1/4', '1/8', '1/16', '1/32', '1/4T', '1/8T', '1/16T', '1/8D', '1/16D'];
 const VOICE_MODES: VoiceMode[] = ['mono', 'poly', 'unison'];
+
+function evalWaveSample(wave: OscillatorWave, phase: number): number {
+  const p = ((phase % 1) + 1) % 1;
+  if (wave === 'sine') return Math.sin(p * Math.PI * 2);
+  if (wave === 'triangle') {
+    return p < 0.25 ? p * 4 : p < 0.75 ? 2 - p * 4 : p * 4 - 4;
+  }
+  if (wave === 'sawtooth') return 2 * p - 1;
+  if (wave === 'square') return p < 0.5 ? 1 : -1;
+  if (wave === 'pwm') return p < 0.28 ? 1 : -1;
+  return (
+    0.55 * (2 * p - 1) +
+    0.3 * (2 * ((p * 1.03 + 0.2) % 1) - 1) +
+    0.15 * (2 * ((p * 0.97 + 0.6) % 1) - 1)
+  );
+}
+
+function buildOscWaveformPath(
+  wave: OscillatorWave,
+  w: number,
+  h: number,
+  options?: {
+    coarse?: number;
+    fine?: number;
+    level?: number;
+    fmDepth?: number;
+    modWave?: OscillatorWave;
+    modCoarse?: number;
+    sub1Level?: number;
+    sub2Level?: number;
+    noiseLevel?: number;
+    filterType?: FilterType;
+    cutoff?: number;
+    resonance?: number;
+    drive?: number;
+    ampEnv?: { attack: number; decay: number; sustain: number; release: number };
+  }
+): string {
+  const samples = 128;
+  const mid = h / 2;
+  const amp = h * 0.36 * Math.max(0.08, options?.level ?? 1);
+  const coarse = options?.coarse ?? 0;
+  const fine = options?.fine ?? 0;
+  const baseCycles = 2 * Math.min(3.5, Math.max(0.45, Math.pow(2, coarse / 24 + fine / 2400)));
+  const fmDepth = options?.fmDepth ?? 0;
+  const modWave = options?.modWave ?? 'sine';
+  const modCycles =
+    2 * Math.min(3.5, Math.max(0.45, Math.pow(2, (options?.modCoarse ?? 0) / 24)));
+  const sub1 = options?.sub1Level ?? 0;
+  const sub2 = options?.sub2Level ?? 0;
+  const noise = options?.noiseLevel ?? 0;
+
+  // Compute raw waveform samples
+  const raw = new Float32Array(samples + 1);
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const modVal = fmDepth > 0 ? evalWaveSample(modWave, t * modCycles) * fmDepth * 0.55 : 0;
+    let yNorm = evalWaveSample(wave, t * baseCycles + modVal);
+    if (sub1 > 0.02) {
+      yNorm = yNorm * 0.78 + Math.sin(t * baseCycles * 0.5 * Math.PI * 2) * sub1 * 0.35;
+    }
+    if (sub2 > 0.02) {
+      yNorm = yNorm * 0.85 + Math.sin(t * baseCycles * 0.25 * Math.PI * 2) * sub2 * 0.25;
+    }
+    if (noise > 0.02) {
+      const pseudoNoise = Math.sin(i * 12.9898) * 43758.5453;
+      yNorm += ((pseudoNoise - Math.floor(pseudoNoise)) * 2 - 1) * noise * 0.28;
+    }
+    raw[i] = yNorm;
+  }
+
+  // Apply visual ZDF filter & resonance + drive shaping
+  const filterType = options?.filterType ?? 'lp12';
+  const cutoffNorm = Math.min(
+    1,
+    Math.max(0, Math.log((options?.cutoff ?? 18000) / 40) / Math.log(18000 / 40))
+  );
+  const resoNorm = Math.min(1, Math.max(0, ((options?.resonance ?? 1) - 0.5) / 17.5));
+  const drive = options?.drive ?? 0;
+
+  // Alpha for 1-pole / 2-pole filter smoothing
+  const alpha = 0.05 + Math.pow(cutoffNorm, 1.5) * 0.92;
+  let lp1 = raw[0];
+  let lp2 = raw[0];
+  let prevRaw = raw[0];
+
+  const pts: string[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const xIn = raw[i];
+    const diff = xIn - prevRaw;
+    prevRaw = xIn;
+
+    // Resonant feedback + 2-stage state-variable approximation
+    const fb = resoNorm * 0.65 * (lp1 - lp2);
+    lp1 += alpha * (xIn + fb - lp1);
+    lp2 += alpha * (lp1 - lp2);
+
+    let filtered = xIn;
+    if (filterType === 'lp12') {
+      filtered = lp1 + resoNorm * 0.32 * (lp1 - lp2);
+    } else if (filterType === 'lp24') {
+      filtered = lp2 + resoNorm * 0.42 * (lp1 - lp2);
+    } else if (filterType === 'hp12') {
+      filtered = (xIn - lp1) * (1.15 - cutoffNorm * 0.35) + resoNorm * 0.28 * diff;
+    } else if (filterType === 'bp12') {
+      filtered = (lp1 - lp2) * (1.8 + resoNorm * 1.4);
+    } else if (filterType === 'notch') {
+      filtered = xIn - (lp1 - lp2) * (0.95 - resoNorm * 0.3);
+    }
+
+    if (drive > 0.01) {
+      const k = 1 + drive * 3.8;
+      filtered = Math.tanh(filtered * k) / Math.tanh(k);
+    }
+
+    // Apply ADSR amplitude envelope shaping across the waveform trace
+    let envScale = 1;
+    if (options?.ampEnv) {
+      const { attack, decay, sustain, release } = options.ampEnv;
+      const aSpan = Math.min(0.32, Math.max(0.015, (attack / 0.8) * 0.32));
+      const dSpan = Math.min(0.36, Math.max(0.04, (decay / 1.5) * 0.36));
+      const rSpan = Math.min(0.32, Math.max(0.03, (release / 1.8) * 0.32));
+      const holdEnd = Math.max(aSpan + dSpan, 1 - rSpan);
+      const t = i / samples;
+      if (t < aSpan) {
+        envScale = t / aSpan;
+      } else if (t < aSpan + dSpan) {
+        const dProg = (t - aSpan) / dSpan;
+        envScale = 1 - (1 - sustain) * dProg;
+      } else if (t < holdEnd) {
+        envScale = sustain;
+      } else {
+        const rProg = (t - holdEnd) / Math.max(0.01, 1 - holdEnd);
+        envScale = sustain * (1 - rProg);
+      }
+      envScale = Math.max(0.04, envScale);
+    }
+
+    const clamped = Math.max(-1.15, Math.min(1.15, filtered * envScale));
+    const x = (i / samples) * w;
+    const y = mid - clamped * amp;
+    pts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
 const MOD_SOURCES: ModMatrixSource[] = [
   'lfo1',
   'lfo2',
@@ -93,7 +238,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
   const scopeCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Live Zero-Crossing Oscilloscope Canvas Renderer (30fps in ECO mode, 60fps in normal)
+  // Live Zero-Crossing Oscilloscope Canvas Renderer (re-binds on mode/layout switches for zero-lag response)
   useEffect(() => {
     const canvas = scopeCanvasRef.current;
     if (!canvas) return;
@@ -101,14 +246,10 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
     if (!ctx2d) return;
 
     let rafId = 0;
-    let lastDraw = 0;
-    const intervalMs = project.ecoMode ? 33 : 16;
-    const buf = new Float32Array(512);
+    let buf = new Float32Array(2048);
 
     const render = (ts: number) => {
       rafId = requestAnimationFrame(render);
-      if (ts - lastDraw < intervalMs) return;
-      lastDraw = ts;
 
       const w = canvas.width;
       const h = canvas.height;
@@ -125,12 +266,18 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
       const masterAnalyser = engine.getMasterAnalyser();
       if (masterAnalyser) {
+        if (buf.length !== masterAnalyser.fftSize) {
+          buf = new Float32Array(masterAnalyser.fftSize);
+        }
         masterAnalyser.getFloatTimeDomainData(buf);
       }
 
-      // Find zero crossing for stable waveform display
-      let zeroIdx = 0;
-      for (let i = 1; i < 256; i++) {
+      // Scan backwards from the tail of the buffer for the most recent rising zero-crossing
+      const drawSamples = 220;
+      const tailStart = Math.max(1, buf.length - drawSamples);
+      const searchFloor = Math.max(1, tailStart - 128);
+      let zeroIdx = tailStart;
+      for (let i = tailStart; i >= searchFloor; i--) {
         if (buf[i - 1] < 0 && buf[i] >= 0) {
           zeroIdx = i;
           break;
@@ -140,7 +287,6 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
       ctx2d.strokeStyle = track.color;
       ctx2d.lineWidth = 2;
       ctx2d.beginPath();
-      const drawSamples = 220;
       for (let i = 0; i < drawSamples; i++) {
         const x = (i / (drawSamples - 1)) * w;
         const sample = masterAnalyser
@@ -157,7 +303,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [engine, project.ecoMode, track.color, track.synth.beginnerMacros.cutoff]);
+  }, [engine, project.mode, isExpanded, track.color, track.synth.beginnerMacros.cutoff]);
 
   const handleMacroChange = (
     key: keyof ProSynthConfig['beginnerMacros'],
@@ -264,9 +410,13 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   // Beginner Mode View
   if (!isPro) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full">
-        {/* Left: Preset Browser, Live Zero-Crossing Oscilloscope & ADSR Mountain */}
-        <div className="studio-module-synth lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-3 flex flex-col justify-between">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+        {/* Left: Preset Browser, Live Zero-Crossing Oscilloscope & Waveform + ADSR */}
+        <div
+          className={`studio-module-synth lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+            isExpanded ? 'p-3' : 'p-2'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <span
@@ -335,7 +485,10 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => onAuditionHit(track.index)}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onAuditionHit(track.index);
+                }}
                 style={{ backgroundColor: track.color }}
                 className="px-2.5 py-1 rounded font-studio-mono text-[10px] font-bold text-black cursor-pointer shadow"
               >
@@ -376,10 +529,10 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
               </span>
             </div>
 
-            {/* Interactive SVG ADSR Mountain */}
+            {/* Interactive SVG Waveform & ADSR Envelope */}
             <div className="relative rounded-lg border border-white/10 bg-[#0A0C12] p-2 flex flex-col justify-between">
               <div className="flex items-center justify-between text-[8px] font-studio-mono text-gray-500">
-                <span>ADSR ENVELOPE MOUNTAIN</span>
+                <span>WAVEFORM &amp; ADSR</span>
                 {(track.index === 0 || track.index === 3) && (
                   <button
                     type="button"
@@ -402,10 +555,14 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                   </button>
                 )}
               </div>
-              <svg viewBox="0 0 200 70" className={`w-full overflow-visible ${isExpanded ? 'h-24' : 'h-14'}`}>
+              <svg
+                viewBox="0 0 200 70"
+                preserveAspectRatio="none"
+                className={`w-full flex-1 min-h-0 overflow-visible ${isExpanded ? 'h-full' : 'h-14'}`}
+              >
                 <defs>
                   <linearGradient id="adsrGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={track.color} stopOpacity="0.45" />
+                    <stop offset="0%" stopColor={track.color} stopOpacity="0.22" />
                     <stop offset="100%" stopColor={track.color} stopOpacity="0.02" />
                   </linearGradient>
                 </defs>
@@ -422,12 +579,35 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                         d={`M 4 64 L ${ax} 8 L ${dx} ${sy} L ${dx + 25} ${sy} L ${rx} 64`}
                         fill="none"
                         stroke={track.color}
-                        strokeWidth="2.5"
+                        strokeOpacity="0.45"
+                        strokeDasharray="3 2"
+                        strokeWidth="1.25"
                         strokeLinecap="round"
                       />
                     </>
                   );
                 })()}
+                <path
+                  d={buildOscWaveformPath(s.osc1.wave, 200, 70, {
+                    coarse: s.osc1.coarse,
+                    fine: s.osc1.fine,
+                    level: s.osc1.level,
+                    fmDepth: s.osc2.fmDepth,
+                    modWave: s.osc2.wave,
+                    modCoarse: s.osc2.coarse,
+                    sub1Level: s.sub1.level,
+                    noiseLevel: s.noise.level,
+                    filterType: s.filter.type,
+                    cutoff: s.filter.cutoff,
+                    resonance: s.filter.resonance,
+                    drive: s.filter.drive,
+                    ampEnv: s.ampEnv,
+                  })}
+                  fill="none"
+                  stroke={track.color}
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                />
               </svg>
             </div>
           </div>
@@ -441,30 +621,87 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
           </div>
         </div>
 
-        {/* Right: 6 Large Visual Macro Controls with Dual-Layer Friendly Labels */}
+        {/* Right: 6 Large Visual Macro Controls + Wave + Pitch + Full ADSR */}
         <div
-          className={`studio-module-filter lg:col-span-7 rounded-xl border p-3 flex flex-col justify-between transition-all ${
+          className={`studio-module-filter lg:col-span-7 rounded-xl border flex flex-col justify-between transition-all min-h-0 ${
+            isExpanded ? 'p-3' : 'p-2'
+          } ${
             mutatedSparkle
               ? 'border-amber-400 bg-amber-500/10 shadow-[0_0_20px_rgba(251,191,36,0.35)]'
               : 'border-white/10 bg-[#151821]'
           }`}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-1 shrink-0">
             <span className="font-studio-mono text-[10px] font-bold uppercase tracking-wider text-gray-300">
-              6 DUAL-LAYER FRIENDLY SYNTH MACROS
+              SYNTH MACROS • WAVE • PITCH • ADSR
             </span>
-            {mutatedSparkle && (
-              <span className="font-studio-mono text-[10px] font-bold text-amber-300 animate-bounce">
-                ✨ MUTATED!
-              </span>
-            )}
+
+            {/* Single Waveform Selector + Oscillator Pitch */}
+            <div className="flex items-center gap-2 font-studio-mono text-[9.5px]">
+              <label className="flex items-center gap-1 bg-black/45 px-2 py-0.5 rounded border border-white/15">
+                <span className="text-gray-400">WAVE:</span>
+                <select
+                  aria-label="Beginner Waveform"
+                  value={s.osc1.wave}
+                  onChange={(e) => {
+                    const wave = e.target.value as OscillatorWave;
+                    onUpdateTrackSynth(track.index, (prev) => ({
+                      ...prev,
+                      osc1: { ...prev.osc1, wave },
+                    }));
+                  }}
+                  className="bg-transparent text-sky-300 font-bold cursor-pointer"
+                >
+                  {WAVEFORMS.map((w) => (
+                    <option key={w} value={w} className="bg-[#12151E]">
+                      {w.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5 bg-black/45 px-2 py-0.5 rounded border border-white/15">
+                <span className="text-gray-400">
+                  PITCH: {s.osc1.coarse >= 0 ? `+${s.osc1.coarse}` : s.osc1.coarse}st
+                </span>
+                <input
+                  type="range"
+                  aria-label="Beginner Oscillator Pitch"
+                  min={-24}
+                  max={24}
+                  step={1}
+                  value={s.osc1.coarse}
+                  onDoubleClick={() =>
+                    onUpdateTrackSynth(track.index, (prev) => ({
+                      ...prev,
+                      osc1: { ...prev.osc1, coarse: 0 },
+                    }))
+                  }
+                  onChange={(e) => {
+                    const coarse = Number(e.target.value);
+                    onUpdateTrackSynth(track.index, (prev) => ({
+                      ...prev,
+                      osc1: { ...prev.osc1, coarse },
+                    }));
+                  }}
+                  className={`w-24 accent-sky-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
+                  title="Oscillator Pitch (-24 to +24 semitones) — Double-click to reset"
+                />
+              </label>
+
+              {mutatedSparkle && (
+                <span className="font-studio-mono text-[10px] font-bold text-amber-300 animate-bounce">
+                  ✨ MUTATED!
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 py-2 my-auto place-items-center">
+          <div className={`grid grid-cols-3 sm:grid-cols-6 gap-1.5 my-auto place-items-center ${isExpanded ? 'py-1.5' : 'py-0.5'}`}>
             <RotaryKnob
               label="CUTOFF"
               subtitle="Brightness ☀️"
-              size={isExpanded ? 'lg' : 'md'}
+              size={isExpanded ? 'md' : 'sm'}
               value={s.beginnerMacros.cutoff}
               min={0}
               max={1}
@@ -477,7 +714,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <RotaryKnob
               label="RESONANCE"
               subtitle="Laser Squelch 🛸"
-              size={isExpanded ? 'lg' : 'md'}
+              size={isExpanded ? 'md' : 'sm'}
               value={s.beginnerMacros.resonance}
               min={0}
               max={1}
@@ -490,7 +727,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <RotaryKnob
               label="FM DIRT"
               subtitle="Robot Grit 🤖"
-              size={isExpanded ? 'lg' : 'md'}
+              size={isExpanded ? 'md' : 'sm'}
               value={s.beginnerMacros.fmDirt}
               min={0}
               max={1}
@@ -503,7 +740,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <RotaryKnob
               label="AMP DECAY"
               subtitle="Tail Length ☄️"
-              size={isExpanded ? 'lg' : 'md'}
+              size={isExpanded ? 'md' : 'sm'}
               value={s.beginnerMacros.ampDecay}
               min={0.03}
               max={1}
@@ -516,7 +753,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <RotaryKnob
               label="PITCH ENV"
               subtitle="Zap Punch ⚡"
-              size={isExpanded ? 'lg' : 'md'}
+              size={isExpanded ? 'md' : 'sm'}
               value={s.beginnerMacros.pitchEnv}
               min={-1}
               max={1}
@@ -532,7 +769,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <RotaryKnob
               label="DETUNE"
               subtitle="Super Wide 🌈"
-              size={isExpanded ? 'lg' : 'md'}
+              size={isExpanded ? 'md' : 'sm'}
               value={s.beginnerMacros.detune}
               min={0}
               max={1}
@@ -544,10 +781,88 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             />
           </div>
 
-          <div className="text-[10px] font-studio-mono text-gray-500 flex justify-between">
-            <span>Hold Shift: 10× Fine Control</span>
-            <span>Double-Click Knob: Reset to Default</span>
+          {/* Full ADSR Envelope Row */}
+          <div className={`grid grid-cols-4 gap-2 border-t border-white/10 place-items-center bg-black/25 rounded-lg ${isExpanded ? 'pt-1.5 py-1.5' : 'pt-1 py-0.5'}`}>
+            <RotaryKnob
+              label="ATTACK"
+              size={isExpanded ? 'md' : 'sm'}
+              value={s.ampEnv.attack}
+              min={0.001}
+              max={0.8}
+              step={0.005}
+              defaultValue={0.005}
+              accentColor="#34D399"
+              formatValue={(v) => `${Math.round(v * 1000)}ms`}
+              onChange={(attack) =>
+                onUpdateTrackSynth(track.index, (prev) => ({
+                  ...prev,
+                  ampEnv: { ...prev.ampEnv, attack },
+                }))
+              }
+            />
+            <RotaryKnob
+              label="DECAY"
+              size={isExpanded ? 'md' : 'sm'}
+              value={s.ampEnv.decay}
+              min={0.03}
+              max={1.5}
+              step={0.01}
+              defaultValue={0.3}
+              accentColor="#34D399"
+              formatValue={(v) => `${Math.round(v * 1000)}ms`}
+              onChange={(decay) =>
+                onUpdateTrackSynth(track.index, (prev) => ({
+                  ...prev,
+                  ampEnv: { ...prev.ampEnv, decay },
+                  beginnerMacros: {
+                    ...prev.beginnerMacros,
+                    ampDecay: Math.min(1, Math.max(0.03, decay / 1.25)),
+                  },
+                }))
+              }
+            />
+            <RotaryKnob
+              label="SUSTAIN"
+              size={isExpanded ? 'md' : 'sm'}
+              value={s.ampEnv.sustain}
+              min={0}
+              max={1}
+              step={0.01}
+              defaultValue={0.4}
+              accentColor="#34D399"
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+              onChange={(sustain) =>
+                onUpdateTrackSynth(track.index, (prev) => ({
+                  ...prev,
+                  ampEnv: { ...prev.ampEnv, sustain },
+                }))
+              }
+            />
+            <RotaryKnob
+              label="RELEASE"
+              size={isExpanded ? 'md' : 'sm'}
+              value={s.ampEnv.release}
+              min={0.02}
+              max={1.8}
+              step={0.01}
+              defaultValue={0.2}
+              accentColor="#34D399"
+              formatValue={(v) => `${Math.round(v * 1000)}ms`}
+              onChange={(release) =>
+                onUpdateTrackSynth(track.index, (prev) => ({
+                  ...prev,
+                  ampEnv: { ...prev.ampEnv, release },
+                }))
+              }
+            />
           </div>
+
+          {isExpanded && (
+            <div className="text-[10px] font-studio-mono text-gray-500 flex justify-between shrink-0">
+              <span>Hold Shift: 10× Fine Control</span>
+              <span>Double-Click Knob: Reset to Default</span>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -555,10 +870,14 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
   // PRO (STUDIO) Mode: Full Multi-Oscillator Synthesizer + Envelopes + 8-Slot Mod Matrix
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-y-auto pr-1">
-      {/* Module 1 & 2: Voice/Glide + 4-Oscillator & Noise Mixer */}
-      <div className="studio-module-synth lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
-        <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 h-full overflow-y-auto lg:overflow-hidden">
+      {/* Module 1 & 2: Voice/Glide + Oscilloscope/Waveform + Stacked Osc 1 & Osc 2 */}
+      <div
+        className={`studio-module-synth lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+          isExpanded ? 'p-2.5' : 'p-2'
+        }`}
+      >
+        <div className={`flex items-center justify-between border-b border-white/10 shrink-0 ${isExpanded ? 'pb-1.5' : 'pb-1'}`}>
           <div className="flex items-center gap-1.5">
             <span
               className="px-1.5 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
@@ -644,7 +963,10 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => onAuditionHit(track.index)}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAuditionHit(track.index);
+              }}
               style={{ backgroundColor: track.color }}
               className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black cursor-pointer"
             >
@@ -660,238 +982,363 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
           </div>
         </div>
 
-        {/* Osc 1 & Osc 2 Wave & Frequency Coarse/Fine Selectors */}
-        <div className={`grid grid-cols-2 gap-2 my-1.5 text-[10px] font-studio-mono ${isExpanded ? 'flex-1' : ''}`}>
-          <div className={`bg-black/35 px-2.5 rounded border border-white/10 flex flex-col justify-between ${isExpanded ? 'py-2.5' : 'py-1.5 space-y-1'}`}>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-400">OSC 1:</span>
-              <select
-                value={s.osc1.wave}
-                onChange={(e) => {
-                  const wave = e.target.value as OscillatorWave;
-                  onUpdateTrackSynth(track.index, (prev) => ({
-                    ...prev,
-                    osc1: { ...prev.osc1, wave },
-                  }));
-                }}
-                className={`bg-transparent text-sky-300 font-bold cursor-pointer ${isExpanded ? 'text-[11px] py-0.5' : ''}`}
-              >
-                {WAVEFORMS.map((w) => (
-                  <option key={w} value={w} className="bg-[#12151E]">
-                    {w.toUpperCase()}
-                  </option>
-                ))}
-              </select>
+        {/* Left Panel: Scope + Waveform (2 columns compact / 2 rows expanded) | Right Panel: Stacked Osc 1 & Osc 2 */}
+        <div className="grid grid-cols-[0.95fr_1.35fr] gap-2 mt-1.5 flex-1 min-h-0">
+          {/* Left Panel: Oscilloscope & Oscillator Waveform */}
+          <div
+            className={`grid gap-1.5 min-h-0 ${
+              isExpanded ? 'grid-cols-1 grid-rows-2' : 'grid-cols-2'
+            }`}
+          >
+            {/* Oscilloscope */}
+            <div className="relative rounded-lg overflow-hidden border border-white/10 bg-[#0A0C12] flex items-center justify-center min-h-[72px]">
+              <canvas
+                ref={scopeCanvasRef}
+                width={260}
+                height={110}
+                className="w-full h-full"
+              />
+              <span className="absolute top-1 left-1.5 text-[8px] font-studio-mono uppercase text-gray-400">
+                OSCILLOSCOPE
+              </span>
             </div>
-            <div className={`flex flex-col gap-1 text-[9px] text-gray-400 border-t border-white/10 ${isExpanded ? 'pt-2' : 'pt-0.5'}`}>
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="shrink-0">COARSE: {s.osc1.coarse >= 0 ? `+${s.osc1.coarse}` : s.osc1.coarse}st</span>
-                <input
-                  type="range"
-                  min={-24}
-                  max={24}
-                  step={1}
-                  value={s.osc1.coarse}
-                  onChange={(e) => {
-                    const coarse = Number(e.target.value);
-                    onUpdateTrackSynth(track.index, (prev) => ({
-                      ...prev,
-                      osc1: { ...prev.osc1, coarse },
-                    }));
-                  }}
-                  className={`flex-1 accent-sky-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
-                  title={`Osc 1 Pitch: ${s.osc1.coarse} semitones`}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="shrink-0">FINE: {s.osc1.fine >= 0 ? `+${s.osc1.fine}` : s.osc1.fine}c</span>
-                <input
-                  type="range"
-                  min={-50}
-                  max={50}
-                  step={1}
-                  value={s.osc1.fine}
-                  onChange={(e) => {
-                    const fine = Number(e.target.value);
-                    onUpdateTrackSynth(track.index, (prev) => ({
-                      ...prev,
-                      osc1: { ...prev.osc1, fine },
-                    }));
-                  }}
-                  className={`flex-1 accent-sky-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
-                  title={`Osc 1 Fine: ${s.osc1.fine} cents`}
-                />
-              </div>
-            </div>
-          </div>
-          <div className={`bg-black/35 px-2.5 rounded border border-white/10 flex flex-col justify-between ${isExpanded ? 'py-2.5' : 'py-1.5 space-y-1'}`}>
-            <div className="flex items-center justify-between">
-              <span className="text-gray-400">OSC 2:</span>
-              <select
-                value={s.osc2.wave}
-                onChange={(e) => {
-                  const wave = e.target.value as OscillatorWave;
-                  onUpdateTrackSynth(track.index, (prev) => ({
-                    ...prev,
-                    osc2: { ...prev.osc2, wave },
-                  }));
-                }}
-                className={`bg-transparent text-amber-300 font-bold cursor-pointer ${isExpanded ? 'text-[11px] py-0.5' : ''}`}
-              >
-                {WAVEFORMS.map((w) => (
-                  <option key={w} value={w} className="bg-[#12151E]">
-                    {w.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className={`flex flex-col gap-1 text-[9px] text-gray-400 border-t border-white/10 ${isExpanded ? 'pt-2' : 'pt-0.5'}`}>
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="shrink-0">COARSE: {s.osc2.coarse >= 0 ? `+${s.osc2.coarse}` : s.osc2.coarse}st</span>
-                <input
-                  type="range"
-                  min={-24}
-                  max={24}
-                  step={1}
-                  value={s.osc2.coarse}
-                  onChange={(e) => {
-                    const coarse = Number(e.target.value);
-                    onUpdateTrackSynth(track.index, (prev) => ({
-                      ...prev,
-                      osc2: { ...prev.osc2, coarse },
-                    }));
-                  }}
-                  className={`flex-1 accent-amber-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
-                  title={`Osc 2 Pitch: ${s.osc2.coarse} semitones`}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="shrink-0">FINE: {s.osc2.fine >= 0 ? `+${s.osc2.fine}` : s.osc2.fine}c</span>
-                <input
-                  type="range"
-                  min={-50}
-                  max={50}
-                  step={1}
-                  value={s.osc2.fine}
-                  onChange={(e) => {
-                    const fine = Number(e.target.value);
-                    onUpdateTrackSynth(track.index, (prev) => ({
-                      ...prev,
-                      osc2: { ...prev.osc2, fine },
-                    }));
-                  }}
-                  className={`flex-1 accent-amber-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
-                  title={`Osc 2 Fine: ${s.osc2.fine} cents`}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
 
-        {/* 4-Oscillator + Noise Mixer & Glide Knobs */}
-        <div className={`grid grid-cols-6 gap-1.5 place-items-center ${isExpanded ? 'py-2.5' : 'py-1'}`}>
-          <RotaryKnob
-            label="OSC 1 LVL"
-            size={isExpanded ? 'md' : 'sm'}
-            value={s.osc1.level}
-            min={0}
-            max={1}
-            step={0.01}
-            defaultValue={0.85}
-            accentColor={track.color}
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            onChange={(level) =>
-              onUpdateTrackSynth(track.index, (prev) => ({
-                ...prev,
-                osc1: { ...prev.osc1, level },
-              }))
-            }
-          />
-          <RotaryKnob
-            label="OSC 2 LVL"
-            size={isExpanded ? 'md' : 'sm'}
-            value={s.osc2.level}
-            min={0}
-            max={1}
-            step={0.01}
-            defaultValue={0.5}
-            accentColor={track.color}
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            onChange={(level) =>
-              onUpdateTrackSynth(track.index, (prev) => ({
-                ...prev,
-                osc2: { ...prev.osc2, level },
-              }))
-            }
-          />
-          <RotaryKnob
-            label="OSC2→1 FM"
-            size={isExpanded ? 'md' : 'sm'}
-            value={s.osc2.fmDepth}
-            min={0}
-            max={1}
-            step={0.01}
-            defaultValue={0.2}
-            accentColor="#F59E0B"
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            onChange={(fmDepth) =>
-              onUpdateTrackSynth(track.index, (prev) => ({
-                ...prev,
-                osc2: { ...prev.osc2, fmDepth },
-              }))
-            }
-          />
-          <RotaryKnob
-            label="SUB 1 (-1)"
-            size={isExpanded ? 'md' : 'sm'}
-            value={s.sub1.level}
-            min={0}
-            max={1}
-            step={0.01}
-            defaultValue={0.6}
-            accentColor="#00E5FF"
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            onChange={(level) =>
-              onUpdateTrackSynth(track.index, (prev) => ({
-                ...prev,
-                sub1: { ...prev.sub1, level },
-              }))
-            }
-          />
-          <RotaryKnob
-            label="SUB 2 (-2)"
-            size={isExpanded ? 'md' : 'sm'}
-            value={s.sub2.level}
-            min={0}
-            max={1}
-            step={0.01}
-            defaultValue={0.25}
-            accentColor="#38BDF8"
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            onChange={(level) =>
-              onUpdateTrackSynth(track.index, (prev) => ({
-                ...prev,
-                sub2: { ...prev.sub2, level },
-              }))
-            }
-          />
-          <RotaryKnob
-            label="NOISE"
-            size={isExpanded ? 'md' : 'sm'}
-            value={s.noise.level}
-            min={0}
-            max={1}
-            step={0.01}
-            defaultValue={0.1}
-            accentColor="#EC4899"
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            onChange={(level) =>
-              onUpdateTrackSynth(track.index, (prev) => ({
-                ...prev,
-                noise: { ...prev.noise, level },
-              }))
-            }
-          />
+            {/* Waveform Visualizer (OSC 1 + OSC 2) */}
+            <div className="relative rounded-lg border border-white/10 bg-[#0A0C12] p-1.5 flex flex-col justify-between min-h-[72px]">
+              <div className="flex items-center justify-between text-[8px] font-studio-mono text-gray-400 shrink-0">
+                <span>WAVEFORM</span>
+                <span className="text-sky-300 font-bold">
+                  {s.osc1.wave.toUpperCase()} /{' '}
+                  <span className="text-amber-300">{s.osc2.wave.toUpperCase()}</span>
+                </span>
+              </div>
+              <svg
+                viewBox="0 0 200 70"
+                preserveAspectRatio="none"
+                className="w-full h-full flex-1 min-h-0 overflow-visible"
+              >
+                <defs>
+                  <linearGradient id="adsrGradPro" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={track.color} stopOpacity="0.22" />
+                    <stop offset="100%" stopColor={track.color} stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <line
+                  x1="0"
+                  y1="35"
+                  x2="200"
+                  y2="35"
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeWidth="1"
+                />
+                {(() => {
+                  const ax = Math.min(45, 8 + s.ampEnv.attack * 120);
+                  const dx = ax + Math.min(70, 12 + s.ampEnv.decay * 55);
+                  const sy = 64 - s.ampEnv.sustain * 48;
+                  const rx = Math.min(195, dx + 35 + s.ampEnv.release * 45);
+                  const pathD = `M 4 64 L ${ax} 8 L ${dx} ${sy} L ${dx + 25} ${sy} L ${rx} 64 Z`;
+                  return (
+                    <>
+                      <path d={pathD} fill="url(#adsrGradPro)" />
+                      <path
+                        d={`M 4 64 L ${ax} 8 L ${dx} ${sy} L ${dx + 25} ${sy} L ${rx} 64`}
+                        fill="none"
+                        stroke={track.color}
+                        strokeOpacity="0.45"
+                        strokeDasharray="3 2"
+                        strokeWidth="1.25"
+                        strokeLinecap="round"
+                      />
+                    </>
+                  );
+                })()}
+                {s.osc2.level > 0.01 && (
+                  <path
+                    d={buildOscWaveformPath(s.osc2.wave, 200, 70, {
+                      coarse: s.osc2.coarse,
+                      fine: s.osc2.fine,
+                      level: s.osc2.level,
+                      sub2Level: s.sub2.level,
+                      filterType: s.filter.type,
+                      cutoff: s.filter.cutoff,
+                      resonance: s.filter.resonance,
+                      drive: s.filter.drive,
+                      ampEnv: s.ampEnv,
+                    })}
+                    fill="none"
+                    stroke="#F59E0B"
+                    strokeOpacity="0.68"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                  />
+                )}
+                <path
+                  d={buildOscWaveformPath(s.osc1.wave, 200, 70, {
+                    coarse: s.osc1.coarse,
+                    fine: s.osc1.fine,
+                    level: s.osc1.level,
+                    fmDepth: s.osc2.fmDepth,
+                    modWave: s.osc2.wave,
+                    modCoarse: s.osc2.coarse,
+                    sub1Level: s.sub1.level,
+                    noiseLevel: s.noise.level,
+                    filterType: s.filter.type,
+                    cutoff: s.filter.cutoff,
+                    resonance: s.filter.resonance,
+                    drive: s.filter.drive,
+                    ampEnv: s.ampEnv,
+                  })}
+                  fill="none"
+                  stroke={track.color}
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+          </div>
+
+          {/* Right Panel: Stacked Oscillators (Row 1: Osc1 Sliders, Row 2: Osc1 Dials, Row 3: Osc2 Sliders, Row 4: Osc2 Dials) */}
+          <div className={`bg-black/35 px-2 rounded-lg border border-white/10 flex flex-col justify-between min-h-0 font-studio-mono text-[9.5px] ${isExpanded ? 'py-1.5 gap-1.5' : 'py-1 gap-0.5'}`}>
+            {/* Row 1: Oscillator 1 Sliders */}
+            <div className={`border-b border-white/10 ${isExpanded ? 'space-y-1 pb-1' : 'space-y-0.5 pb-0.5'}`}>
+              <div className="flex items-center justify-between">
+                <span className="text-sky-300 font-bold text-[9.5px]">OSC 1</span>
+                <select
+                  aria-label="Oscillator 1 Waveform"
+                  value={s.osc1.wave}
+                  onChange={(e) => {
+                    const wave = e.target.value as OscillatorWave;
+                    onUpdateTrackSynth(track.index, (prev) => ({
+                      ...prev,
+                      osc1: { ...prev.osc1, wave },
+                    }));
+                  }}
+                  className="bg-transparent text-sky-300 font-bold cursor-pointer text-[9.5px]"
+                >
+                  {WAVEFORMS.map((w) => (
+                    <option key={w} value={w} className="bg-[#12151E]">
+                      {w.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[8.5px] text-gray-400">
+                <div className="flex items-center gap-1">
+                  <span className="shrink-0">CRS:{s.osc1.coarse >= 0 ? `+${s.osc1.coarse}` : s.osc1.coarse}</span>
+                  <input
+                    type="range"
+                    min={-24}
+                    max={24}
+                    step={1}
+                    value={s.osc1.coarse}
+                    onChange={(e) => {
+                      const coarse = Number(e.target.value);
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        osc1: { ...prev.osc1, coarse },
+                      }));
+                    }}
+                    className={`w-full accent-sky-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
+                    title={`Osc 1 Pitch: ${s.osc1.coarse} semitones`}
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="shrink-0">FIN:{s.osc1.fine >= 0 ? `+${s.osc1.fine}` : s.osc1.fine}</span>
+                  <input
+                    type="range"
+                    min={-50}
+                    max={50}
+                    step={1}
+                    value={s.osc1.fine}
+                    onChange={(e) => {
+                      const fine = Number(e.target.value);
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        osc1: { ...prev.osc1, fine },
+                      }));
+                    }}
+                    className={`w-full accent-sky-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
+                    title={`Osc 1 Fine: ${s.osc1.fine} cents`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Oscillator 1 Dials */}
+            <div className={`grid grid-cols-3 gap-1 place-items-center border-b border-white/10 ${isExpanded ? 'pb-1' : 'pb-0.5'}`}>
+              <RotaryKnob
+                label="OSC 1 LVL"
+                size={isExpanded ? 'md' : 'sm'}
+                value={s.osc1.level}
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={0.85}
+                accentColor={track.color}
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+                onChange={(level) =>
+                  onUpdateTrackSynth(track.index, (prev) => ({
+                    ...prev,
+                    osc1: { ...prev.osc1, level },
+                  }))
+                }
+              />
+              <RotaryKnob
+                label="SUB 1 (-1)"
+                size={isExpanded ? 'md' : 'sm'}
+                value={s.sub1.level}
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={0.6}
+                accentColor="#00E5FF"
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+                onChange={(level) =>
+                  onUpdateTrackSynth(track.index, (prev) => ({
+                    ...prev,
+                    sub1: { ...prev.sub1, level },
+                  }))
+                }
+              />
+              <RotaryKnob
+                label="NOISE"
+                size={isExpanded ? 'md' : 'sm'}
+                value={s.noise.level}
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={0.1}
+                accentColor="#EC4899"
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+                onChange={(level) =>
+                  onUpdateTrackSynth(track.index, (prev) => ({
+                    ...prev,
+                    noise: { ...prev.noise, level },
+                  }))
+                }
+              />
+            </div>
+
+            {/* Row 3: Oscillator 2 Sliders */}
+            <div className={`border-b border-white/10 ${isExpanded ? 'space-y-1 pb-1' : 'space-y-0.5 pb-0.5'}`}>
+              <div className="flex items-center justify-between">
+                <span className="text-amber-300 font-bold text-[9.5px]">OSC 2</span>
+                <select
+                  aria-label="Oscillator 2 Waveform"
+                  value={s.osc2.wave}
+                  onChange={(e) => {
+                    const wave = e.target.value as OscillatorWave;
+                    onUpdateTrackSynth(track.index, (prev) => ({
+                      ...prev,
+                      osc2: { ...prev.osc2, wave },
+                    }));
+                  }}
+                  className="bg-transparent text-amber-300 font-bold cursor-pointer text-[9.5px]"
+                >
+                  {WAVEFORMS.map((w) => (
+                    <option key={w} value={w} className="bg-[#12151E]">
+                      {w.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[8.5px] text-gray-400">
+                <div className="flex items-center gap-1">
+                  <span className="shrink-0">CRS:{s.osc2.coarse >= 0 ? `+${s.osc2.coarse}` : s.osc2.coarse}</span>
+                  <input
+                    type="range"
+                    min={-24}
+                    max={24}
+                    step={1}
+                    value={s.osc2.coarse}
+                    onChange={(e) => {
+                      const coarse = Number(e.target.value);
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        osc2: { ...prev.osc2, coarse },
+                      }));
+                    }}
+                    className={`w-full accent-amber-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
+                    title={`Osc 2 Pitch: ${s.osc2.coarse} semitones`}
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="shrink-0">FIN:{s.osc2.fine >= 0 ? `+${s.osc2.fine}` : s.osc2.fine}</span>
+                  <input
+                    type="range"
+                    min={-50}
+                    max={50}
+                    step={1}
+                    value={s.osc2.fine}
+                    onChange={(e) => {
+                      const fine = Number(e.target.value);
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        osc2: { ...prev.osc2, fine },
+                      }));
+                    }}
+                    className={`w-full accent-amber-400 cursor-pointer ${isExpanded ? 'h-2.5 studio-thick-slider' : ''}`}
+                    title={`Osc 2 Fine: ${s.osc2.fine} cents`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Row 4: Oscillator 2 Dials */}
+            <div className="grid grid-cols-3 gap-1 place-items-center">
+              <RotaryKnob
+                label="OSC 2 LVL"
+                size={isExpanded ? 'md' : 'sm'}
+                value={s.osc2.level}
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={0.5}
+                accentColor={track.color}
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+                onChange={(level) =>
+                  onUpdateTrackSynth(track.index, (prev) => ({
+                    ...prev,
+                    osc2: { ...prev.osc2, level },
+                  }))
+                }
+              />
+              <RotaryKnob
+                label="OSC2→1 FM"
+                size={isExpanded ? 'md' : 'sm'}
+                value={s.osc2.fmDepth}
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={0.2}
+                accentColor="#F59E0B"
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+                onChange={(fmDepth) =>
+                  onUpdateTrackSynth(track.index, (prev) => ({
+                    ...prev,
+                    osc2: { ...prev.osc2, fmDepth },
+                  }))
+                }
+              />
+              <RotaryKnob
+                label="SUB 2 (-2)"
+                size={isExpanded ? 'md' : 'sm'}
+                value={s.sub2.level}
+                min={0}
+                max={1}
+                step={0.01}
+                defaultValue={0.25}
+                accentColor="#38BDF8"
+                formatValue={(v) => `${Math.round(v * 100)}%`}
+                onChange={(level) =>
+                  onUpdateTrackSynth(track.index, (prev) => ({
+                    ...prev,
+                    sub2: { ...prev.sub2, level },
+                  }))
+                }
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1075,9 +1522,13 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
       </div>
 
       {/* Module 5 & 6: Dual LFO Generators & 8-Slot Visual Modulation Matrix */}
-      <div className="studio-module-mod lg:col-span-3 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-1.5">
+      <div
+        className={`studio-module-mod lg:col-span-3 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+          isExpanded ? 'p-2.5 gap-1.5' : 'p-2 gap-1'
+        }`}
+      >
         {/* Dual LFO Generator Strip */}
-        <div className="border-b border-white/10 pb-1.5">
+        <div className={`border-b border-white/10 ${isExpanded ? 'pb-1.5' : 'pb-1'}`}>
           <div className="flex items-center justify-between mb-1">
             <span className="font-studio-mono text-[10px] font-bold uppercase text-indigo-400">
               DUAL LFO GENERATORS
@@ -1277,8 +1728,8 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             return (
               <div
                 key={slot.id}
-                className={`grid grid-cols-[14px_62px_1fr_62px] gap-1 items-center bg-black/40 px-1 rounded border border-white/5 font-studio-mono text-[8.5px] flex-1 ${
-                  isExpanded ? 'py-1' : 'py-0.5'
+                className={`grid grid-cols-[14px_minmax(0,1fr)_minmax(42px,0.45fr)_minmax(0,1fr)] gap-1 items-center bg-black/40 px-1 rounded border border-white/5 font-studio-mono flex-1 ${
+                  isExpanded ? 'py-1 text-[8.5px]' : 'py-0 text-[8px]'
                 }`}
               >
                 <input

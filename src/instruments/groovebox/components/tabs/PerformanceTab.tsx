@@ -576,6 +576,28 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
 
               <button
                 type="button"
+                onPointerDown={() => engine.setBuildDropHeld(true)}
+                onPointerUp={() => engine.setBuildDropHeld(false)}
+                onPointerLeave={() => engine.setBuildDropHeld(false)}
+                className="rounded-lg border border-orange-500/45 bg-gradient-to-r from-orange-500/20 to-rose-500/20 hover:from-orange-500/40 hover:to-rose-500/40 active:bg-orange-500 active:text-black p-2 font-studio-mono text-[10px] font-bold text-orange-300 cursor-pointer touch-none-control flex items-center justify-center text-center h-full"
+                title="Hold to high-pass low-end, swell reverb & trigger snare roll; release on the beat to drop!"
+              >
+                🔥 BUILD &amp; DROP
+              </button>
+
+              <button
+                type="button"
+                onPointerDown={() => engine.setFillHeld(true)}
+                onPointerUp={() => engine.setFillHeld(false)}
+                onPointerLeave={() => engine.setFillHeld(false)}
+                className="rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/30 active:bg-amber-400 active:text-black p-2 font-studio-mono text-[10px] font-bold text-amber-300 cursor-pointer touch-none-control flex items-center justify-center text-center h-full"
+                title="Hold to trigger steps with the FILL condition"
+              >
+                ⚡ FILL
+              </button>
+
+              <button
+                type="button"
                 onClick={onCaptureCombinationToSong}
                 className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/30 p-2 font-studio-mono text-[10px] font-bold text-emerald-200 cursor-pointer flex items-center justify-center text-center h-full"
               >

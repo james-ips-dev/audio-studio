@@ -45,8 +45,37 @@ export interface PerformanceMixerOverrides {
 interface TrackChannelGraph {
   inputGain: GainNode;
   driveShaper: WaveShaperNode;
+  driveToneFilter: BiquadFilterNode;
   eqLow: BiquadFilterNode;
   eqHigh: BiquadFilterNode;
+  mmFilter: BiquadFilterNode;
+  mmFilterLfo: OscillatorNode;
+  mmFilterLfoGain: GainNode;
+  phaserDryGain: GainNode;
+  phaserWetGain: GainNode;
+  phaserFeedbackGain: GainNode;
+  phaserStages: BiquadFilterNode[];
+  phaserLfo: OscillatorNode;
+  phaserLfoGain: GainNode;
+  flangerDryGain: GainNode;
+  flangerWetGain: GainNode;
+  flangerDelay: DelayNode;
+  flangerFeedbackGain: GainNode;
+  flangerLfo: OscillatorNode;
+  flangerLfoGain: GainNode;
+  echoDryGain: GainNode;
+  echoWetGain: GainNode;
+  echoDelay: DelayNode;
+  echoFeedbackGain: GainNode;
+  echoToneFilter: BiquadFilterNode;
+  echoWowLfo: OscillatorNode;
+  echoWowGain: GainNode;
+  ppDryGain: GainNode;
+  ppWetGain: GainNode;
+  ppDelayL: DelayNode;
+  ppDelayR: DelayNode;
+  ppFeedbackGain: GainNode;
+  ppFilter: BiquadFilterNode;
   sidechainGain: GainNode;
   panner: StereoPannerNode;
   faderGain: GainNode;
@@ -567,15 +596,15 @@ export class GrooveboxAudioEngine {
     limiter.release.value = 0.05;
 
     const analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 1024;
-    analyser.smoothingTimeConstant = 0.78;
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.2;
 
     comp.connect(tiltLow);
     tiltLow.connect(tiltHigh);
     tiltHigh.connect(djFilter);
+    djFilter.connect(analyser);
     djFilter.connect(limiter);
-    limiter.connect(analyser);
-    analyser.connect(masterGain);
+    limiter.connect(masterGain);
 
     this.masterCompressor = comp;
     this.masterTiltLow = tiltLow;
@@ -629,6 +658,10 @@ export class GrooveboxAudioEngine {
       driveShaper.curve = makeDriveCurve(0.2);
       driveShaper.oversample = '2x';
 
+      const driveToneFilter = audioCtx.createBiquadFilter();
+      driveToneFilter.type = 'lowpass';
+      driveToneFilter.frequency.value = 18000;
+
       const eqLow = audioCtx.createBiquadFilter();
       eqLow.type = 'lowshelf';
       eqLow.frequency.value = 160;
@@ -636,6 +669,103 @@ export class GrooveboxAudioEngine {
       const eqHigh = audioCtx.createBiquadFilter();
       eqHigh.type = 'highshelf';
       eqHigh.frequency.value = 4500;
+
+      // Multimode Filter + LFO
+      const mmFilter = audioCtx.createBiquadFilter();
+      mmFilter.type = 'lowpass';
+      mmFilter.frequency.value = 20000;
+      mmFilter.Q.value = 0.707;
+      const mmFilterLfo = audioCtx.createOscillator();
+      mmFilterLfo.type = 'sine';
+      mmFilterLfo.frequency.value = 0.8;
+      const mmFilterLfoGain = audioCtx.createGain();
+      mmFilterLfoGain.gain.value = 0;
+      mmFilterLfo.connect(mmFilterLfoGain);
+      mmFilterLfoGain.connect(mmFilter.frequency);
+      mmFilterLfo.start();
+
+      // 4-Stage Allpass Phaser
+      const phaserDryGain = audioCtx.createGain();
+      phaserDryGain.gain.value = 1;
+      const phaserWetGain = audioCtx.createGain();
+      phaserWetGain.gain.value = 0;
+      const phaserFeedbackGain = audioCtx.createGain();
+      phaserFeedbackGain.gain.value = 0;
+      const phaserOut = audioCtx.createGain();
+      const phaserLfo = audioCtx.createOscillator();
+      phaserLfo.type = 'sine';
+      phaserLfo.frequency.value = 0.6;
+      const phaserLfoGain = audioCtx.createGain();
+      phaserLfoGain.gain.value = 0;
+      phaserLfo.connect(phaserLfoGain);
+      const phaserStages: BiquadFilterNode[] = [];
+      for (let sIdx = 0; sIdx < 4; sIdx++) {
+        const st = audioCtx.createBiquadFilter();
+        st.type = 'allpass';
+        st.frequency.value = 900;
+        st.Q.value = 0.8;
+        phaserLfoGain.connect(st.frequency);
+        phaserStages.push(st);
+      }
+      phaserLfo.start();
+
+      // Stereo Jet Flanger
+      const flangerDryGain = audioCtx.createGain();
+      flangerDryGain.gain.value = 1;
+      const flangerWetGain = audioCtx.createGain();
+      flangerWetGain.gain.value = 0;
+      const flangerDelay = audioCtx.createDelay(0.05);
+      flangerDelay.delayTime.value = 0.0028;
+      const flangerFeedbackGain = audioCtx.createGain();
+      flangerFeedbackGain.gain.value = 0;
+      const flangerOut = audioCtx.createGain();
+      const flangerLfo = audioCtx.createOscillator();
+      flangerLfo.type = 'sine';
+      flangerLfo.frequency.value = 0.45;
+      const flangerLfoGain = audioCtx.createGain();
+      flangerLfoGain.gain.value = 0;
+      flangerLfo.connect(flangerLfoGain);
+      flangerLfoGain.connect(flangerDelay.delayTime);
+      flangerLfo.start();
+
+      // Dub / Tape Echo
+      const echoDryGain = audioCtx.createGain();
+      echoDryGain.gain.value = 1;
+      const echoWetGain = audioCtx.createGain();
+      echoWetGain.gain.value = 0;
+      const echoDelay = audioCtx.createDelay(2.0);
+      echoDelay.delayTime.value = 0.32;
+      const echoToneFilter = audioCtx.createBiquadFilter();
+      echoToneFilter.type = 'lowpass';
+      echoToneFilter.frequency.value = 3400;
+      const echoFeedbackGain = audioCtx.createGain();
+      echoFeedbackGain.gain.value = 0;
+      const echoOut = audioCtx.createGain();
+      const echoWowLfo = audioCtx.createOscillator();
+      echoWowLfo.type = 'sine';
+      echoWowLfo.frequency.value = 1.4;
+      const echoWowGain = audioCtx.createGain();
+      echoWowGain.gain.value = 0;
+      echoWowLfo.connect(echoWowGain);
+      echoWowGain.connect(echoDelay.delayTime);
+      echoWowLfo.start();
+
+      // Stereo Ping-Pong Delay
+      const ppDryGain = audioCtx.createGain();
+      ppDryGain.gain.value = 1;
+      const ppWetGain = audioCtx.createGain();
+      ppWetGain.gain.value = 0;
+      const ppDelayL = audioCtx.createDelay(2.0);
+      ppDelayL.delayTime.value = 0.25;
+      const ppDelayR = audioCtx.createDelay(2.0);
+      ppDelayR.delayTime.value = 0.375;
+      const ppFilter = audioCtx.createBiquadFilter();
+      ppFilter.type = 'lowpass';
+      ppFilter.frequency.value = 5200;
+      const ppFeedbackGain = audioCtx.createGain();
+      ppFeedbackGain.gain.value = 0;
+      const ppMerger = audioCtx.createChannelMerger(2);
+      const ppOut = audioCtx.createGain();
 
       const sidechainGain = audioCtx.createGain();
       const panner = audioCtx.createStereoPanner();
@@ -646,9 +776,57 @@ export class GrooveboxAudioEngine {
       trkAnalyser.fftSize = 256;
 
       inputGain.connect(driveShaper);
-      driveShaper.connect(eqLow);
+      driveShaper.connect(driveToneFilter);
+      driveToneFilter.connect(eqLow);
       eqLow.connect(eqHigh);
-      eqHigh.connect(sidechainGain);
+      eqHigh.connect(mmFilter);
+
+      // Multimode Filter -> Phaser
+      mmFilter.connect(phaserDryGain);
+      phaserDryGain.connect(phaserOut);
+      mmFilter.connect(phaserStages[0]);
+      phaserStages[0].connect(phaserStages[1]);
+      phaserStages[1].connect(phaserStages[2]);
+      phaserStages[2].connect(phaserStages[3]);
+      phaserStages[3].connect(phaserWetGain);
+      phaserWetGain.connect(phaserOut);
+      phaserStages[3].connect(phaserFeedbackGain);
+      phaserFeedbackGain.connect(phaserStages[0]);
+
+      // Phaser -> Flanger
+      phaserOut.connect(flangerDryGain);
+      flangerDryGain.connect(flangerOut);
+      phaserOut.connect(flangerDelay);
+      flangerDelay.connect(flangerWetGain);
+      flangerWetGain.connect(flangerOut);
+      flangerDelay.connect(flangerFeedbackGain);
+      flangerFeedbackGain.connect(flangerDelay);
+
+      // Flanger -> Tape Echo
+      flangerOut.connect(echoDryGain);
+      echoDryGain.connect(echoOut);
+      flangerOut.connect(echoDelay);
+      echoDelay.connect(echoToneFilter);
+      echoToneFilter.connect(echoWetGain);
+      echoWetGain.connect(echoOut);
+      echoToneFilter.connect(echoFeedbackGain);
+      echoFeedbackGain.connect(echoDelay);
+
+      // Tape Echo -> Ping-Pong Delay
+      echoOut.connect(ppDryGain);
+      ppDryGain.connect(ppOut);
+      echoOut.connect(ppDelayL);
+      ppDelayL.connect(ppDelayR);
+      ppDelayR.connect(ppFilter);
+      ppFilter.connect(ppFeedbackGain);
+      ppFeedbackGain.connect(ppDelayL);
+      ppDelayL.connect(ppMerger, 0, 0);
+      ppDelayR.connect(ppMerger, 0, 1);
+      ppMerger.connect(ppWetGain);
+      ppWetGain.connect(ppOut);
+
+      // Ping-Pong -> Sidechain -> Panner -> Fader
+      ppOut.connect(sidechainGain);
       sidechainGain.connect(panner);
       panner.connect(faderGain);
 
@@ -664,8 +842,37 @@ export class GrooveboxAudioEngine {
       this.trackChannels.push({
         inputGain,
         driveShaper,
+        driveToneFilter,
         eqLow,
         eqHigh,
+        mmFilter,
+        mmFilterLfo,
+        mmFilterLfoGain,
+        phaserDryGain,
+        phaserWetGain,
+        phaserFeedbackGain,
+        phaserStages,
+        phaserLfo,
+        phaserLfoGain,
+        flangerDryGain,
+        flangerWetGain,
+        flangerDelay,
+        flangerFeedbackGain,
+        flangerLfo,
+        flangerLfoGain,
+        echoDryGain,
+        echoWetGain,
+        echoDelay,
+        echoFeedbackGain,
+        echoToneFilter,
+        echoWowLfo,
+        echoWowGain,
+        ppDryGain,
+        ppWetGain,
+        ppDelayL,
+        ppDelayR,
+        ppFeedbackGain,
+        ppFilter,
         sidechainGain,
         panner,
         faderGain,
@@ -746,6 +953,17 @@ export class GrooveboxAudioEngine {
           ? Math.max(2, Math.min(12, crushUnit.params.bits ?? 8))
           : 16;
       ch.driveShaper.curve = makeDriveCurve(driveAmt, crushBits);
+      const toneTarget =
+        crushUnit && crushUnit.enabled
+          ? crushUnit.params.tone ?? 7500
+          : driveUnit && driveUnit.enabled
+            ? driveUnit.params.tone ?? 8500
+            : 18000;
+      ch.driveToneFilter.frequency.setTargetAtTime(
+        Math.max(400, Math.min(18000, toneTarget)),
+        now,
+        0.02
+      );
 
       const eqUnit = trk.insertFx.find((fx) => fx.type === 'eq4');
       if (eqUnit && eqUnit.enabled) {
@@ -764,6 +982,173 @@ export class GrooveboxAudioEngine {
       } else {
         ch.eqLow.gain.setTargetAtTime(0, now, 0.02);
         ch.eqHigh.gain.setTargetAtTime(0, now, 0.02);
+      }
+
+      // Multimode Filter
+      const mmUnit = trk.insertFx.find((fx) => fx.type === 'multimodeFilter');
+      if (mmUnit && mmUnit.enabled) {
+        const modeIdx = Math.round(mmUnit.params.mode ?? 0);
+        ch.mmFilter.type =
+          modeIdx === 1
+            ? 'bandpass'
+            : modeIdx === 2
+              ? 'highpass'
+              : modeIdx === 3
+                ? 'notch'
+                : 'lowpass';
+        const cutoff = Math.max(40, Math.min(16000, mmUnit.params.cutoff ?? 3200));
+        ch.mmFilter.frequency.setTargetAtTime(cutoff, now, 0.02);
+        ch.mmFilter.Q.setTargetAtTime(
+          Math.max(0.5, Math.min(18, mmUnit.params.resonance ?? 3.5)),
+          now,
+          0.02
+        );
+        ch.mmFilterLfo.frequency.setTargetAtTime(
+          Math.max(0.05, Math.min(12, mmUnit.params.lfoRate ?? 0.8)),
+          now,
+          0.03
+        );
+        ch.mmFilterLfoGain.gain.setTargetAtTime(
+          (mmUnit.params.lfoAmt ?? 0) * cutoff * 0.65,
+          now,
+          0.03
+        );
+      } else {
+        ch.mmFilter.type = 'lowpass';
+        ch.mmFilter.frequency.setTargetAtTime(20000, now, 0.02);
+        ch.mmFilter.Q.setTargetAtTime(0.707, now, 0.02);
+        ch.mmFilterLfoGain.gain.setTargetAtTime(0, now, 0.02);
+      }
+
+      // 4-Stage Phaser
+      const phaserUnit = trk.insertFx.find((fx) => fx.type === 'phaser');
+      if (phaserUnit && phaserUnit.enabled) {
+        const mix = Math.max(0, Math.min(1, phaserUnit.params.mix ?? 0.5));
+        const centerFreq = Math.max(
+          200,
+          Math.min(4000, phaserUnit.params.centerFreq ?? 900)
+        );
+        const depth = Math.max(0, Math.min(1, phaserUnit.params.depth ?? 0.65));
+        ch.phaserDryGain.gain.setTargetAtTime(1 - mix * 0.45, now, 0.02);
+        ch.phaserWetGain.gain.setTargetAtTime(mix, now, 0.02);
+        ch.phaserFeedbackGain.gain.setTargetAtTime(
+          Math.max(-0.85, Math.min(0.85, phaserUnit.params.feedback ?? 0.45)),
+          now,
+          0.02
+        );
+        ch.phaserLfo.frequency.setTargetAtTime(
+          Math.max(0.05, Math.min(8, phaserUnit.params.rate ?? 0.6)),
+          now,
+          0.02
+        );
+        ch.phaserLfoGain.gain.setTargetAtTime(
+          depth * centerFreq * 0.75,
+          now,
+          0.02
+        );
+        ch.phaserStages.forEach((st, idx) => {
+          st.frequency.setTargetAtTime(centerFreq * (0.7 + idx * 0.25), now, 0.02);
+        });
+      } else {
+        ch.phaserDryGain.gain.setTargetAtTime(1, now, 0.02);
+        ch.phaserWetGain.gain.setTargetAtTime(0, now, 0.02);
+        ch.phaserFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
+        ch.phaserLfoGain.gain.setTargetAtTime(0, now, 0.02);
+      }
+
+      // Stereo Jet Flanger
+      const flangerUnit = trk.insertFx.find((fx) => fx.type === 'flanger');
+      if (flangerUnit && flangerUnit.enabled) {
+        const mix = Math.max(0, Math.min(1, flangerUnit.params.mix ?? 0.5));
+        const baseDelay =
+          Math.max(0.4, Math.min(12, flangerUnit.params.delayMs ?? 2.8)) / 1000;
+        const depth = Math.max(0, Math.min(1, flangerUnit.params.depth ?? 0.6));
+        ch.flangerDryGain.gain.setTargetAtTime(1 - mix * 0.4, now, 0.02);
+        ch.flangerWetGain.gain.setTargetAtTime(mix, now, 0.02);
+        ch.flangerDelay.delayTime.setTargetAtTime(baseDelay, now, 0.02);
+        ch.flangerFeedbackGain.gain.setTargetAtTime(
+          Math.max(-0.88, Math.min(0.88, flangerUnit.params.feedback ?? 0.55)),
+          now,
+          0.02
+        );
+        ch.flangerLfo.frequency.setTargetAtTime(
+          Math.max(0.05, Math.min(6, flangerUnit.params.rate ?? 0.45)),
+          now,
+          0.02
+        );
+        ch.flangerLfoGain.gain.setTargetAtTime(
+          depth * baseDelay * 0.65,
+          now,
+          0.02
+        );
+      } else {
+        ch.flangerDryGain.gain.setTargetAtTime(1, now, 0.02);
+        ch.flangerWetGain.gain.setTargetAtTime(0, now, 0.02);
+        ch.flangerFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
+        ch.flangerLfoGain.gain.setTargetAtTime(0, now, 0.02);
+      }
+
+      // Dub / Tape Echo
+      const echoUnit = trk.insertFx.find((fx) => fx.type === 'tapeEcho');
+      if (echoUnit && echoUnit.enabled) {
+        const mix = Math.max(0, Math.min(1, echoUnit.params.mix ?? 0.4));
+        const timeSec =
+          Math.max(40, Math.min(1400, echoUnit.params.timeMs ?? 320)) / 1000;
+        ch.echoDryGain.gain.setTargetAtTime(1, now, 0.02);
+        ch.echoWetGain.gain.setTargetAtTime(mix, now, 0.02);
+        ch.echoDelay.delayTime.setTargetAtTime(timeSec, now, 0.03);
+        ch.echoFeedbackGain.gain.setTargetAtTime(
+          Math.max(0, Math.min(0.88, echoUnit.params.feedback ?? 0.48)),
+          now,
+          0.02
+        );
+        ch.echoToneFilter.frequency.setTargetAtTime(
+          Math.max(400, Math.min(12000, echoUnit.params.tone ?? 3400)),
+          now,
+          0.02
+        );
+        ch.echoWowGain.gain.setTargetAtTime(
+          (echoUnit.params.wow ?? 0.25) * 0.004,
+          now,
+          0.02
+        );
+      } else {
+        ch.echoDryGain.gain.setTargetAtTime(1, now, 0.02);
+        ch.echoWetGain.gain.setTargetAtTime(0, now, 0.02);
+        ch.echoFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
+        ch.echoWowGain.gain.setTargetAtTime(0, now, 0.02);
+      }
+
+      // Stereo Ping-Pong Delay
+      const ppUnit = trk.insertFx.find((fx) => fx.type === 'pingPongDelay');
+      if (ppUnit && ppUnit.enabled) {
+        const mix = Math.max(0, Math.min(1, ppUnit.params.mix ?? 0.4));
+        ch.ppDryGain.gain.setTargetAtTime(1, now, 0.02);
+        ch.ppWetGain.gain.setTargetAtTime(mix, now, 0.02);
+        ch.ppDelayL.delayTime.setTargetAtTime(
+          Math.max(0.03, Math.min(1.5, (ppUnit.params.leftMs ?? 250) / 1000)),
+          now,
+          0.03
+        );
+        ch.ppDelayR.delayTime.setTargetAtTime(
+          Math.max(0.03, Math.min(1.5, (ppUnit.params.rightMs ?? 375) / 1000)),
+          now,
+          0.03
+        );
+        ch.ppFeedbackGain.gain.setTargetAtTime(
+          Math.max(0, Math.min(0.88, ppUnit.params.feedback ?? 0.45)),
+          now,
+          0.02
+        );
+        ch.ppFilter.frequency.setTargetAtTime(
+          Math.max(600, Math.min(14000, ppUnit.params.hiCut ?? 5200)),
+          now,
+          0.02
+        );
+      } else {
+        ch.ppDryGain.gain.setTargetAtTime(1, now, 0.02);
+        ch.ppWetGain.gain.setTargetAtTime(0, now, 0.02);
+        ch.ppFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
       }
 
       const chorusUnit = trk.insertFx.find((fx) => fx.type === 'chorusTape');
@@ -1595,25 +1980,33 @@ export class GrooveboxAudioEngine {
     durationSec: number = 0.25
   ): void {
     const ctx = this.ensureInitialized();
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
-    }
-    // Temporarily open masterGain if sequencer is currently stopped so audition/hit sounds can be heard
-    if (!this.isPlaying && this.masterGain) {
+    const fire = () => {
       const now = ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setValueAtTime(this.projectRef.globalFx.masterVolume, now);
-      // Gently ramp back down to 0 after the hit audition finishes
-      this.masterGain.gain.setTargetAtTime(0.0, now + durationSec + 0.1, 0.05);
+      // Temporarily open masterGain if sequencer is currently stopped so audition/hit sounds can be heard
+      if (!this.isPlaying && this.masterGain) {
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(
+          this.projectRef.globalFx.masterVolume,
+          now
+        );
+        // Gently ramp back down to 0 after the hit audition finishes
+        this.masterGain.gain.setTargetAtTime(0.0, now + durationSec + 0.1, 0.05);
+      }
+      this.triggerTrackNote(
+        trackIndex,
+        { midiNote, velocity, durationSteps: 1, glide: false },
+        now,
+        durationSec,
+        velocity,
+        {}
+      );
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(fire);
+    } else {
+      fire();
     }
-    this.triggerTrackNote(
-      trackIndex,
-      { midiNote, velocity, durationSteps: 1, glide: false },
-      ctx.currentTime,
-      durationSec,
-      velocity,
-      {}
-    );
   }
 
   private triggerTrackNote(

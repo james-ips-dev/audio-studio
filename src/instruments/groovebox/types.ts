@@ -305,7 +305,12 @@ export type InsertFxType =
   | 'bitcrusher'
   | 'chorusTape'
   | 'eq4'
-  | 'sidechainComp';
+  | 'sidechainComp'
+  | 'phaser'
+  | 'flanger'
+  | 'multimodeFilter'
+  | 'tapeEcho'
+  | 'pingPongDelay';
 
 export interface InsertFxUnit {
   type: InsertFxType;

@@ -100,7 +100,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
   onDuplicateBar1ToAll,
   onClearTrackSteps,
 }) => {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const [euclidOpen, setEuclidOpen] = useState(false);
   const [euclidPulses, setEuclidPulses] = useState(5);
   const [euclidRotation, setEuclidRotation] = useState(0);
@@ -133,11 +133,11 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
   return (
     <section className="studio-module-seq flex flex-col h-full bg-[#0E1015] border-b border-white/10 px-2.5 py-1.5 select-none overflow-hidden">
       {/* Top Sequencer Utility Strip */}
-      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.07] shrink-0">
+      <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-white/[0.07] shrink-0 overflow-x-auto no-scrollbar">
         {/* Left: Active Pattern Loop Bars ([1B]..[4B]) & Bar Page Tabs ([BAR 1]..[BAR 4]) */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-black/50 p-0.5 rounded-lg border border-white/10">
-            <span className="text-[9px] font-studio-mono text-gray-400 px-1.5">
+        <div className="flex flex-nowrap items-center gap-1 shrink-0">
+          <div className="h-6 inline-flex items-center bg-black/50 px-0.5 rounded-lg border border-white/10">
+            <span className="text-[9px] font-studio-mono text-gray-400 px-1">
               LEN:
             </span>
             {([1, 2, 3, 4] as const).map((b) => (
@@ -145,7 +145,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                 key={b}
                 type="button"
                 onClick={() => onSetPatternBars(b)}
-                className={`px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold transition-colors cursor-pointer ${
+                className={`h-6 inline-flex items-center px-1.5 rounded font-studio-mono text-[10px] font-bold transition-colors cursor-pointer ${
                   activePattern.bars === b
                     ? 'bg-rose-500 text-black'
                     : 'text-gray-400 hover:text-white'
@@ -156,13 +156,13 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center bg-black/50 p-0.5 rounded-lg border border-white/10">
+          <div className="h-6 inline-flex items-center bg-black/50 px-0.5 rounded-lg border border-white/10">
             {Array.from({ length: activePattern.bars }, (_, bIdx) => (
               <button
                 key={bIdx}
                 type="button"
                 onClick={() => onSelectBar(bIdx)}
-                className={`px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold transition-colors cursor-pointer ${
+                className={`h-6 inline-flex items-center px-1.5 rounded font-studio-mono text-[10px] font-bold transition-colors cursor-pointer ${
                   visibleBar === bIdx
                     ? 'bg-white/20 text-white'
                     : 'text-gray-400 hover:text-gray-200'
@@ -174,7 +174,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
             <button
               type="button"
               onClick={onToggleAutoFollow}
-              className={`ml-1 px-2 py-0.5 rounded font-studio-mono text-[9px] font-bold cursor-pointer ${
+              className={`ml-0.5 h-6 inline-flex items-center px-1.5 rounded font-studio-mono text-[9px] font-bold cursor-pointer ${
                 autoFollowBar
                   ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40'
                   : 'text-gray-500 hover:text-gray-300'
@@ -187,7 +187,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
           <button
             type="button"
             onClick={onDuplicateBar1ToAll}
-            className="hidden lg:inline-flex px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 font-studio-mono text-[10px] text-gray-300 cursor-pointer"
+            className="hidden lg:inline-flex h-6 items-center px-1.5 rounded bg-white/5 hover:bg-white/10 border border-white/10 font-studio-mono text-[10px] text-gray-300 cursor-pointer"
             title="Duplicate Bar 1 steps across Bars 2-4"
           >
             COPY B1→ALL
@@ -196,7 +196,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
           <button
             type="button"
             onClick={onToggleDragExtendMode}
-            className={`px-2 py-1 rounded font-studio-mono text-[10px] font-bold border transition-colors cursor-pointer ${
+            className={`h-6 w-[68px] inline-flex items-center justify-center px-1.5 rounded font-studio-mono text-[10px] font-bold border transition-colors cursor-pointer shrink-0 ${
               dragExtendMode
                 ? 'bg-amber-400/20 text-amber-300 border-amber-400/50'
                 : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
@@ -206,29 +206,225 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
               'Shift+Click or toggle Drag mode to create extended multi-beat sustaining notes without retriggering (Applies to Sequencer & Piano Roll)'
             )}
           >
-            {dragExtendMode
-              ? t('seq.dragTie', '↔ DRAG: EXTEND TIE')
-              : t('seq.dragPaint', '✏️ DRAG: PAINT STEPS')}
+            {dragExtendMode ? '↔ TIE' : '✏️ PAINT'}
           </button>
+
+          {inspectedStepData && (
+            <div className="flex flex-nowrap items-center gap-1 text-[10px] font-studio-mono text-gray-300 shrink-0">
+              <span className="h-6 inline-flex items-center px-1.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
+                T{inspectedStepPos.trackIndex + 1}•S
+                {inspectedStepPos.stepIndex + 1}
+              </span>
+
+              {/* Quick Multi-Beat Note Length (Tie) Buttons + Selector */}
+              <div className="h-6 inline-flex items-center gap-0.5 bg-black/50 px-1 rounded border border-white/10">
+                <span className="text-amber-300 font-bold px-0.5">TIE:</span>
+                {[
+                  { steps: 1, label: '1' },
+                  { steps: 2, label: '2' },
+                  { steps: 4, label: '4' },
+                  { steps: 8, label: '8' },
+                  { steps: 12, label: '12' },
+                  { steps: 16, label: 'BAR' },
+                ].map((preset) => {
+                  const currentDur =
+                    inspectedStepData.notes[0]?.durationSteps ?? 1;
+                  const isSelected =
+                    inspectedStepData.active && currentDur === preset.steps;
+                  return (
+                    <button
+                      key={preset.steps}
+                      type="button"
+                      onClick={() => {
+                        onUpdateStepData(
+                          inspectedStepPos.trackIndex,
+                          inspectedStepPos.stepIndex,
+                          (prev) => ({
+                            ...prev,
+                            active: true,
+                            notes: prev.notes.map((n) => ({
+                              ...n,
+                              durationSteps: preset.steps,
+                            })),
+                          })
+                        );
+                      }}
+                      className={`h-6 inline-flex items-center px-1 rounded text-[9px] font-bold transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-amber-400 text-black'
+                          : 'bg-white/5 text-gray-300 hover:bg-white/15'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+                <select
+                  aria-label="Note Tie Length Steps"
+                  value={inspectedStepData.notes[0]?.durationSteps ?? 1}
+                  onChange={(e) => {
+                    const dur = Number(e.target.value);
+                    onUpdateStepData(
+                      inspectedStepPos.trackIndex,
+                      inspectedStepPos.stepIndex,
+                      (prev) => ({
+                        ...prev,
+                        active: true,
+                        notes: prev.notes.map((n) => ({
+                          ...n,
+                          durationSteps: dur,
+                        })),
+                      })
+                    );
+                  }}
+                  className="h-6 bg-black/60 rounded border border-white/15 px-1 text-white cursor-pointer"
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16].map((d) => (
+                    <option key={d} value={d} className="bg-[#12151E]">
+                      {d}S
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {isPro && (
+                <>
+                  {/* Ratchet Subdivisions */}
+                  <label className="flex items-center gap-0.5 shrink-0">
+                    <span className="text-gray-400">RATCH:</span>
+                    <select
+                      value={inspectedStepData.ratchet}
+                      onChange={(e) => {
+                        const r = Number(e.target.value) as 1 | 2 | 3 | 4 | 6;
+                        onUpdateStepData(
+                          inspectedStepPos.trackIndex,
+                          inspectedStepPos.stepIndex,
+                          (prev) => ({ ...prev, ratchet: r })
+                        );
+                      }}
+                      className="h-6 bg-black/60 rounded border border-white/15 px-1 text-white cursor-pointer"
+                    >
+                      {RATCHET_VALUES.map((r) => (
+                        <option key={r} value={r} className="bg-[#12151E]">
+                          ×{r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Ratchet Curve */}
+                  <select
+                    aria-label="Ratchet Curve"
+                    value={inspectedStepData.ratchetCurve}
+                    onChange={(e) => {
+                      const curve = e.target.value as RatchetCurve;
+                      onUpdateStepData(
+                        inspectedStepPos.trackIndex,
+                        inspectedStepPos.stepIndex,
+                        (prev) => ({ ...prev, ratchetCurve: curve })
+                      );
+                    }}
+                    className="h-6 bg-black/60 rounded border border-white/15 px-1 text-white cursor-pointer"
+                  >
+                    {RATCHET_CURVES.map((c) => (
+                      <option key={c} value={c} className="bg-[#12151E]">
+                        {c.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Trigger Probability */}
+                  <label
+                    className="flex items-center gap-1 shrink-0"
+                    title="Step Probability: Chance (10%–100%) that this step triggers each time the playhead passes it"
+                  >
+                    <span className="text-gray-400">PROB:</span>
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={inspectedStepData.probability}
+                      onChange={(e) => {
+                        const prob = Number(e.target.value);
+                        onUpdateStepData(
+                          inspectedStepPos.trackIndex,
+                          inspectedStepPos.stepIndex,
+                          (prev) => ({ ...prev, probability: prob })
+                        );
+                      }}
+                      className="w-10 accent-amber-400 cursor-pointer"
+                    />
+                    <span className="w-7 text-amber-300 font-bold">
+                      {Math.round(inspectedStepData.probability * 100)}%
+                    </span>
+                  </label>
+
+                  {/* Elektron Trig Condition */}
+                  <label
+                    className="flex items-center gap-0.5 shrink-0"
+                    title="Trig Condition: Rule for which loop cycle or state this step triggers on (e.g. 1:2 = 1st of every 2 loops, FILL = only when FILL/BUILD is held)"
+                  >
+                    <span className="text-gray-400">COND:</span>
+                    <select
+                      value={inspectedStepData.condition}
+                      onChange={(e) => {
+                        const cond = e.target.value as TrigCondition;
+                        onUpdateStepData(
+                          inspectedStepPos.trackIndex,
+                          inspectedStepPos.stepIndex,
+                          (prev) => ({ ...prev, condition: cond })
+                        );
+                      }}
+                      className="h-6 bg-black/60 rounded border border-white/15 px-1 text-sky-300 font-bold cursor-pointer"
+                    >
+                      {CONDITIONS.map((c) => {
+                        const desc =
+                          c === 'ALWAYS'
+                            ? 'ALWAYS (Every Loop)'
+                            : c === 'FILL'
+                              ? 'FILL (When FILL Held)'
+                              : c === 'PRE'
+                                ? 'PRE (If Prev Step Fired)'
+                                : c === '!PRE'
+                                  ? '!PRE (If Prev Skipped)'
+                                  : `${c} (Cycle ${c.replace(':', ' of ')})`;
+                        return (
+                          <option
+                            key={c}
+                            value={c}
+                            title={desc}
+                            className="bg-[#12151E]"
+                          >
+                            {c}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Center/Right: Polymeter Step Length, Answer Me Co-Play & Euclidean Generator */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 shrink-0">
           {!focusedTrack.isDrum && (
             <button
               type="button"
               onClick={() => onAnswerMeCoPlay(focusedTrackIndex)}
-              className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-500/25 to-fuchsia-500/25 hover:from-violet-500/40 hover:to-fuchsia-500/40 border border-violet-400/40 font-studio-mono text-[10px] font-bold text-violet-200 cursor-pointer"
+              className="h-6 inline-flex items-center px-2 rounded-lg bg-gradient-to-r from-violet-500/25 to-fuchsia-500/25 hover:from-violet-500/40 hover:to-fuchsia-500/40 border border-violet-400/40 font-studio-mono text-[10px] font-bold text-violet-200 cursor-pointer"
               title="Analyze Bar 1 Call melody and generate a resolved Bar 2 Response melody"
             >
-              🪄 ANSWER ME ({focusedTrack.name})
+              🪄 ANSWER
             </button>
           )}
 
           {isPro && focusedSeq && (
-            <div className="hidden sm:flex items-center gap-1.5 bg-black/45 px-2 py-0.5 rounded-lg border border-white/10 font-studio-mono text-[10px]">
+            <div className="hidden sm:inline-flex h-6 items-center gap-1 bg-black/45 px-1.5 rounded-lg border border-white/10 font-studio-mono text-[10px]">
               <span style={{ color: focusedTrack.color }} className="font-bold">
-                {focusedTrack.name} STEPS:
+                STEPS:
               </span>
               <input
                 type="number"
@@ -241,7 +437,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                     Math.min(64, Math.max(4, Number(e.target.value) || 16))
                   )
                 }
-                className="w-10 bg-black/60 text-white text-center rounded border border-white/10 py-0.5"
+                className="w-9 h-5 bg-black/60 text-white text-center rounded border border-white/10"
               />
             </div>
           )}
@@ -251,9 +447,9 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
             <button
               type="button"
               onClick={() => setEuclidOpen((v) => !v)}
-              className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 font-studio-mono text-[10px] font-bold text-sky-300 cursor-pointer"
+              className="h-6 inline-flex items-center px-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 font-studio-mono text-[10px] font-bold text-sky-300 cursor-pointer"
             >
-              ◎ EUCLIDEAN
+              ◎ EUCLID
             </button>
 
             {euclidOpen && focusedSeq && (
@@ -344,7 +540,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
       </div>
 
       {/* Beat Ruler Row */}
-      <div className="grid grid-cols-[190px_1fr] sm:grid-cols-[230px_1fr] gap-2 items-center px-1.5 pt-1 pb-0.5 text-[9px] font-studio-mono text-gray-500 shrink-0">
+      <div className="grid grid-cols-[240px_1fr] sm:grid-cols-[285px_1fr] md:grid-cols-[315px_1fr] gap-2 items-center px-1.5 pt-1 pb-0.5 text-[9px] font-studio-mono text-gray-500 shrink-0">
         <div className="px-2 uppercase tracking-wider flex items-center justify-between">
           <span>8-TRACK MATRIX</span>
           <span>M / S / VOL</span>
@@ -391,7 +587,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
           return (
             <div
               key={trk.index}
-              className={`grid grid-cols-[190px_1fr] sm:grid-cols-[230px_1fr] gap-2 items-center rounded-lg px-1.5 py-0.5 transition-colors border ${
+              className={`grid grid-cols-[240px_1fr] sm:grid-cols-[285px_1fr] md:grid-cols-[315px_1fr] gap-2 items-center rounded-lg px-1.5 py-0.5 transition-colors border ${
                 isFocused
                   ? 'bg-[#171B26] border-white/15'
                   : 'bg-[#12151E]/80 border-transparent hover:border-white/5'
@@ -698,212 +894,6 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
           );
         })}
       </div>
-
-      {/* Step Inspector & Multi-Beat Note Extension Footer (Visible in BOTH Play & Studio Modes) */}
-      {inspectedStepData && (
-        <div className="pt-1 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px] font-studio-mono text-gray-300 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
-              TRK {inspectedStepPos.trackIndex + 1} • STEP{' '}
-              {inspectedStepPos.stepIndex + 1}
-            </span>
-
-            {/* Quick Multi-Beat Note Length (Tie) Buttons + Selector */}
-            <div className="flex items-center gap-1 bg-black/50 px-1.5 py-0.5 rounded border border-white/10">
-              <span className="text-amber-300 font-bold">↔ NOTE TIE:</span>
-              {[
-                { steps: 1, label: '1S' },
-                { steps: 2, label: '2S' },
-                { steps: 4, label: '1 BEAT (4S)' },
-                { steps: 8, label: '2 BEATS (8S)' },
-                { steps: 12, label: '3 BEATS (12S)' },
-                { steps: 16, label: '1 BAR (16S)' },
-              ].map((preset) => {
-                const currentDur =
-                  inspectedStepData.notes[0]?.durationSteps ?? 1;
-                const isSelected =
-                  inspectedStepData.active && currentDur === preset.steps;
-                return (
-                  <button
-                    key={preset.steps}
-                    type="button"
-                    onClick={() => {
-                      onUpdateStepData(
-                        inspectedStepPos.trackIndex,
-                        inspectedStepPos.stepIndex,
-                        (prev) => ({
-                          ...prev,
-                          active: true,
-                          notes: prev.notes.map((n) => ({
-                            ...n,
-                            durationSteps: preset.steps,
-                          })),
-                        })
-                      );
-                    }}
-                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-amber-400 text-black'
-                        : 'bg-white/5 text-gray-300 hover:bg-white/15'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-              <select
-                aria-label="Note Tie Length Steps"
-                value={inspectedStepData.notes[0]?.durationSteps ?? 1}
-                onChange={(e) => {
-                  const dur = Number(e.target.value);
-                  onUpdateStepData(
-                    inspectedStepPos.trackIndex,
-                    inspectedStepPos.stepIndex,
-                    (prev) => ({
-                      ...prev,
-                      active: true,
-                      notes: prev.notes.map((n) => ({
-                        ...n,
-                        durationSteps: dur,
-                      })),
-                    })
-                  );
-                }}
-                className="bg-black/60 rounded border border-white/15 px-1 py-0.5 text-white cursor-pointer"
-              >
-                {[1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16].map((d) => (
-                  <option key={d} value={d} className="bg-[#12151E]">
-                    {d} {d === 1 ? 'Step' : 'Steps [●══►]'}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {isPro && (
-              <>
-                {/* Ratchet Subdivisions */}
-                <label className="flex items-center gap-1">
-                  <span className="text-gray-400">RATCHET:</span>
-                  <select
-                    value={inspectedStepData.ratchet}
-                    onChange={(e) => {
-                      const r = Number(e.target.value) as 1 | 2 | 3 | 4 | 6;
-                      onUpdateStepData(
-                        inspectedStepPos.trackIndex,
-                        inspectedStepPos.stepIndex,
-                        (prev) => ({ ...prev, ratchet: r })
-                      );
-                    }}
-                    className="bg-black/60 rounded border border-white/15 px-1 py-0.5 text-white cursor-pointer"
-                  >
-                    {RATCHET_VALUES.map((r) => (
-                      <option key={r} value={r} className="bg-[#12151E]">
-                        ×{r}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                {/* Ratchet Curve */}
-                <select
-                  aria-label="Ratchet Curve"
-                  value={inspectedStepData.ratchetCurve}
-                  onChange={(e) => {
-                    const curve = e.target.value as RatchetCurve;
-                    onUpdateStepData(
-                      inspectedStepPos.trackIndex,
-                      inspectedStepPos.stepIndex,
-                      (prev) => ({ ...prev, ratchetCurve: curve })
-                    );
-                  }}
-                  className="bg-black/60 rounded border border-white/15 px-1 py-0.5 text-white cursor-pointer"
-                >
-                  {RATCHET_CURVES.map((c) => (
-                    <option key={c} value={c} className="bg-[#12151E]">
-                      {c.toUpperCase()}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-          </div>
-
-          {isPro ? (
-            <div className="flex items-center gap-2">
-              {/* Trigger Probability */}
-              <label
-                className="flex items-center gap-1"
-                title="Step Probability: Chance (10%–100%) that this step triggers each time the playhead passes it"
-              >
-                <span className="text-gray-400">PROB:</span>
-                <input
-                  type="range"
-                  min={0.1}
-                  max={1}
-                  step={0.05}
-                  value={inspectedStepData.probability}
-                  onChange={(e) => {
-                    const prob = Number(e.target.value);
-                    onUpdateStepData(
-                      inspectedStepPos.trackIndex,
-                      inspectedStepPos.stepIndex,
-                      (prev) => ({ ...prev, probability: prob })
-                    );
-                  }}
-                  className="w-16 accent-amber-400 cursor-pointer"
-                />
-                <span className="w-8 text-amber-300 font-bold">
-                  {Math.round(inspectedStepData.probability * 100)}%
-                </span>
-              </label>
-
-              {/* Elektron Trig Condition */}
-              <label
-                className="flex items-center gap-1"
-                title="Trig Condition: Rule for which loop cycle or state this step triggers on (e.g. 1:2 = 1st of every 2 loops, FILL = only when FILL/BUILD is held)"
-              >
-                <span className="text-gray-400">COND:</span>
-                <select
-                  value={inspectedStepData.condition}
-                  onChange={(e) => {
-                    const cond = e.target.value as TrigCondition;
-                    onUpdateStepData(
-                      inspectedStepPos.trackIndex,
-                      inspectedStepPos.stepIndex,
-                      (prev) => ({ ...prev, condition: cond })
-                    );
-                  }}
-                  className="bg-black/60 rounded border border-white/15 px-1 py-0.5 text-sky-300 font-bold cursor-pointer"
-                >
-                  {CONDITIONS.map((c) => {
-                    const desc =
-                      c === 'ALWAYS'
-                        ? 'ALWAYS (Every Loop)'
-                        : c === 'FILL'
-                          ? 'FILL (When FILL Held)'
-                          : c === 'PRE'
-                            ? 'PRE (If Prev Step Fired)'
-                            : c === '!PRE'
-                              ? '!PRE (If Prev Skipped)'
-                              : `${c} (Cycle ${c.replace(':', ' of ')})`;
-                    return (
-                      <option key={c} value={c} className="bg-[#12151E]">
-                        {desc}
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
-            </div>
-          ) : (
-            <span className="hidden xl:inline text-[9px] text-gray-400">
-              {language === 'ja'
-                ? 'ヒント: ステップを右へドラッグ、または 1 BEAT / 2 BEATS / 1 BAR を押すとタイで持続音が作れます！'
-                : 'Tip: Drag rightward across steps or click 1 BEAT / 2 BEATS / 1 BAR to sustain notes without retriggering!'}
-            </span>
-          )}
-        </div>
-      )}
     </section>
   );
 };

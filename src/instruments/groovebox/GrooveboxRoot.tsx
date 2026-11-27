@@ -44,7 +44,7 @@ import type {
 } from './types';
 import './groovebox.css';
 
-const DECK_TABS: { id: GrooveDeckTab; label: string; icon: string }[] = [
+const MAIN_DECK_TABS: { id: GrooveDeckTab; label: string; icon: string }[] = [
   { id: 'synth', label: 'SYNTH ENGINE', icon: '🎛️' },
   { id: 'mixer', label: 'MIXER & FX', icon: '🎚️' },
   { id: 'pads', label: 'PADS & ARP', icon: '🎹' },
@@ -92,7 +92,11 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
   const [focusedTrackIndex, setFocusedTrackIndex] = useState<number>(4); // Default focus: Track 5 (BASS)
   const [activeTab, setActiveTab] = useState<GrooveDeckTab>('synth');
-  const [isDeckExpanded, setIsDeckExpanded] = useState<boolean>(false);
+  const [deckSizeMode, setDeckSizeMode] = useState<
+    'split' | 'expanded' | 'full-deck' | 'collapsed'
+  >('split');
+  const isDeckExpanded =
+    deckSizeMode === 'expanded' || deckSizeMode === 'full-deck';
 
   const [visibleBar, setVisibleBar] = useState<number>(0);
   const [autoFollowBar, setAutoFollowBar] = useState<boolean>(true);
@@ -647,7 +651,15 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const focusedTrack = project.tracks[focusedTrackIndex] ?? project.tracks[0];
 
   return (
-    <div className="inst-groovebox h-full w-full overflow-hidden flex flex-col select-none relative">
+    <div
+      onPointerDownCapture={() => {
+        const ctx = engine.ensureInitialized();
+        if (ctx.state === 'suspended') {
+          void ctx.resume();
+        }
+      }}
+      className="inst-groovebox h-full w-full overflow-hidden flex flex-col select-none relative"
+    >
       {/* ====================================================================
           ZONE 1: TOP GLOBAL TRANSPORT, STATUS & MASTER BAR (~56px)
           ==================================================================== */}
@@ -719,8 +731,6 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             mode: !prev.safeLockEnabled ? 'beginner' : prev.mode,
           }))
         }
-        onFillHold={(held) => engine.setFillHeld(held)}
-        onBuildDropHold={(held) => engine.setBuildDropHeld(held)}
         onSceneCrossfade={(sceneCrossfader) =>
           setProject((prev) => ({ ...prev, sceneCrossfader }))
         }
@@ -791,14 +801,27 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         onOpenCoachMarks={() => setCoachStep(1)}
       />
 
-      {/* ====================================================================
-          ZONE 2: MIDDLE 8-TRACK EXTENDABLE STEP SEQUENCER
-          (Collapses cleanly when Zone 3 `⤢ EXPAND / FOCUS` is active)
-          ==================================================================== */}
-      <div
-        className="w-full transition-all duration-200 overflow-hidden"
-        style={{ height: isDeckExpanded ? '22%' : '50%' }}
-      >
+      {/* Main Workspace Below HUD: Flex-1 wrapper ensures exact 100% height math with zero clipping */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {/* ====================================================================
+            ZONE 2: MIDDLE 8-TRACK EXTENDABLE STEP SEQUENCER
+            ==================================================================== */}
+        <div
+          className="w-full transition-all duration-200 overflow-hidden"
+          style={
+            deckSizeMode === 'collapsed'
+              ? { flex: '1 1 0%', minHeight: 0 }
+              : {
+                  flexShrink: 0,
+                  height:
+                    deckSizeMode === 'expanded'
+                      ? '22%'
+                      : deckSizeMode === 'full-deck'
+                        ? '0px'
+                        : '50%',
+                }
+          }
+        >
         <StepSequencerGrid
           project={project}
           focusedTrackIndex={focusedTrackIndex}
@@ -963,26 +986,40 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
       </div>
 
       {/* ====================================================================
-          ZONE 3: BOTTOM 6-TAB CONTEXTUAL DECK (Expandable to 78% Height)
+          ZONE 3: BOTTOM CONTEXTUAL DECK (50% / 78% / 100% Full / Collapsed Bar)
           ==================================================================== */}
       <div
         className="w-full flex flex-col bg-[#0B0D13] overflow-hidden transition-all duration-200"
-        style={{ height: isDeckExpanded ? '78%' : '50%' }}
+        style={
+          deckSizeMode === 'full-deck'
+            ? { flex: '1 1 0%', minHeight: 0 }
+            : deckSizeMode === 'collapsed'
+              ? { flexShrink: 0, height: 'auto' }
+              : {
+                  flexShrink: 0,
+                  height: deckSizeMode === 'expanded' ? '78%' : '50%',
+                }
+        }
       >
-        {/* Deck Navigation Bar + `⤢ EXPAND / FOCUS` Toggle */}
-        <div className="h-9 shrink-0 bg-[#12151E] border-b border-white/10 px-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1 overflow-x-auto">
-            {DECK_TABS.map((tab) => {
+        {/* Deck Navigation Bar: Tabs, 4-Way Multi-Button Size Selector, and 8 Double-Width Voice Selectors */}
+        <div className="h-9 shrink-0 bg-[#12151E] border-b border-white/10 px-2 flex items-center justify-between gap-1.5 overflow-x-auto">
+          <div className="flex items-center gap-1 shrink-0">
+            {MAIN_DECK_TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (deckSizeMode === 'collapsed') {
+                      setDeckSizeMode('split');
+                    }
+                  }}
                   style={{
                     borderColor: active ? focusedTrack.color : 'transparent',
                   }}
-                  className={`h-7 px-2.5 rounded-md font-studio-mono text-[10px] font-bold flex items-center gap-1.5 border transition-all cursor-pointer shrink-0 ${
+                  className={`h-7 px-2 rounded-md font-studio-mono text-[10px] font-bold flex items-center gap-1 border transition-all cursor-pointer shrink-0 ${
                     active
                       ? 'bg-[#1D2231] text-white shadow'
                       : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
@@ -993,18 +1030,65 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                 </button>
               );
             })}
+
+            {/* 4-Way Multi-Button Layout Selector (Direct 1-Click Switch) */}
+            <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded-md border border-white/15 shrink-0 font-studio-mono text-[9.5px]">
+              {(
+                [
+                  { id: 'collapsed', label: 'SEQ', title: 'Sequencer Focus (Collapse Bottom)' },
+                  { id: 'split', label: '50%', title: '50/50 Split View' },
+                  { id: 'expanded', label: '78%', title: '78% Expanded Deck' },
+                  { id: 'full-deck', label: '100%', title: '100% Full Deck (Hide Sequencer)' },
+                ] as const
+              ).map((m) => {
+                const active = deckSizeMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setDeckSizeMode(m.id)}
+                    title={m.title}
+                    className={`h-6 px-2 rounded font-bold cursor-pointer transition-all ${
+                      active
+                        ? 'bg-sky-400 text-black shadow'
+                        : 'text-gray-300 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsDeckExpanded((v) => !v)}
-            className="h-7 px-2.5 rounded-md bg-white/5 hover:bg-white/15 border border-white/10 font-studio-mono text-[10px] font-bold text-gray-300 hover:text-white cursor-pointer shrink-0"
-          >
-            {isDeckExpanded ? '⤡ COLLAPSE DECK' : '⤢ EXPAND / FOCUS (78%)'}
-          </button>
+          {/* 8 Double-Width Voice Select Buttons */}
+          <div className="flex items-center gap-1 bg-black/45 p-0.5 rounded-md border border-white/10 shrink-0">
+            {project.tracks.map((trk) => {
+              const isFocused = focusedTrackIndex === trk.index;
+              return (
+                <button
+                  key={trk.index}
+                  type="button"
+                  onClick={() => setFocusedTrackIndex(trk.index)}
+                  title={`Focus ${trk.index + 1}: ${trk.name} in active tab`}
+                  style={{
+                    backgroundColor: isFocused ? trk.color : 'transparent',
+                    borderColor: isFocused ? '#FFFFFF' : `${trk.color}44`,
+                    color: isFocused ? '#000000' : trk.color,
+                  }}
+                  className={`h-6 min-w-[68px] px-2.5 rounded font-studio-mono text-[9.5px] font-bold border transition-all cursor-pointer shrink-0 text-center ${
+                    isFocused ? 'shadow' : 'hover:bg-white/10'
+                  }`}
+                >
+                  {trk.index + 1}.{trk.name}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Active Deck Tab Content */}
+        {/* Active Deck Tab Content (hidden cleanly when collapsed to Sequencer Focus) */}
+        {deckSizeMode !== 'collapsed' && (
         <div className="flex-1 min-h-0 p-2.5 overflow-hidden">
           {activeTab === 'synth' && (
             <SynthEngineTab
@@ -1121,18 +1205,23 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               onToggleInsertFx={(trackIndex, fxType: InsertFxType) =>
                 setProject((prev) => ({
                   ...prev,
-                  tracks: prev.tracks.map((t, i) =>
-                    i === trackIndex
-                      ? {
-                          ...t,
-                          insertFx: t.insertFx.map((u) =>
+                  tracks: prev.tracks.map((t, i) => {
+                    if (i !== trackIndex) return t;
+                    const exists = t.insertFx.some((u) => u.type === fxType);
+                    return {
+                      ...t,
+                      insertFx: exists
+                        ? t.insertFx.map((u) =>
                             u.type === fxType
                               ? { ...u, enabled: !u.enabled }
                               : u
-                          ),
-                        }
-                      : t
-                  ),
+                          )
+                        : [
+                            ...t.insertFx,
+                            { type: fxType, enabled: true, params: {} },
+                          ],
+                    };
+                  }),
                 }))
               }
               onUpdateInsertFxParam={(
@@ -1143,21 +1232,30 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               ) =>
                 setProject((prev) => ({
                   ...prev,
-                  tracks: prev.tracks.map((t, i) =>
-                    i === trackIndex
-                      ? {
-                          ...t,
-                          insertFx: t.insertFx.map((u) =>
+                  tracks: prev.tracks.map((t, i) => {
+                    if (i !== trackIndex) return t;
+                    const exists = t.insertFx.some((u) => u.type === fxType);
+                    return {
+                      ...t,
+                      insertFx: exists
+                        ? t.insertFx.map((u) =>
                             u.type === fxType
                               ? {
                                   ...u,
                                   params: { ...u.params, [paramKey]: value },
                                 }
                               : u
-                          ),
-                        }
-                      : t
-                  ),
+                          )
+                        : [
+                            ...t.insertFx,
+                            {
+                              type: fxType,
+                              enabled: true,
+                              params: { [paramKey]: value },
+                            },
+                          ],
+                    };
+                  }),
                 }))
               }
               onUpdateGlobalFx={(updater) =>
@@ -1327,6 +1425,9 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               dragExtendMode={dragExtendMode}
               onToggleDragExtendMode={() => setDragExtendMode((v) => !v)}
               onUpdateStepData={handleUpdateStepData}
+              onPreviewNote={(trackIndex, midiNote, velocity = 0.85) =>
+                handleTriggerLiveAndRecord(trackIndex, [midiNote], velocity)
+              }
               onAnswerMeCoPlay={(trackIndex) =>
                 commitProjectChange((prev) => {
                   const pat = prev.patterns[prev.activePatternId];
@@ -1447,6 +1548,8 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             />
           )}
         </div>
+        )}
+      </div>
       </div>
 
       {/* Interactive 3-Step First-Launch Coach Marks Walkthrough */}

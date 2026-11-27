@@ -32,12 +32,17 @@ const INSERT_FX_LABELS: {
   short: string;
   color: string;
 }[] = [
-  { type: 'drive', label: '1. ANALOG DRIVE', short: 'DRIVE / FOLD', color: '#F43F5E' },
+  { type: 'drive', label: '1. ANALOG DRIVE', short: 'DRIVE / TONE', color: '#F43F5E' },
   { type: 'transientShaper', label: '2. TRANSIENT SHAPER', short: 'TRANSIENT', color: '#F59E0B' },
   { type: 'bitcrusher', label: '3. LO-FI CRUSHER', short: 'BITCRUSH', color: '#EC4899' },
   { type: 'chorusTape', label: '4. CHORUS / TAPE', short: 'TAPE CHORUS', color: '#A855F7' },
   { type: 'eq4', label: '5. 4-BAND EQ', short: '4-BAND EQ', color: '#38BDF8' },
   { type: 'sidechainComp', label: '6. SC DUCKER', short: 'SIDECHAIN', color: '#34D399' },
+  { type: 'phaser', label: '7. 4-STAGE PHASER', short: 'PHASER', color: '#22D3EE' },
+  { type: 'flanger', label: '8. JET FLANGER', short: 'FLANGER', color: '#818CF8' },
+  { type: 'multimodeFilter', label: '9. MULTIMODE FILTER', short: 'MM FILTER', color: '#FB923C' },
+  { type: 'tapeEcho', label: '10. DUB TAPE ECHO', short: 'TAPE ECHO', color: '#FBBF24' },
+  { type: 'pingPongDelay', label: '11. PING-PONG DELAY', short: 'PING-PONG', color: '#2DD4BF' },
 ];
 
 interface FxKnobDef {
@@ -55,6 +60,7 @@ interface FxKnobDef {
 const INSERT_FX_KNOBS: Record<InsertFxType, FxKnobDef[]> = {
   drive: [
     { key: 'drive', label: 'DRIVE', min: 0, max: 1, step: 0.01, defaultValue: 0.3, accent: '#F43F5E', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'tone', label: 'TONE LP', min: 600, max: 18000, step: 100, defaultValue: 8500, accent: '#FB923C', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
     { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.6, accent: '#FB7185', format: (v) => `${Math.round(v * 100)}%` },
   ],
   transientShaper: [
@@ -64,6 +70,7 @@ const INSERT_FX_KNOBS: Record<InsertFxType, FxKnobDef[]> = {
   bitcrusher: [
     { key: 'bits', label: 'BIT DEPTH', min: 2, max: 16, step: 1, defaultValue: 12, accent: '#EC4899', format: (v) => `${Math.round(v)}b` },
     { key: 'downsample', label: 'RATE DIV', min: 1, max: 16, step: 1, defaultValue: 2, accent: '#F472B6', format: (v) => `${Math.round(v)}×` },
+    { key: 'tone', label: 'TONE LP', min: 600, max: 16000, step: 100, defaultValue: 7500, accent: '#38BDF8', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
     { key: 'mix', label: 'CRUSH MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.5, accent: '#A855F7', format: (v) => `${Math.round(v * 100)}%` },
   ],
   chorusTape: [
@@ -83,6 +90,40 @@ const INSERT_FX_KNOBS: Record<InsertFxType, FxKnobDef[]> = {
     { key: 'ratio', label: 'RATIO', min: 1, max: 16, step: 0.5, defaultValue: 4.5, accent: '#10B981', format: (v) => `${v.toFixed(1)}:1` },
     { key: 'release', label: 'RELEASE', min: 0.06, max: 0.6, step: 0.01, defaultValue: 0.18, accent: '#38BDF8', format: (v) => `${Math.round(v * 1000)}ms` },
     { key: 'depth', label: 'DUCK AMT', min: 0, max: 0.92, step: 0.01, defaultValue: 0.55, accent: '#F43F5E', format: (v) => `${Math.round(v * 100)}%` },
+  ],
+  phaser: [
+    { key: 'rate', label: 'LFO RATE', min: 0.05, max: 8, step: 0.05, defaultValue: 0.6, accent: '#22D3EE', format: (v) => `${v.toFixed(2)}Hz` },
+    { key: 'depth', label: 'DEPTH', min: 0, max: 1, step: 0.01, defaultValue: 0.65, accent: '#38BDF8', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'centerFreq', label: 'CENTER', min: 200, max: 4000, step: 20, defaultValue: 900, accent: '#A855F7', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
+    { key: 'feedback', label: 'FEEDBACK', min: -0.85, max: 0.85, step: 0.02, defaultValue: 0.45, bipolar: true, accent: '#F59E0B', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.5, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
+  ],
+  flanger: [
+    { key: 'rate', label: 'LFO RATE', min: 0.05, max: 6, step: 0.05, defaultValue: 0.45, accent: '#818CF8', format: (v) => `${v.toFixed(2)}Hz` },
+    { key: 'depth', label: 'DEPTH', min: 0, max: 1, step: 0.01, defaultValue: 0.6, accent: '#A78BFA', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'delayMs', label: 'DELAY MS', min: 0.4, max: 12, step: 0.1, defaultValue: 2.8, accent: '#38BDF8', format: (v) => `${v.toFixed(1)}ms` },
+    { key: 'feedback', label: 'JET RESO', min: -0.88, max: 0.88, step: 0.02, defaultValue: 0.55, bipolar: true, accent: '#F43F5E', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.5, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
+  ],
+  multimodeFilter: [
+    { key: 'cutoff', label: 'CUTOFF', min: 40, max: 16000, step: 20, defaultValue: 3200, accent: '#FB923C', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}Hz` },
+    { key: 'resonance', label: 'RESO Q', min: 0.5, max: 18, step: 0.1, defaultValue: 3.5, accent: '#F43F5E', format: (v) => `${v.toFixed(1)}Q` },
+    { key: 'lfoRate', label: 'LFO RATE', min: 0.05, max: 12, step: 0.05, defaultValue: 0.8, accent: '#38BDF8', format: (v) => `${v.toFixed(2)}Hz` },
+    { key: 'lfoAmt', label: 'LFO MOD', min: 0, max: 1, step: 0.01, defaultValue: 0, accent: '#A855F7', format: (v) => `${Math.round(v * 100)}%` },
+  ],
+  tapeEcho: [
+    { key: 'timeMs', label: 'TIME', min: 40, max: 1400, step: 10, defaultValue: 320, accent: '#FBBF24', format: (v) => `${Math.round(v)}ms` },
+    { key: 'feedback', label: 'FEEDBACK', min: 0, max: 0.88, step: 0.01, defaultValue: 0.48, accent: '#F59E0B', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'tone', label: 'DAMP LP', min: 400, max: 12000, step: 100, defaultValue: 3400, accent: '#FB923C', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
+    { key: 'wow', label: 'TAPE WOW', min: 0, max: 1, step: 0.01, defaultValue: 0.25, accent: '#EC4899', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'mix', label: 'ECHO MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.4, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
+  ],
+  pingPongDelay: [
+    { key: 'leftMs', label: 'LEFT MS', min: 30, max: 1500, step: 5, defaultValue: 250, accent: '#2DD4BF', format: (v) => `${Math.round(v)}ms` },
+    { key: 'rightMs', label: 'RIGHT MS', min: 30, max: 1500, step: 5, defaultValue: 375, accent: '#38BDF8', format: (v) => `${Math.round(v)}ms` },
+    { key: 'feedback', label: 'FEEDBACK', min: 0, max: 0.88, step: 0.01, defaultValue: 0.45, accent: '#A855F7', format: (v) => `${Math.round(v * 100)}%` },
+    { key: 'hiCut', label: 'HI CUT', min: 600, max: 14000, step: 100, defaultValue: 5200, accent: '#FBBF24', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
+    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.4, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
   ],
 };
 
@@ -407,7 +448,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
           </div>
 
           {isPro && (
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-1 overflow-y-auto studio-thin-scroll pr-0.5">
               {INSERT_FX_LABELS.map((item) => {
                 const unit = focusedTrack.insertFx.find(
                   (u) => u.type === item.type
@@ -440,7 +481,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                           : 'rgba(255,255,255,0.1)',
                     }}
                     className={`px-2 rounded border font-studio-mono text-[9px] font-bold flex items-center justify-between gap-1 cursor-pointer transition-all ${
-                      isExpanded ? 'py-2.5' : 'py-1.5'
+                      isExpanded ? 'py-1.5' : 'py-1'
                     } ${
                       isSelectedFx
                         ? 'bg-white/15 text-white shadow'
@@ -519,13 +560,49 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                   </button>
                 )}
               </div>
+
+              {selectedFxType === 'multimodeFilter' && (
+                <div className="flex items-center gap-1 font-studio-mono text-[9px]">
+                  <span className="text-gray-400 font-bold mr-1">MODE:</span>
+                  {['LP', 'BP', 'HP', 'NOTCH'].map((mLabel, mIdx) => {
+                    const curMode = Math.round(activeInsertUnit?.params.mode ?? 0);
+                    return (
+                      <button
+                        key={mLabel}
+                        type="button"
+                        onClick={() => {
+                          if (!activeInsertUnit?.enabled) {
+                            onToggleInsertFx(focusedTrackIndex, 'multimodeFilter');
+                          }
+                          onUpdateInsertFxParam?.(
+                            focusedTrackIndex,
+                            'multimodeFilter',
+                            'mode',
+                            mIdx
+                          );
+                        }}
+                        className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
+                          curMode === mIdx
+                            ? 'bg-orange-400 text-black'
+                            : 'bg-white/5 text-gray-300 hover:bg-white/15'
+                        }`}
+                      >
+                        {mLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div
                 className={`grid gap-2 place-items-center my-auto ${
                   activeInsertKnobs.length === 2
                     ? 'grid-cols-2'
                     : activeInsertKnobs.length === 3
                       ? 'grid-cols-3'
-                      : 'grid-cols-4'
+                      : activeInsertKnobs.length === 5
+                        ? 'grid-cols-5'
+                        : 'grid-cols-4'
                 }`}
               >
                 {activeInsertKnobs.map((kDef) => {

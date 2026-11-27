@@ -240,7 +240,7 @@ function createDefaultInsertFx(trackIndex: number): InsertFxUnit[] {
     {
       type: 'drive',
       enabled: trackIndex === 0 || trackIndex === 4,
-      params: { drive: trackIndex === 0 ? 0.35 : 0.25, mix: 0.6 },
+      params: { drive: trackIndex === 0 ? 0.35 : 0.25, tone: 8500, mix: 0.6 },
     },
     {
       type: 'transientShaper',
@@ -250,7 +250,7 @@ function createDefaultInsertFx(trackIndex: number): InsertFxUnit[] {
     {
       type: 'bitcrusher',
       enabled: false,
-      params: { bits: 12, downsample: 2, mix: 0.5 },
+      params: { bits: 12, downsample: 2, tone: 7500, mix: 0.5 },
     },
     {
       type: 'chorusTape',
@@ -267,6 +267,31 @@ function createDefaultInsertFx(trackIndex: number): InsertFxUnit[] {
       enabled: trackIndex === 4 || trackIndex === 6,
       params: { threshold: -22, ratio: 4.5, release: 0.18, depth: 0.55 },
       sidechainSourceTrack: 0,
+    },
+    {
+      type: 'phaser',
+      enabled: false,
+      params: { rate: 0.6, depth: 0.65, centerFreq: 900, feedback: 0.45, mix: 0.5 },
+    },
+    {
+      type: 'flanger',
+      enabled: false,
+      params: { rate: 0.45, depth: 0.6, delayMs: 2.8, feedback: 0.55, mix: 0.5 },
+    },
+    {
+      type: 'multimodeFilter',
+      enabled: false,
+      params: { mode: 0, cutoff: 3200, resonance: 3.5, lfoRate: 0.8, lfoAmt: 0.0 },
+    },
+    {
+      type: 'tapeEcho',
+      enabled: false,
+      params: { timeMs: 320, feedback: 0.48, tone: 3400, wow: 0.25, mix: 0.4 },
+    },
+    {
+      type: 'pingPongDelay',
+      enabled: false,
+      params: { leftMs: 250, rightMs: 375, feedback: 0.45, hiCut: 5200, mix: 0.4 },
     },
   ];
 }

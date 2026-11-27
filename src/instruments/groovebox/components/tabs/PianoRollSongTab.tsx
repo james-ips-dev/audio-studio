@@ -24,6 +24,11 @@ export interface PianoRollSongTabProps {
   onApplyVelocityTool: (
     tool: 'accent' | 'up' | 'down' | 'alternate' | 'humanize'
   ) => void;
+  onPreviewNote?: (
+    trackIndex: number,
+    midiNote: number,
+    velocity?: number
+  ) => void;
 }
 
 export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
@@ -38,6 +43,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   onUpdateStepData,
   onAnswerMeCoPlay,
   onApplyVelocityTool,
+  onPreviewNote,
 }) => {
   const activePattern =
     project.patterns[project.activePatternId] ??
@@ -259,14 +265,17 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               <div
                 key={midi}
                 ref={isTopOfNormalOctave ? normalOctaveTopRowRef : undefined}
-                className={`grid grid-cols-[190px_1fr] sm:grid-cols-[230px_1fr] gap-2 items-center shrink-0 ${
+                className={`grid grid-cols-[240px_1fr] sm:grid-cols-[285px_1fr] md:grid-cols-[315px_1fr] gap-2 items-center shrink-0 ${
                   isExpanded ? 'h-[21px]' : 'h-[18px]'
                 } ${
                   isNormalOctave ? 'bg-white/[0.02]' : 'opacity-85'
                 }`}
               >
                 <span
-                  className={`font-studio-mono text-[9.5px] font-bold px-2 rounded truncate flex items-center justify-between h-full ${
+                  onPointerDown={() =>
+                    onPreviewNote?.(focusedTrack.index, midi, 0.85)
+                  }
+                  className={`font-studio-mono text-[9.5px] font-bold px-2 rounded truncate flex items-center justify-between h-full cursor-pointer ${
                     gravity === 'home'
                       ? 'text-emerald-300 bg-emerald-500/15'
                       : gravity === 'color'
@@ -385,6 +394,11 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                           }
 
                           const nextActive = !hasNote;
+                          onPreviewNote?.(
+                            focusedTrack.index,
+                            midi,
+                            step?.velocity || 0.85
+                          );
                           if (dragExtendMode) {
                             if (nextActive) {
                               onUpdateStepData(
@@ -531,7 +545,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
 
         {/* Docked Bottom Per-Note Visual Velocity Lane (Aligned 1:1 with Sequencer Steps above) */}
         <div
-          className={`grid grid-cols-[190px_1fr] sm:grid-cols-[230px_1fr] gap-2 items-end pt-1 border-t border-white/10 relative shrink-0 ${
+          className={`grid grid-cols-[240px_1fr] sm:grid-cols-[285px_1fr] md:grid-cols-[315px_1fr] gap-2 items-end pt-1 border-t border-white/10 relative shrink-0 ${
             isExpanded ? 'h-28' : 'h-12'
           }`}
         >
