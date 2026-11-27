@@ -12,6 +12,7 @@ export interface PianoRollSongTabProps {
   visibleBar: number;
   currentGlobalStep: number;
   isPlaying: boolean;
+  isExpanded?: boolean;
   dragExtendMode: boolean;
   onToggleDragExtendMode: () => void;
   onUpdateStepData: (
@@ -35,6 +36,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   visibleBar,
   currentGlobalStep,
   isPlaying,
+  isExpanded = false,
   dragExtendMode,
   onToggleDragExtendMode,
   onUpdateStepData,
@@ -58,12 +60,16 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   } | null>(null);
   const paintNoteIntentRef = useRef<boolean | null>(null);
 
-  // Velocity Bar Drag & Fine Control State
+  // Velocity Bar Drag-Paint Wave & Fine Control State
   const velDragRef = useRef<{
+    mode: 'paint' | 'fine';
     stepIdx: number;
+    lastCol: number;
+    lastVel: number;
     lastY: number;
     accumVel: number;
   } | null>(null);
+  const velLaneRef = useRef<HTMLDivElement | null>(null);
   const [activeVelStep, setActiveVelStep] = useState<number | null>(null);
   const [velFineMode, setVelFineMode] = useState<boolean>(false);
   const [focusedOctaveShift, setFocusedOctaveShift] = useState<-1 | 0 | 1>(0);
@@ -141,7 +147,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
       }}
     >
       {/* Left: Folded Scale Piano Roll + Docked Visual Velocity Lane */}
-      <div className="studio-module-synth lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
+      <div className="studio-module-synth lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
           <div className="flex items-center gap-1.5">
             <span
@@ -246,10 +252,12 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
           </div>
         </div>
 
-        {/* 3-Octave Folded Scale Grid (Scrollable, auto-focused on Normal Scale octave) */}
+        {/* 3-Octave Folded Scale Grid (Scrollable, shows much more range when expanded) */}
         <div
           ref={pianoRollScrollRef}
-          className="flex-1 min-h-[148px] max-h-[220px] overflow-y-auto flex flex-col gap-0.5 my-1 pr-1 relative"
+          className={`flex-1 min-h-[148px] overflow-y-auto studio-thin-scroll flex flex-col gap-0.5 my-1 pr-1 relative ${
+            isExpanded ? '' : 'max-h-[220px]'
+          }`}
         >
           {scalePitches.map((midi, rowIdx) => {
             const gravity = getNoteGravity(midi, project.rootNote);
@@ -259,7 +267,9 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               <div
                 key={midi}
                 ref={isTopOfNormalOctave ? normalOctaveTopRowRef : undefined}
-                className={`grid grid-cols-[62px_1fr] gap-1 items-center h-[18px] shrink-0 ${
+                className={`grid grid-cols-[62px_1fr] gap-1 items-center shrink-0 ${
+                  isExpanded ? 'h-[21px]' : 'h-[18px]'
+                } ${
                   isNormalOctave ? 'bg-white/[0.02]' : 'opacity-85'
                 }`}
               >
@@ -522,19 +532,171 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
           })}
         </div>
 
-        {/* Docked Bottom Per-Note Visual Velocity Lane (With Shift+Drag & Shift+Scroll Fine Control) */}
-        <div className="grid grid-cols-[62px_1fr] gap-1 items-end pt-1 border-t border-white/10 h-11 relative">
+        {/* Docked Bottom Per-Note Visual Velocity Lane (Paintable wave pattern + Shift 10× Fine) */}
+        <div
+          className={`grid grid-cols-[62px_1fr] gap-1 items-end pt-1 border-t border-white/10 relative shrink-0 ${
+            isExpanded ? 'h-28' : 'h-12'
+          }`}
+        >
           <div className="flex flex-col justify-between h-full py-0.5">
             <span className="font-studio-mono text-[8.5px] font-bold text-gray-400">
               VELOCITY
             </span>
-            {velFineMode && (
-              <span className="px-1 py-0.2 rounded bg-amber-500 text-black font-studio-mono text-[7px] font-bold uppercase w-fit">
-                10× FINE
-              </span>
-            )}
+            <span className="font-studio-mono text-[7px] text-gray-500 leading-tight">
+              {velFineMode ? (
+                <span className="px-1 py-0.2 rounded bg-amber-500 text-black font-bold uppercase">
+                  10× FINE
+                </span>
+              ) : (
+                'DRAG WAVE'
+              )}
+            </span>
           </div>
-          <div className="grid grid-cols-16 gap-0.5 h-full items-end">
+          <div
+            ref={velLaneRef}
+            onPointerDown={(e) => {
+              const lane = velLaneRef.current;
+              if (!lane) return;
+              e.preventDefault();
+              e.stopPropagation();
+              lane.setPointerCapture(e.pointerId);
+
+              const rect = lane.getBoundingClientRect();
+              const patBars = Math.max(1, activePattern?.bars || 1);
+              const polyLen =
+                !seq?.lengthSteps || seq.lengthSteps === 16
+                  ? patBars * 16
+                  : seq.lengthSteps;
+
+              const col = Math.min(
+                15,
+                Math.max(
+                  0,
+                  Math.floor(((e.clientX - rect.left) / Math.max(1, rect.width)) * 16)
+                )
+              );
+              const stepIdx = (barOffset + col) % polyLen;
+              const fine = e.shiftKey;
+              setActiveVelStep(stepIdx);
+              setVelFineMode(fine);
+
+              if (fine) {
+                const startVel = seq?.steps[stepIdx]?.active
+                  ? seq.steps[stepIdx].velocity
+                  : 0.75;
+                velDragRef.current = {
+                  mode: 'fine',
+                  stepIdx,
+                  lastCol: col,
+                  lastVel: startVel,
+                  lastY: e.clientY,
+                  accumVel: startVel,
+                };
+              } else {
+                const relY =
+                  1 -
+                  Math.max(
+                    0,
+                    Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))
+                  );
+                const vel = Math.max(0.05, Math.min(1, relY));
+                applyStepVelocity(stepIdx, vel);
+                velDragRef.current = {
+                  mode: 'paint',
+                  stepIdx,
+                  lastCol: col,
+                  lastVel: vel,
+                  lastY: e.clientY,
+                  accumVel: vel,
+                };
+              }
+            }}
+            onPointerMove={(e) => {
+              const drag = velDragRef.current;
+              const lane = velLaneRef.current;
+              if (!drag || !lane) return;
+              e.preventDefault();
+              e.stopPropagation();
+
+              const rect = lane.getBoundingClientRect();
+              const patBars = Math.max(1, activePattern?.bars || 1);
+              const polyLen =
+                !seq?.lengthSteps || seq.lengthSteps === 16
+                  ? patBars * 16
+                  : seq.lengthSteps;
+
+              if (drag.mode === 'fine') {
+                const fine = e.shiftKey;
+                setVelFineMode(fine);
+                const dy = drag.lastY - e.clientY;
+                drag.lastY = e.clientY;
+                const nextVel = Math.max(
+                  0.05,
+                  Math.min(1, drag.accumVel + dy / (fine ? 480 : 64))
+                );
+                drag.accumVel = nextVel;
+                applyStepVelocity(drag.stepIdx, nextVel);
+                return;
+              }
+
+              const curCol = Math.min(
+                15,
+                Math.max(
+                  0,
+                  Math.floor(((e.clientX - rect.left) / Math.max(1, rect.width)) * 16)
+                )
+              );
+              const relY =
+                1 -
+                Math.max(
+                  0,
+                  Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))
+                );
+              const curVel = Math.max(0.05, Math.min(1, relY));
+
+              // Smoothly interpolate across any columns skipped during a fast brush sweep
+              const startCol = drag.lastCol;
+              const startVel = drag.lastVel;
+              const dist = Math.abs(curCol - startCol);
+              if (dist <= 1) {
+                const sIdx = (barOffset + curCol) % polyLen;
+                applyStepVelocity(sIdx, curVel);
+                setActiveVelStep(sIdx);
+              } else {
+                const stepDir = curCol > startCol ? 1 : -1;
+                for (let k = 1; k <= dist; k++) {
+                  const interpCol = startCol + k * stepDir;
+                  const t = k / dist;
+                  const interpVel = startVel + (curVel - startVel) * t;
+                  const sIdx = (barOffset + interpCol) % polyLen;
+                  applyStepVelocity(sIdx, interpVel);
+                  setActiveVelStep(sIdx);
+                }
+              }
+
+              drag.lastCol = curCol;
+              drag.lastVel = curVel;
+              drag.stepIdx = (barOffset + curCol) % polyLen;
+            }}
+            onPointerUp={(e) => {
+              velDragRef.current = null;
+              setActiveVelStep(null);
+              setVelFineMode(false);
+              try {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+              } catch {
+                // Ignore
+              }
+            }}
+            onPointerCancel={() => {
+              velDragRef.current = null;
+              setActiveVelStep(null);
+              setVelFineMode(false);
+            }}
+            className="grid grid-cols-16 gap-0.5 h-full items-end cursor-crosshair touch-none-control"
+          >
             {Array.from({ length: 16 }, (_, cIdx) => {
               const patBars = Math.max(1, activePattern?.bars || 1);
               const polyLen =
@@ -549,68 +711,6 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               return (
                 <div
                   key={cIdx}
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    const fine = e.shiftKey;
-                    setActiveVelStep(stepIdx);
-                    setVelFineMode(fine);
-
-                    let startVel = step?.active ? step.velocity : 0.75;
-                    if (!fine) {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const relY =
-                        1 -
-                        Math.max(
-                          0,
-                          Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))
-                        );
-                      startVel = Math.max(0.05, Math.min(1, relY));
-                      applyStepVelocity(stepIdx, startVel);
-                    }
-
-                    velDragRef.current = {
-                      stepIdx,
-                      lastY: e.clientY,
-                      accumVel: startVel,
-                    };
-                  }}
-                  onPointerMove={(e) => {
-                    if (
-                      !velDragRef.current ||
-                      velDragRef.current.stepIdx !== stepIdx
-                    ) {
-                      return;
-                    }
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const fine = e.shiftKey;
-                    setVelFineMode(fine);
-
-                    const dy = velDragRef.current.lastY - e.clientY;
-                    velDragRef.current.lastY = e.clientY;
-
-                    const sensitivity = fine ? 480 : 48;
-                    const nextVel = Math.max(
-                      0.05,
-                      Math.min(1, velDragRef.current.accumVel + dy / sensitivity)
-                    );
-                    velDragRef.current.accumVel = nextVel;
-                    applyStepVelocity(stepIdx, nextVel);
-                  }}
-                  onPointerUp={(e) => {
-                    velDragRef.current = null;
-                    setActiveVelStep(null);
-                    setVelFineMode(false);
-                    try {
-                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                        e.currentTarget.releasePointerCapture(e.pointerId);
-                      }
-                    } catch {
-                      // Ignore
-                    }
-                  }}
                   onWheel={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -622,8 +722,8 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                     applyStepVelocity(stepIdx, baseVel + dir * stepDelta);
                     window.setTimeout(() => setVelFineMode(false), 500);
                   }}
-                  title={`Step ${stepIdx + 1} Velocity: ${Math.round(vel * 127)} / 127 (${Math.round(vel * 100)}%) — Drag vertically or Scroll • Hold Shift for 10× Fine`}
-                  className="h-full bg-black/50 rounded-xs flex flex-col justify-end p-0.2 cursor-ns-resize border border-white/5 relative touch-none-control"
+                  title={`Step ${stepIdx + 1} Velocity: ${Math.round(vel * 127)} / 127 (${Math.round(vel * 100)}%) — Drag across bars to draw wave pattern • Shift+Drag for 10× Fine`}
+                  className="h-full bg-black/50 rounded-xs flex flex-col justify-end p-0.2 border border-white/5 relative pointer-events-auto"
                 >
                   {isEditingThis && (
                     <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-1 rounded bg-black/90 text-white font-studio-mono text-[7.5px] font-bold z-20 pointer-events-none">
@@ -647,18 +747,24 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
       </div>
 
       {/* Right: Linear Song Arranger & Multi-Format Export Suite */}
-      <div className="studio-module-mod lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
-        <div>
-          <span className="font-studio-mono text-[10px] font-bold uppercase text-amber-400">
+      <div className="studio-module-mod lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
+        <div className="flex-1 flex flex-col min-h-0">
+          <span className="font-studio-mono text-[10px] font-bold uppercase text-amber-400 shrink-0">
             LINEAR SONG ARRANGER TIMELINE
           </span>
-          <div className="grid grid-cols-2 gap-1.5 mt-1.5 max-h-28 overflow-y-auto">
+          <div
+            className={`grid grid-cols-2 gap-2 mt-1.5 overflow-y-auto studio-thin-scroll pr-0.5 ${
+              isExpanded ? 'flex-1 content-start' : 'max-h-28'
+            }`}
+          >
             {project.songTimeline.map((blk, idx) => (
               <button
                 key={blk.id}
                 type="button"
                 onClick={() => onSelectPatternFromSong(blk.patternId)}
-                className={`p-2 rounded-lg border text-left font-studio-mono text-[10px] cursor-pointer ${
+                className={`rounded-lg border text-left font-studio-mono text-[10px] cursor-pointer ${
+                  isExpanded ? 'p-3' : 'p-2'
+                } ${
                   project.activePatternId === blk.patternId
                     ? 'bg-rose-500/20 border-rose-400 text-white'
                     : 'bg-black/35 border-white/10 text-gray-300 hover:bg-white/5'
@@ -678,7 +784,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
         </div>
 
         {/* Multi-Format Studio Export Buttons */}
-        <div className="space-y-1.5 pt-2 border-t border-white/10">
+        <div className="space-y-1.5 pt-2 border-t border-white/10 shrink-0">
           <div className="font-studio-mono text-[9px] text-gray-400 uppercase">
             MULTI-FORMAT RENDER &amp; STEM EXPORTS
           </div>
@@ -686,21 +792,27 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
             <button
               type="button"
               onClick={onExportMasterWav}
-              className="py-2 px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 font-bold cursor-pointer"
+              className={`px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 font-bold cursor-pointer ${
+                isExpanded ? 'py-3' : 'py-2'
+              }`}
             >
               🔊 MASTER .WAV
             </button>
             <button
               type="button"
               onClick={onExportStemsWav}
-              className="py-2 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 font-bold cursor-pointer"
+              className={`px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 font-bold cursor-pointer ${
+                isExpanded ? 'py-3' : 'py-2'
+              }`}
             >
               🎚️ 8 STEMS .WAV
             </button>
             <button
               type="button"
               onClick={onExportMidi}
-              className="py-2 px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-500/40 text-indigo-200 font-bold cursor-pointer"
+              className={`px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-500/40 text-indigo-200 font-bold cursor-pointer ${
+                isExpanded ? 'py-3' : 'py-2'
+              }`}
             >
               🎹 MIDI .MID
             </button>

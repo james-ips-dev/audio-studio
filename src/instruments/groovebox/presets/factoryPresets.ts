@@ -1650,87 +1650,455 @@ export function createStarterProject(specId: string = 'space-mission'): Groovebo
     };
   });
 
-  // Create distinct recipes across patterns A1..D4 so Clip Matrix & Crossfader have rich variations
-  const patternA1 = buildPatternFromRecipe('A1', spec.rootNote, spec.scaleName, {
-    kickSteps: spec.kickSteps ?? [0, 4, 8, 12],
-    snareSteps: spec.snareSteps ?? [4, 12],
-    hatSteps: spec.hatSteps ?? [0, 2, 4, 6, 8, 10, 12, 14],
-    percSteps: spec.percSteps ?? [3, 7, 11, 15],
-    bassNotes: spec.bassNotes ?? [
-      { step: 0, degree: 0, len: 4 },
-      { step: 4, degree: 2, len: 4 },
-      { step: 8, degree: 3, len: 4 },
-      { step: 12, degree: 4, len: 4 },
-    ],
-    leadNotes: spec.leadNotes ?? [
-      { step: 0, degree: 4, len: 4 },
-      { step: 4, degree: 2, len: 4 },
-      { step: 8, degree: 0, len: 4 },
-      { step: 12, degree: 5, len: 4 },
-    ],
-    chordNotes: spec.chordNotes ?? [
-      { step: 0, degree: 0, len: 8 },
-      { step: 8, degree: 5, len: 8 },
-    ],
-    arpSteps: spec.arpSteps ?? [0, 2, 4, 6, 8, 10, 12, 14],
-  });
+  const baseKick = spec.kickSteps ?? [0, 4, 8, 12];
+  const baseSnare = spec.snareSteps ?? [4, 12];
+  const baseHat = spec.hatSteps ?? [0, 2, 4, 6, 8, 10, 12, 14];
+  const basePerc = spec.percSteps ?? [3, 7, 11, 15];
+  const baseBass = spec.bassNotes ?? [
+    { step: 0, degree: 0, len: 4 },
+    { step: 4, degree: 2, len: 4 },
+    { step: 8, degree: 3, len: 4 },
+    { step: 12, degree: 4, len: 4 },
+  ];
+  const baseLead = spec.leadNotes ?? [
+    { step: 0, degree: 4, len: 4 },
+    { step: 4, degree: 2, len: 4 },
+    { step: 8, degree: 0, len: 4 },
+    { step: 12, degree: 5, len: 4 },
+  ];
+  const baseChords = spec.chordNotes ?? [
+    { step: 0, degree: 0, len: 8 },
+    { step: 8, degree: 5, len: 8 },
+  ];
+  const baseArp = spec.arpSteps ?? [0, 2, 4, 6, 8, 10, 12, 14];
 
-  const patternA2 = buildPatternFromRecipe('A2', spec.rootNote, spec.scaleName, {
-    kickSteps: [0, 3, 6, 8, 12, 14],
-    snareSteps: [4, 11, 12, 15],
-    hatSteps: [0, 1, 2, 4, 6, 8, 9, 10, 12, 14, 15],
-    percSteps: [2, 5, 9, 13],
-    bassNotes: [
-      { step: 0, degree: 0, len: 3 },
-      { step: 3, degree: 2, len: 1 },
-      { step: 6, degree: 4, len: 2 },
-      { step: 8, degree: 5, len: 4 },
-      { step: 12, degree: 3, len: 4 },
-    ],
-    leadNotes: [
-      { step: 2, degree: 6, len: 2 },
-      { step: 4, degree: 4, len: 4 },
-      { step: 8, degree: 2, len: 2 },
-      { step: 12, degree: 0, len: 4 },
-    ],
-    chordNotes: [
-      { step: 0, degree: 3, len: 8 },
-      { step: 8, degree: 4, len: 8 },
-    ],
-    arpSteps: [1, 3, 5, 7, 9, 11, 13, 15],
-  });
+  type PatternRecipe = {
+    kickSteps: number[];
+    snareSteps: number[];
+    hatSteps: number[];
+    percSteps: number[];
+    bassNotes: { step: number; degree: number; len?: number }[];
+    leadNotes: { step: number; degree: number; len?: number }[];
+    chordNotes: { step: number; degree: number; len?: number }[];
+    arpSteps: number[];
+  };
 
-  const patternB1 = buildPatternFromRecipe('B1', spec.rootNote, spec.scaleName, {
-    kickSteps: [0, 8],
-    snareSteps: [4, 12],
-    hatSteps: [2, 6, 10, 14],
-    percSteps: [0, 6, 12],
-    bassNotes: [
-      { step: 0, degree: 0, len: 6 },
-      { step: 8, degree: 2, len: 6 },
-    ],
-    leadNotes: [
-      { step: 0, degree: 7, len: 4 },
-      { step: 6, degree: 4, len: 4 },
-      { step: 12, degree: 2, len: 4 },
-    ],
-    chordNotes: [
-      { step: 0, degree: 0, len: 16 },
-    ],
-    arpSteps: [0, 3, 6, 9, 12, 15],
-  });
+  // Distinct musical recipes across A (Core Groove), B (Halftime Breakdown),
+  // C (High-Energy Peak Drop), and D (Polyrhythmic / Acid Finale)
+  const recipesById: Record<string, PatternRecipe> = {
+    // Group A: Foundation & Variations
+    A1: {
+      kickSteps: baseKick,
+      snareSteps: baseSnare,
+      hatSteps: baseHat,
+      percSteps: basePerc,
+      bassNotes: baseBass,
+      leadNotes: baseLead,
+      chordNotes: baseChords,
+      arpSteps: baseArp,
+    },
+    A2: {
+      kickSteps: [...new Set([...baseKick, 6, 14])].sort((a, b) => a - b),
+      snareSteps: [...new Set([...baseSnare, 11, 15])].sort((a, b) => a - b),
+      hatSteps: [0, 1, 2, 4, 6, 8, 9, 10, 12, 14, 15],
+      percSteps: [2, 5, 9, 13],
+      bassNotes: [
+        { step: 0, degree: 0, len: 3 },
+        { step: 3, degree: 2, len: 1 },
+        { step: 6, degree: 4, len: 2 },
+        { step: 8, degree: 5, len: 4 },
+        { step: 12, degree: 3, len: 4 },
+      ],
+      leadNotes: [
+        { step: 2, degree: 6, len: 2 },
+        { step: 4, degree: 4, len: 4 },
+        { step: 8, degree: 2, len: 2 },
+        { step: 12, degree: 0, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 3, len: 8 },
+        { step: 8, degree: 4, len: 8 },
+      ],
+      arpSteps: [1, 3, 5, 7, 9, 11, 13, 15],
+    },
+    A3: {
+      kickSteps: [0, 8, 10],
+      snareSteps: [4, 12],
+      hatSteps: [2, 6, 10, 14],
+      percSteps: [7, 15],
+      bassNotes: [
+        { step: 0, degree: 0, len: 6 },
+        { step: 8, degree: 3, len: 6 },
+        { step: 14, degree: 4, len: 2 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 2, len: 4 },
+        { step: 10, degree: 4, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 0, len: 10 },
+        { step: 10, degree: 2, len: 6 },
+      ],
+      arpSteps: [0, 4, 8, 12],
+    },
+    A4: {
+      kickSteps: [0, 4, 8, 12, 14],
+      snareSteps: [4, 12, 13, 14, 15],
+      hatSteps: [0, 2, 4, 6, 8, 10, 12, 13, 14, 15],
+      percSteps: [1, 5, 9, 12, 13, 14, 15],
+      bassNotes: [
+        { step: 0, degree: 0, len: 4 },
+        { step: 4, degree: 4, len: 4 },
+        { step: 8, degree: 5, len: 4 },
+        { step: 12, degree: 6, len: 2 },
+        { step: 14, degree: 7, len: 2 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 4, len: 2 },
+        { step: 4, degree: 5, len: 2 },
+        { step: 8, degree: 6, len: 4 },
+        { step: 12, degree: 7, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 4, len: 8 },
+        { step: 8, degree: 5, len: 8 },
+      ],
+      arpSteps: [0, 2, 4, 6, 8, 10, 12, 13, 14, 15],
+    },
+
+    // Group B: Atmospheric Breakdown, Halftime & Tension Builds
+    B1: {
+      kickSteps: [0, 8],
+      snareSteps: [8],
+      hatSteps: [2, 6, 10, 14],
+      percSteps: [0, 6, 12],
+      bassNotes: [
+        { step: 0, degree: 5, len: 8 },
+        { step: 8, degree: 3, len: 8 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 7, len: 6 },
+        { step: 6, degree: 4, len: 4 },
+        { step: 12, degree: 2, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 5, len: 8 },
+        { step: 8, degree: 3, len: 8 },
+      ],
+      arpSteps: [0, 3, 6, 9, 12, 15],
+    },
+    B2: {
+      kickSteps: [0, 6, 10],
+      snareSteps: [8, 15],
+      hatSteps: [0, 3, 6, 9, 12, 15],
+      percSteps: [2, 10, 14],
+      bassNotes: [
+        { step: 0, degree: 3, len: 6 },
+        { step: 6, degree: 4, len: 4 },
+        { step: 10, degree: 0, len: 6 },
+      ],
+      leadNotes: [
+        { step: 2, degree: 5, len: 3 },
+        { step: 6, degree: 7, len: 4 },
+        { step: 12, degree: 6, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 3, len: 8 },
+        { step: 8, degree: 4, len: 8 },
+      ],
+      arpSteps: [0, 2, 3, 6, 8, 10, 12, 14],
+    },
+    B3: {
+      kickSteps: [0, 4, 8, 10, 12, 14],
+      snareSteps: [4, 8, 12, 14],
+      hatSteps: [0, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15],
+      percSteps: [0, 4, 8, 10, 12, 13, 14, 15],
+      bassNotes: [
+        { step: 0, degree: 4, len: 4 },
+        { step: 4, degree: 4, len: 4 },
+        { step: 8, degree: 5, len: 4 },
+        { step: 12, degree: 6, len: 4 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 2, len: 4 },
+        { step: 4, degree: 4, len: 4 },
+        { step: 8, degree: 6, len: 4 },
+        { step: 12, degree: 7, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 3, len: 4 },
+        { step: 4, degree: 4, len: 4 },
+        { step: 8, degree: 5, len: 4 },
+        { step: 12, degree: 6, len: 4 },
+      ],
+      arpSteps: [0, 1, 2, 4, 6, 8, 10, 12, 14, 15],
+    },
+    B4: {
+      kickSteps: [0, 4, 8, 9, 10, 11, 12, 13, 14],
+      snareSteps: [4, 8, 10, 11, 12, 13, 14],
+      hatSteps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+      percSteps: [8, 9, 10, 11, 12, 13, 14],
+      bassNotes: [
+        { step: 0, degree: 4, len: 8 },
+        { step: 8, degree: 4, len: 4 },
+        { step: 12, degree: 7, len: 3 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 7, len: 4 },
+        { step: 4, degree: 8, len: 4 },
+        { step: 8, degree: 9, len: 4 },
+        { step: 12, degree: 10, len: 3 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 4, len: 8 },
+        { step: 8, degree: 4, len: 7 },
+      ],
+      arpSteps: [0, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14],
+    },
+
+    // Group C: Peak Energy Chorus / Driving Drop
+    C1: {
+      kickSteps: [0, 4, 8, 12],
+      snareSteps: [4, 12],
+      hatSteps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      percSteps: [2, 6, 10, 14],
+      bassNotes: [
+        { step: 0, degree: 0, len: 2 },
+        { step: 2, degree: 7, len: 2 },
+        { step: 4, degree: 0, len: 2 },
+        { step: 6, degree: 7, len: 2 },
+        { step: 8, degree: 5, len: 2 },
+        { step: 10, degree: 4, len: 2 },
+        { step: 12, degree: 3, len: 2 },
+        { step: 14, degree: 4, len: 2 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 7, len: 3 },
+        { step: 3, degree: 6, len: 3 },
+        { step: 6, degree: 4, len: 2 },
+        { step: 8, degree: 5, len: 4 },
+        { step: 12, degree: 4, len: 2 },
+        { step: 14, degree: 2, len: 2 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 0, len: 4 },
+        { step: 4, degree: 4, len: 4 },
+        { step: 8, degree: 5, len: 4 },
+        { step: 12, degree: 3, len: 4 },
+      ],
+      arpSteps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    },
+    C2: {
+      kickSteps: [0, 4, 8, 11, 12],
+      snareSteps: [4, 12, 15],
+      hatSteps: [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15],
+      percSteps: [1, 3, 7, 9, 11, 15],
+      bassNotes: [
+        { step: 0, degree: 0, len: 2 },
+        { step: 3, degree: 2, len: 1 },
+        { step: 4, degree: 4, len: 2 },
+        { step: 6, degree: 7, len: 2 },
+        { step: 8, degree: 5, len: 3 },
+        { step: 11, degree: 3, len: 1 },
+        { step: 12, degree: 4, len: 2 },
+        { step: 14, degree: 2, len: 2 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 9, len: 2 },
+        { step: 2, degree: 7, len: 2 },
+        { step: 4, degree: 6, len: 2 },
+        { step: 6, degree: 7, len: 2 },
+        { step: 8, degree: 5, len: 2 },
+        { step: 10, degree: 4, len: 2 },
+        { step: 12, degree: 2, len: 2 },
+        { step: 14, degree: 4, len: 2 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 0, len: 3 },
+        { step: 3, degree: 0, len: 3 },
+        { step: 6, degree: 3, len: 2 },
+        { step: 8, degree: 5, len: 4 },
+        { step: 12, degree: 4, len: 4 },
+      ],
+      arpSteps: [0, 2, 4, 5, 6, 8, 10, 12, 13, 14, 15],
+    },
+    C3: {
+      kickSteps: [0, 4, 8, 12],
+      snareSteps: [2, 4, 10, 12],
+      hatSteps: [2, 3, 6, 7, 10, 11, 14, 15],
+      percSteps: [0, 3, 6, 8, 11, 14],
+      bassNotes: [
+        { step: 0, degree: 0, len: 3 },
+        { step: 3, degree: 0, len: 3 },
+        { step: 6, degree: 4, len: 2 },
+        { step: 8, degree: 2, len: 3 },
+        { step: 11, degree: 4, len: 3 },
+        { step: 14, degree: 5, len: 2 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 4, len: 2 },
+        { step: 3, degree: 7, len: 2 },
+        { step: 6, degree: 6, len: 2 },
+        { step: 8, degree: 5, len: 2 },
+        { step: 11, degree: 4, len: 2 },
+        { step: 14, degree: 2, len: 2 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 0, len: 3 },
+        { step: 3, degree: 2, len: 3 },
+        { step: 6, degree: 4, len: 2 },
+        { step: 8, degree: 5, len: 3 },
+        { step: 11, degree: 3, len: 3 },
+        { step: 14, degree: 4, len: 2 },
+      ],
+      arpSteps: [0, 3, 6, 8, 11, 14],
+    },
+    C4: {
+      kickSteps: [0, 2, 4, 8, 10, 12, 14],
+      snareSteps: [4, 12, 14, 15],
+      hatSteps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      percSteps: [2, 6, 9, 11, 13, 15],
+      bassNotes: [
+        { step: 0, degree: 0, len: 4 },
+        { step: 4, degree: 5, len: 4 },
+        { step: 8, degree: 3, len: 4 },
+        { step: 12, degree: 4, len: 2 },
+        { step: 14, degree: 7, len: 2 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 7, len: 2 },
+        { step: 2, degree: 9, len: 2 },
+        { step: 4, degree: 7, len: 2 },
+        { step: 6, degree: 10, len: 2 },
+        { step: 8, degree: 9, len: 4 },
+        { step: 12, degree: 7, len: 2 },
+        { step: 14, degree: 11, len: 2 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 5, len: 4 },
+        { step: 4, degree: 3, len: 4 },
+        { step: 8, degree: 4, len: 4 },
+        { step: 12, degree: 0, len: 4 },
+      ],
+      arpSteps: [0, 1, 2, 3, 4, 6, 8, 10, 12, 13, 14, 15],
+    },
+
+    // Group D: Polyrhythmic Tresillo, Acid Sequence & Anthemic Finale
+    D1: {
+      kickSteps: [0, 3, 6, 10, 12],
+      snareSteps: [5, 13],
+      hatSteps: [0, 2, 3, 5, 6, 8, 10, 12, 14],
+      percSteps: [1, 4, 7, 9, 11, 14],
+      bassNotes: [
+        { step: 0, degree: 0, len: 2 },
+        { step: 3, degree: 2, len: 2 },
+        { step: 6, degree: 4, len: 2 },
+        { step: 10, degree: 6, len: 2 },
+        { step: 12, degree: 5, len: 2 },
+        { step: 14, degree: 3, len: 2 },
+      ],
+      leadNotes: [
+        { step: 1, degree: 4, len: 2 },
+        { step: 4, degree: 5, len: 2 },
+        { step: 7, degree: 7, len: 3 },
+        { step: 11, degree: 4, len: 2 },
+        { step: 14, degree: 2, len: 2 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 0, len: 6 },
+        { step: 6, degree: 2, len: 4 },
+        { step: 10, degree: 4, len: 6 },
+      ],
+      arpSteps: [0, 3, 6, 9, 10, 12, 15],
+    },
+    D2: {
+      kickSteps: [0, 4, 8, 12],
+      snareSteps: [4, 12],
+      hatSteps: [2, 6, 10, 14],
+      percSteps: [1, 3, 5, 7, 9, 11, 13, 15],
+      bassNotes: [
+        { step: 0, degree: 0, len: 1 },
+        { step: 1, degree: 0, len: 1 },
+        { step: 2, degree: 7, len: 1 },
+        { step: 4, degree: 0, len: 1 },
+        { step: 5, degree: 3, len: 1 },
+        { step: 6, degree: 4, len: 2 },
+        { step: 8, degree: 0, len: 1 },
+        { step: 9, degree: 7, len: 1 },
+        { step: 10, degree: 5, len: 2 },
+        { step: 12, degree: 4, len: 1 },
+        { step: 13, degree: 2, len: 1 },
+        { step: 14, degree: 6, len: 2 },
+      ],
+      leadNotes: [
+        { step: 2, degree: 7, len: 2 },
+        { step: 6, degree: 6, len: 2 },
+        { step: 10, degree: 4, len: 2 },
+        { step: 14, degree: 7, len: 2 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 0, len: 8 },
+        { step: 8, degree: 2, len: 8 },
+      ],
+      arpSteps: [0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15],
+    },
+    D3: {
+      kickSteps: [0, 2, 7, 10],
+      snareSteps: [4, 9, 12, 14],
+      hatSteps: [0, 2, 4, 6, 8, 10, 12, 14],
+      percSteps: [1, 5, 6, 11, 13, 15],
+      bassNotes: [
+        { step: 0, degree: 2, len: 4 },
+        { step: 7, degree: 4, len: 3 },
+        { step: 10, degree: 0, len: 6 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 6, len: 4 },
+        { step: 6, degree: 4, len: 4 },
+        { step: 12, degree: 5, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 2, len: 8 },
+        { step: 8, degree: 5, len: 8 },
+      ],
+      arpSteps: [2, 5, 8, 11, 14],
+    },
+    D4: {
+      kickSteps: [0, 4, 8, 12, 15],
+      snareSteps: [4, 10, 12, 13, 14, 15],
+      hatSteps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+      percSteps: [0, 3, 6, 8, 11, 12, 14, 15],
+      bassNotes: [
+        { step: 0, degree: 4, len: 4 },
+        { step: 4, degree: 5, len: 4 },
+        { step: 8, degree: 3, len: 4 },
+        { step: 12, degree: 0, len: 4 },
+      ],
+      leadNotes: [
+        { step: 0, degree: 11, len: 4 },
+        { step: 4, degree: 9, len: 4 },
+        { step: 8, degree: 7, len: 4 },
+        { step: 12, degree: 7, len: 4 },
+      ],
+      chordNotes: [
+        { step: 0, degree: 4, len: 4 },
+        { step: 4, degree: 5, len: 4 },
+        { step: 8, degree: 3, len: 4 },
+        { step: 12, degree: 0, len: 4 },
+      ],
+      arpSteps: [0, 2, 4, 6, 8, 10, 12, 14, 15],
+    },
+  };
 
   const patterns: Record<string, Pattern> = {};
   for (const patId of PATTERN_BANK_IDS) {
-    if (patId === 'A1') patterns[patId] = patternA1;
-    else if (patId === 'A2') patterns[patId] = patternA2;
-    else if (patId === 'B1') patterns[patId] = patternB1;
-    else {
-      patterns[patId] = JSON.parse(
-        JSON.stringify(patId.startsWith('B') ? patternB1 : patternA1)
-      ) as Pattern;
-      patterns[patId].id = patId;
-    }
+    const recipe = recipesById[patId] ?? recipesById.A1;
+    patterns[patId] = buildPatternFromRecipe(
+      patId,
+      spec.rootNote,
+      spec.scaleName,
+      recipe
+    );
   }
 
   const isLowSpecDevice =

@@ -137,6 +137,10 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   }, [project, engine]);
 
   useEffect(() => {
+    engine.setPerformanceOverridesActive(activeTab === 'performance');
+  }, [activeTab, engine]);
+
+  useEffect(() => {
     focusedTrackRef.current = focusedTrackIndex;
   }, [focusedTrackIndex]);
 
@@ -1005,6 +1009,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               project={project}
               track={focusedTrack}
               engine={engine}
+              isExpanded={isDeckExpanded}
               pLockLatch={pLockLatch}
               selectedStep={selectedStep}
               onUpdateTrackSynth={(
@@ -1101,6 +1106,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               project={project}
               focusedTrackIndex={focusedTrackIndex}
               engine={engine}
+              isExpanded={isDeckExpanded}
               onSelectTrack={setFocusedTrackIndex}
               onUpdateTrackMixer={(trackIndex, updater) =>
                 setProject((prev) => ({
@@ -1127,6 +1133,31 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   ),
                 }))
               }
+              onUpdateInsertFxParam={(
+                trackIndex: number,
+                fxType: InsertFxType,
+                paramKey: string,
+                value: number
+              ) =>
+                setProject((prev) => ({
+                  ...prev,
+                  tracks: prev.tracks.map((t, i) =>
+                    i === trackIndex
+                      ? {
+                          ...t,
+                          insertFx: t.insertFx.map((u) =>
+                            u.type === fxType
+                              ? {
+                                  ...u,
+                                  params: { ...u.params, [paramKey]: value },
+                                }
+                              : u
+                          ),
+                        }
+                      : t
+                  ),
+                }))
+              }
               onUpdateGlobalFx={(updater) =>
                 setProject((prev) => ({
                   ...prev,
@@ -1141,6 +1172,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               project={project}
               focusedTrack={focusedTrack}
               engine={engine}
+              isExpanded={isDeckExpanded}
               arpLatchedMidis={arpLatchedMidis}
               onSetArpLatchedMidis={setArpLatchedMidis}
               onUpdatePerformance={(updater) =>
@@ -1169,6 +1201,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               project={project}
               focusedTrackIndex={focusedTrackIndex}
               isPlaying={isPlaying}
+              isExpanded={isDeckExpanded}
               engine={engine}
               arpLatchedMidis={arpLatchedMidis}
               onSetArpLatchedMidis={setArpLatchedMidis}
@@ -1189,9 +1222,31 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             <PerformanceTab
               project={project}
               engine={engine}
+              isExpanded={isDeckExpanded}
               onLaunchTrackClip={(trackIndex, patternId) =>
                 setProject((prev) => {
                   const nextPerf = { ...prev.performance };
+                  const isAlreadyActive =
+                    nextPerf.activeTrackPatterns[trackIndex] === patternId &&
+                    !nextPerf.queuedTrackPatterns[trackIndex];
+
+                  if (isAlreadyActive) {
+                    return {
+                      ...prev,
+                      tracks: prev.tracks.map((t, i) =>
+                        i === trackIndex
+                          ? { ...t, mixer: { ...t.mixer, mute: !t.mixer.mute } }
+                          : t
+                      ),
+                    };
+                  }
+
+                  const unmutedTracks = prev.tracks.map((t, i) =>
+                    i === trackIndex && t.mixer.mute
+                      ? { ...t, mixer: { ...t.mixer, mute: false } }
+                      : t
+                  );
+
                   if (
                     !isPlaying ||
                     nextPerf.launchQuantize === 'immediate'
@@ -1202,6 +1257,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                     activeTrackPatterns[trackIndex] = patternId;
                     return {
                       ...prev,
+                      tracks: unmutedTracks,
                       performance: { ...nextPerf, activeTrackPatterns },
                     };
                   }
@@ -1209,21 +1265,30 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   queuedTrackPatterns[trackIndex] = patternId;
                   return {
                     ...prev,
+                    tracks: unmutedTracks,
                     performance: { ...nextPerf, queuedTrackPatterns },
                   };
                 })
               }
-              onLaunchMasterScene={(patternId) =>
-                setProject((prev) => ({
-                  ...prev,
-                  activePatternId: patternId,
-                  performance: {
-                    ...prev.performance,
-                    activeTrackPatterns: Array(8).fill(patternId),
-                    queuedTrackPatterns: Array(8).fill(null),
-                  },
-                }))
-              }
+              onLaunchMasterScene={async (patternId) => {
+                setProject((prev) => {
+                  const next: GrooveboxProject = {
+                    ...prev,
+                    activePatternId: patternId,
+                    performance: {
+                      ...prev.performance,
+                      activeTrackPatterns: Array(8).fill(patternId),
+                      queuedTrackPatterns: Array(8).fill(null),
+                    },
+                  };
+                  engine.updateProject(next);
+                  return next;
+                });
+                if (!isPlaying) {
+                  await engine.start();
+                  setIsPlaying(true);
+                }
+              }}
               onUpdatePerformance={(updater) =>
                 setProject((prev) => ({
                   ...prev,
@@ -1256,6 +1321,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               visibleBar={visibleBar}
               currentGlobalStep={currentGlobalStep}
               isPlaying={isPlaying}
+              isExpanded={isDeckExpanded}
               dragExtendMode={dragExtendMode}
               onToggleDragExtendMode={() => setDragExtendMode((v) => !v)}
               onUpdateStepData={handleUpdateStepData}

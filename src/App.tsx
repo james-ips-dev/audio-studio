@@ -8,6 +8,19 @@ import { useGlobalRangePrecision } from './core/useGlobalRangePrecision';
 const LAST_ACTIVE_TAB_KEY = 'studio_suite_last_active_tab';
 const STUDIO_THEME_KEY = 'studio_suite_theme';
 
+type StudioTheme = 'light' | 'soft-light' | 'soft-dark' | 'dark';
+
+const STUDIO_THEMES: ReadonlyArray<{
+  value: StudioTheme;
+  labelEn: string;
+  labelJa: string;
+}> = [
+  { value: 'light', labelEn: '☀️ LIGHT', labelJa: '☀️ ライト' },
+  { value: 'soft-light', labelEn: '🌤️ SOFT LIGHT', labelJa: '🌤️ ソフトライト' },
+  { value: 'soft-dark', labelEn: '🌆 SOFT DARK', labelJa: '🌆 ソフトダーク' },
+  { value: 'dark', labelEn: '🌙 DARK', labelJa: '🌙 ダーク' },
+];
+
 function getInitialInstrumentId(): string {
   try {
     const saved = localStorage.getItem(LAST_ACTIVE_TAB_KEY);
@@ -20,10 +33,15 @@ function getInitialInstrumentId(): string {
   return DEFAULT_INSTRUMENT_ID;
 }
 
-function getInitialTheme(): 'dark' | 'light' {
+function getInitialTheme(): StudioTheme {
   try {
     const saved = localStorage.getItem(STUDIO_THEME_KEY);
-    if (saved === 'light' || saved === 'dark') {
+    if (
+      saved === 'light' ||
+      saved === 'soft-light' ||
+      saved === 'soft-dark' ||
+      saved === 'dark'
+    ) {
       return saved;
     }
   } catch {
@@ -39,7 +57,7 @@ export const App: React.FC = () => {
   const [activeInstrumentId, setActiveInstrumentId] = useState<string>(
     getInitialInstrumentId
   );
-  const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
+  const [theme, setTheme] = useState<StudioTheme>(getInitialTheme);
   const [isSwitching, setIsSwitching] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [panicFlashing, setPanicFlashing] = useState<boolean>(false);
@@ -87,10 +105,6 @@ export const App: React.FC = () => {
     if (currentHandleRef.current?.panic) {
       currentHandleRef.current.panic();
     }
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   /**
@@ -264,23 +278,24 @@ export const App: React.FC = () => {
             </span>
           </div>
 
-          {/* Dark / Light Theme Toggle Button */}
-          <button
-            type="button"
-            onClick={toggleTheme}
+          {/* 4-Mode Theme Selector Dropdown */}
+          <select
+            aria-label={language === 'ja' ? 'テーマ選択' : 'Select Studio Theme'}
+            value={theme}
+            onChange={(e) => setTheme(e.target.value as StudioTheme)}
             title={
-              theme === 'dark'
-                ? language === 'ja'
-                  ? 'ライトモードに切り替え'
-                  : 'Switch to Light Mode'
-                : language === 'ja'
-                  ? 'ダークモードに切り替え'
-                  : 'Switch to Dark Mode'
+              language === 'ja'
+                ? 'スタジオのカラーテーマを選択'
+                : 'Select Studio Color Theme'
             }
-            className="h-6 px-2 rounded flex items-center justify-center bg-[#10131C] hover:bg-white/10 border border-white/[0.12] text-amber-300 hover:text-white font-studio-mono text-[10px] font-bold transition-all cursor-pointer shadow-xs"
+            className="h-6 px-2 rounded bg-[#10131C] hover:bg-white/10 border border-white/[0.12] text-amber-300 font-studio-mono text-[10px] font-bold transition-all cursor-pointer shadow-xs outline-none"
           >
-            {theme === 'dark' ? '☀️ LIGHT' : '🌙 DARK'}
-          </button>
+            {STUDIO_THEMES.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {language === 'ja' ? opt.labelJa : opt.labelEn}
+              </option>
+            ))}
+          </select>
 
           {/* Language Toggle Button [EN | 日本語] */}
           <button

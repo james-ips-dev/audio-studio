@@ -34,6 +34,14 @@ export type StepPlayheadListener = (
   trackSteps: number[]
 ) => void;
 
+export interface PerformanceMixerOverrides {
+  volumes: number[]; // 0..1 (neutral unity = 0.8 -> scalar 1.0x)
+  pans: number[]; // -1..1 additive pan offset
+  reverbSends: number[]; // 0..1 additive reverb send
+  mutes: boolean[];
+  solos: boolean[];
+}
+
 interface TrackChannelGraph {
   inputGain: GainNode;
   driveShaper: WaveShaperNode;
@@ -48,13 +56,18 @@ interface TrackChannelGraph {
   meterData: Float32Array<ArrayBuffer>;
 }
 
-function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
+function makeDriveCurve(amount: number, crushBits: number = 16): Float32Array<ArrayBuffer> {
   const k = Math.max(0.01, amount) * 35;
   const n = 512;
   const curve = new Float32Array(new ArrayBuffer(n * 4));
+  const steps = crushBits < 16 ? Math.pow(2, Math.max(2, Math.min(12, crushBits))) : 0;
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / n - 1;
-    curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
+    let y = ((1 + k) * x) / (1 + k * Math.abs(x));
+    if (steps > 0) {
+      y = Math.round(y * steps) / steps;
+    }
+    curve[i] = y;
   }
   return curve;
 }
@@ -142,6 +155,16 @@ export class GrooveboxAudioEngine {
     xDest: KaossAxisDest;
     yDest: KaossAxisDest;
   } | null = null;
+  private perfKaossActive: {
+    x: number;
+    y: number;
+    targets: number[];
+    master: boolean;
+    xDest: KaossAxisDest;
+    yDest: KaossAxisDest;
+  } | null = null;
+  private perfMixerOverrides: PerformanceMixerOverrides | null = null;
+  private performanceOverridesActive: boolean = false;
 
   private schedulerTimer: number | null = null;
   private playheadTimeouts: Set<number> = new Set();
@@ -315,6 +338,51 @@ export class GrooveboxAudioEngine {
       return;
     }
     this.kaossActive = { x, y, targets, master, xDest, yDest };
+    this.applyKaossLiveValues(x, y, targets, master, xDest, yDest);
+  }
+
+  public setPerformanceOverridesActive(active: boolean): void {
+    if (this.performanceOverridesActive === active) return;
+    this.performanceOverridesActive = active;
+    this.syncMixerAndMasterGraph();
+  }
+
+  public setPerformanceMixerOverrides(
+    overrides: PerformanceMixerOverrides | null
+  ): void {
+    this.perfMixerOverrides = overrides;
+    if (this.performanceOverridesActive) {
+      this.syncMixerAndMasterGraph();
+    }
+  }
+
+  public setPerfKaossWarp(
+    x: number | null,
+    y: number | null,
+    targets: number[],
+    master: boolean,
+    xDest: KaossAxisDest = 'cutoff',
+    yDest: KaossAxisDest = 'resonance'
+  ): void {
+    if (x === null || y === null) {
+      this.perfKaossActive = null;
+      this.syncMixerAndMasterGraph();
+      return;
+    }
+    this.perfKaossActive = { x, y, targets, master, xDest, yDest };
+    if (this.performanceOverridesActive) {
+      this.applyKaossLiveValues(x, y, targets, master, xDest, yDest);
+    }
+  }
+
+  private applyKaossLiveValues(
+    x: number,
+    y: number,
+    targets: number[],
+    master: boolean,
+    xDest: KaossAxisDest,
+    yDest: KaossAxisDest
+  ): void {
     if (!this.audioCtx) return;
     const now = this.audioCtx.currentTime;
 
@@ -607,28 +675,41 @@ export class GrooveboxAudioEngine {
     const now = ctx.currentTime;
     const p = this.projectRef;
 
-    const anySolo = p.tracks.some((t) => t.mixer.solo);
+    const perfMix = this.performanceOverridesActive
+      ? this.perfMixerOverrides
+      : null;
+    const anyMainSolo = p.tracks.some((t) => t.mixer.solo);
+    const anyPerfSolo = Boolean(perfMix?.solos.some(Boolean));
 
     for (let i = 0; i < 8; i++) {
       const trk = p.tracks[i];
       const ch = this.trackChannels[i];
       if (!trk || !ch) continue;
 
-      const audible = anySolo ? trk.mixer.solo : !trk.mixer.mute;
-      const targetVol = audible ? trk.mixer.volume : 0.0;
+      const perfMute = perfMix ? Boolean(perfMix.mutes[i]) : false;
+      const perfSolo = perfMix ? Boolean(perfMix.solos[i]) : false;
+      const audibleMain = anyMainSolo ? trk.mixer.solo : !trk.mixer.mute;
+      const audiblePerf = anyPerfSolo ? perfSolo : !perfMute;
+      const audible = audibleMain && audiblePerf;
+
+      const perfVolTrim = perfMix ? (perfMix.volumes[i] ?? 0.8) / 0.8 : 1;
+      const targetVol = audible
+        ? Math.min(1.25, trk.mixer.volume * perfVolTrim)
+        : 0.0;
       const punchFx = p.performance.activePunchInFx;
 
+      const perfPanOff = perfMix ? (perfMix.pans[i] ?? 0) : 0;
+      const targetPan = Math.min(1, Math.max(-1, trk.mixer.pan + perfPanOff));
+      const perfRevAdd = perfMix ? (perfMix.reverbSends[i] ?? 0) : 0;
+      const targetRevSend = Math.min(1, trk.mixer.reverbSend + perfRevAdd);
+
       ch.faderGain.gain.setTargetAtTime(targetVol, now, 0.015);
-      ch.panner.pan.setTargetAtTime(
-        Math.min(1, Math.max(-1, trk.mixer.pan)),
-        now,
-        0.015
-      );
+      ch.panner.pan.setTargetAtTime(targetPan, now, 0.015);
       ch.reverbSendGain.gain.setTargetAtTime(
         audible
           ? punchFx === 'dub-wash'
             ? 0.85
-            : trk.mixer.reverbSend * 0.65
+            : targetRevSend * 0.65
           : 0,
         now,
         0.02
@@ -643,13 +724,49 @@ export class GrooveboxAudioEngine {
         0.02
       );
 
+      const driveUnit = trk.insertFx.find((fx) => fx.type === 'drive');
+      const crushUnit = trk.insertFx.find((fx) => fx.type === 'bitcrusher');
+      const driveAmt =
+        driveUnit && driveUnit.enabled
+          ? (driveUnit.params.drive ?? 0.3) * (driveUnit.params.mix ?? 0.7)
+          : 0.04;
+      const crushBits =
+        crushUnit && crushUnit.enabled
+          ? Math.max(2, Math.min(12, crushUnit.params.bits ?? 8))
+          : 16;
+      ch.driveShaper.curve = makeDriveCurve(driveAmt, crushBits);
+
       const eqUnit = trk.insertFx.find((fx) => fx.type === 'eq4');
       if (eqUnit && eqUnit.enabled) {
-        ch.eqLow.gain.setTargetAtTime(eqUnit.params.lowGain ?? 0, now, 0.02);
-        ch.eqHigh.gain.setTargetAtTime(eqUnit.params.highGain ?? 0, now, 0.02);
+        const midWarmth = (eqUnit.params.mid1Gain ?? 0) * 0.45;
+        const midPresence = (eqUnit.params.mid2Gain ?? 0) * 0.45;
+        ch.eqLow.gain.setTargetAtTime(
+          (eqUnit.params.lowGain ?? 0) + midWarmth,
+          now,
+          0.02
+        );
+        ch.eqHigh.gain.setTargetAtTime(
+          (eqUnit.params.highGain ?? 0) + midPresence,
+          now,
+          0.02
+        );
       } else {
         ch.eqLow.gain.setTargetAtTime(0, now, 0.02);
         ch.eqHigh.gain.setTargetAtTime(0, now, 0.02);
+      }
+
+      const chorusUnit = trk.insertFx.find((fx) => fx.type === 'chorusTape');
+      if (chorusUnit && chorusUnit.enabled && !trk.mixer.mute) {
+        const sendBoost = (chorusUnit.params.mix ?? 0.35) * 0.25;
+        ch.delaySendGain.gain.setTargetAtTime(
+          audible
+            ? punchFx === 'dub-wash'
+              ? 0.85
+              : Math.min(1, trk.mixer.delaySend * 0.6 + sendBoost)
+            : 0,
+          now,
+          0.02
+        );
       }
     }
 
@@ -734,10 +851,13 @@ export class GrooveboxAudioEngine {
       this.masterTiltLow.gain.setTargetAtTime(-tiltDb, now, 0.03);
       this.masterTiltHigh.gain.setTargetAtTime(tiltDb, now, 0.03);
     }
+    const perfKaossMasterActive =
+      this.performanceOverridesActive && Boolean(this.perfKaossActive?.master);
     if (
       this.masterFilter &&
       !this.isBuildDropHeld &&
       !this.kaossActive?.master &&
+      !perfKaossMasterActive &&
       punchFx === 'none'
     ) {
       this.masterFilter.type = 'lowpass';
@@ -754,6 +874,10 @@ export class GrooveboxAudioEngine {
         now,
         0.02
       );
+    }
+    if (this.performanceOverridesActive && this.perfKaossActive) {
+      const k = this.perfKaossActive;
+      this.applyKaossLiveValues(k.x, k.y, k.targets, k.master, k.xDest, k.yDest);
     }
   }
 
@@ -1292,11 +1416,17 @@ export class GrooveboxAudioEngine {
       cutoff = a + (b - a) * sceneXf;
     }
 
-    // Apply Kaoss Pad per-track X/Y warp if active
-    if (
-      this.kaossActive &&
-      this.kaossActive.targets.includes(trackIndex)
-    ) {
+    // Apply Kaoss Pad per-track X/Y warp if active (main Kaoss or Performance-only Kaoss)
+    const activeKaoss =
+      this.performanceOverridesActive &&
+      this.perfKaossActive &&
+      this.perfKaossActive.targets.includes(trackIndex)
+        ? this.perfKaossActive
+        : this.kaossActive && this.kaossActive.targets.includes(trackIndex)
+          ? this.kaossActive
+          : null;
+
+    if (activeKaoss) {
       const applyAxisVoice = (dest: KaossAxisDest, val: number) => {
         if (dest === 'cutoff') {
           cutoff = 80 * Math.pow(16000 / 80, val);
@@ -1310,8 +1440,8 @@ export class GrooveboxAudioEngine {
           kaossPitchSemis = Math.round((val - 0.5) * 24);
         }
       };
-      applyAxisVoice(this.kaossActive.xDest, this.kaossActive.x);
-      applyAxisVoice(this.kaossActive.yDest, this.kaossActive.y);
+      applyAxisVoice(activeKaoss.xDest, activeKaoss.x);
+      applyAxisVoice(activeKaoss.yDest, activeKaoss.y);
     }
 
     // Compute fundamental frequency (with Key-Lock drum tuning if enabled)
@@ -1321,9 +1451,25 @@ export class GrooveboxAudioEngine {
     }
     const baseFreq = midiToFreq(midi);
 
+    const transientUnit = trk.insertFx.find(
+      (fx) => fx.type === 'transientShaper' && fx.enabled
+    );
+    const transAtk = transientUnit ? (transientUnit.params.attack ?? 0.35) : 0;
+    const transSus = transientUnit ? (transientUnit.params.sustain ?? 0) : 0;
+    const chorusUnit = trk.insertFx.find(
+      (fx) => fx.type === 'chorusTape' && fx.enabled
+    );
+    const chorusWowCents = chorusUnit
+      ? (Math.sin(startTime * Math.max(0.2, chorusUnit.params.rate ?? 0.8) * 6.28) *
+          (chorusUnit.params.wow ?? 0.15) *
+          26) +
+        (chorusUnit.params.depth ?? 0.35) * 8
+      : 0;
+
     // Analog slop micro-drift
     const slopCents =
-      (Math.random() * 2 - 1) * (synth.voice.analogSlop || 0) * 8;
+      (Math.random() * 2 - 1) * (synth.voice.analogSlop || 0) * 8 +
+      chorusWowCents;
 
     const isTied = (noteEvent.durationSteps || 1) > 1;
 
@@ -1432,8 +1578,14 @@ export class GrooveboxAudioEngine {
 
     const vca = ctx.createGain();
     this.activeVoiceGains.add(vca);
-    const attackSec = Math.max(0.002, synth.ampEnv.attack);
-    const decaySec = Math.max(0.03, ampDecay);
+    const attackSec = Math.max(
+      0.002,
+      synth.ampEnv.attack * Math.max(0.25, 1 - transAtk * 0.65)
+    );
+    const decaySec = Math.max(
+      0.03,
+      ampDecay * Math.max(0.4, 1 + transSus * 0.65)
+    );
     // Multi-beat extended notes automatically sustain at a rich audible level (>= 0.72)
     // across all covered steps without dying out after the first step.
     const sustainLvl = isTied
@@ -1443,7 +1595,8 @@ export class GrooveboxAudioEngine {
         : Math.max(0.001, synth.ampEnv.sustain);
     const releaseSec = Math.max(0.03, synth.ampEnv.release);
 
-    const peakGain = (trk.isDrum ? 0.55 : 0.34) * vel;
+    const peakGain =
+      (trk.isDrum ? 0.55 : 0.34) * vel * (1 + Math.max(0, transAtk) * 0.35);
     const noteOffTime =
       trk.isDrum && !isTied
         ? startTime + attackSec + decaySec

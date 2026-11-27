@@ -97,6 +97,19 @@ export type KaossAxisDest =
   | 'arpRate'
   | 'arpPitch';
 
+export const KAOSS_DEST_OPTIONS: { id: KaossAxisDest; label: string }[] = [
+  { id: 'cutoff', label: 'Filter Cutoff' },
+  { id: 'resonance', label: 'Filter Resonance' },
+  { id: 'fmDepth', label: 'OSC 2 → 1 FM Grit' },
+  { id: 'delaySend', label: 'Dub Delay Send / FB' },
+  { id: 'reverbSend', label: 'Space Reverb Wash' },
+  { id: 'pan', label: 'Stereo Pan Sweep' },
+  { id: 'pitch', label: 'Pitch Transpose (±12st)' },
+  { id: 'decay', label: 'Amp Envelope Decay' },
+  { id: 'arpRate', label: 'Arp Sync Speed (1/4 → 1/32)' },
+  { id: 'arpPitch', label: 'Arp Pitch / Octave (±18st)' },
+];
+
 // Standardized Parameter Dot-Path Convention: e.g. "tracks.4.synth.filter.cutoff"
 export type ParameterDotPath = string;
 
@@ -110,6 +123,7 @@ export interface PerformanceSessionState {
   crossfaderPosition: number; // 0.0 (100% Deck A) to 1.0 (100% Deck B)
   crossfadeMode: CrossfadeCurveMode;
   activePunchInFx: PunchInFxType;
+  sceneCount?: 4 | 8 | 12 | 16;
   kaossXDest?: KaossAxisDest;
   kaossYDest?: KaossAxisDest;
   arpEnabled?: boolean;

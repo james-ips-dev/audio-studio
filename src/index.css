@@ -6,21 +6,43 @@
 
 :root,
 [data-theme="dark"] {
-  --studio-shell-bg: #07080B;
-  --studio-shell-text: #F3F4F6;
-  --knob-cap-bg: #12151E;
-  --knob-cap-border: rgba(255, 255, 255, 0.14);
-  --knob-needle: #F9FAFB;
-  --knob-track: rgba(255, 255, 255, 0.14);
-  --knob-text: #E5E7EB;
+  --studio-shell-bg: #0A0C10;
+  --studio-shell-text: #E8ECF2;
+  --knob-cap-bg: #161A24;
+  --knob-cap-border: rgba(255, 255, 255, 0.16);
+  --knob-needle: #F8FAFC;
+  --knob-track: rgba(255, 255, 255, 0.15);
+  --knob-text: #E2E8F0;
   color-scheme: dark;
 }
 
+[data-theme="soft-dark"] {
+  --studio-shell-bg: #1B202A;
+  --studio-shell-text: #EAEFF6;
+  --knob-cap-bg: #272E3D;
+  --knob-cap-border: rgba(255, 255, 255, 0.22);
+  --knob-needle: #F8FAFC;
+  --knob-track: rgba(255, 255, 255, 0.20);
+  --knob-text: #E2E8F0;
+  color-scheme: dark;
+}
+
+[data-theme="soft-light"] {
+  --studio-shell-bg: #C8CFD9;
+  --studio-shell-text: #111827;
+  --knob-cap-bg: #DCE2EA;
+  --knob-cap-border: rgba(15, 23, 42, 0.28);
+  --knob-needle: #0F172A;
+  --knob-track: rgba(15, 23, 42, 0.20);
+  --knob-text: #0F172A;
+  color-scheme: light;
+}
+
 [data-theme="light"] {
-  --studio-shell-bg: #E2E8F0;
+  --studio-shell-bg: #E5E9F0;
   --studio-shell-text: #0F172A;
   --knob-cap-bg: #F8FAFC;
-  --knob-cap-border: rgba(15, 23, 42, 0.28);
+  --knob-cap-border: rgba(15, 23, 42, 0.26);
   --knob-needle: #0F172A;
   --knob-track: rgba(15, 23, 42, 0.16);
   --knob-text: #0F172A;
@@ -65,46 +87,89 @@ body,
   -webkit-user-select: none;
 }
 
+/* Sleek hardware scrollbar for expanded dense views */
+.studio-thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-thin-scroll::-webkit-scrollbar-track {
+  background: rgba(100, 116, 139, 0.14);
+  border-radius: 9999px;
+}
+
+.studio-thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+.studio-thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.72);
+}
+
+/* Thick range slider styling for expanded hardware panels */
+.studio-thick-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 16px;
+  border-radius: 4px;
+  background: #f8fafc;
+  border: 1.5px solid rgba(15, 23, 42, 0.75);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.studio-thick-slider::-moz-range-thumb {
+  width: 14px;
+  height: 16px;
+  border-radius: 4px;
+  background: #f8fafc;
+  border: 1.5px solid rgba(15, 23, 42, 0.75);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
 /* ==========================================================================
-   6 DISTINCT MODULE BACKGROUND TINTS (DARK & LIGHT MODE)
-   Makes adjacent synthesizer, sequencer, filter, mod, fx, and biosphere
-   modules immediately distinguishable at a glance.
+   6 REFINED STUDIO MODULE PALETTES (PLEASANT, LOW-FATIGUE HARDWARE TINTS)
+   Clean slate/mineral tones that keep adjacent modules clearly distinct
+   without harsh neon saturation.
    ========================================================================== */
 
-/* 1. Sequencer / Rhythm / Clock Modules (Warm Espresso-Rose / Alabaster-Rose) */
+/* 1. Sequencer / Rhythm / Clock Modules (Muted Burgundy Slate) */
 .studio-module-seq {
-  background: linear-gradient(155deg, #19131D 0%, #120E16 100%) !important;
-  border-color: rgba(244, 63, 94, 0.24) !important;
+  background: linear-gradient(160deg, #1E1418 0%, #160F13 100%) !important;
+  border-color: rgba(244, 63, 94, 0.30) !important;
 }
 
-/* 2. Synth / Voice / Harmonic Drone Modules (Deep Midnight Sapphire / Ice Blue) */
+/* 2. Synth / Voice / Harmonic Drone Modules (Deep Slate Navy) */
 .studio-module-synth {
-  background: linear-gradient(155deg, #0F1729 0%, #0B111E 100%) !important;
-  border-color: rgba(56, 189, 248, 0.25) !important;
+  background: linear-gradient(160deg, #111824 0%, #0C121B 100%) !important;
+  border-color: rgba(56, 189, 248, 0.30) !important;
 }
 
-/* 3. Filter / Envelopes / Vactrol Modules (Deep Emerald-Pine / Soft Mint) */
+/* 3. Filter / Envelopes / Vactrol Modules (Deep Pine Sage) */
 .studio-module-filter {
-  background: linear-gradient(155deg, #0D1C1E 0%, #091416 100%) !important;
-  border-color: rgba(16, 185, 129, 0.25) !important;
+  background: linear-gradient(160deg, #0F1D17 0%, #0A1410 100%) !important;
+  border-color: rgba(34, 197, 94, 0.28) !important;
 }
 
-/* 4. Modulation / LFO / Evolve / Chaos Modules (Warm Amber-Bronze / Warm Sand) */
+/* 4. Modulation / LFO / Evolve / Chaos Modules (Smoked Umber) */
 .studio-module-mod {
-  background: linear-gradient(155deg, #1D170F 0%, #15100B 100%) !important;
-  border-color: rgba(245, 158, 11, 0.26) !important;
+  background: linear-gradient(160deg, #1E1911 0%, #15110C 100%) !important;
+  border-color: rgba(245, 158, 11, 0.30) !important;
 }
 
-/* 5. Tape Delay / Multi-FX / Master Bus Modules (Deep Plum-Indigo / Lavender Slate) */
+/* 5. Tape Delay / Multi-FX / Master Bus Modules (Twilight Aubergine) */
 .studio-module-fx {
-  background: linear-gradient(155deg, #171226 0%, #110D1C 100%) !important;
-  border-color: rgba(168, 85, 247, 0.26) !important;
+  background: linear-gradient(160deg, #191423 0%, #120E1A 100%) !important;
+  border-color: rgba(168, 85, 247, 0.30) !important;
 }
 
-/* 6. Biosphere / Weather / Noise Lab Modules (Deep Forest-Teal / Seafoam Slate) */
+/* 6. Biosphere / Weather / Noise Lab Modules (Abyssal Slate-Teal) */
 .studio-module-bio {
-  background: linear-gradient(155deg, #0C1C19 0%, #081412 100%) !important;
-  border-color: rgba(20, 184, 166, 0.28) !important;
+  background: linear-gradient(160deg, #0E1D21 0%, #091418 100%) !important;
+  border-color: rgba(6, 182, 212, 0.30) !important;
 }
 
 /* ==========================================================================
@@ -131,65 +196,165 @@ body,
 }
 
 /* ==========================================================================
-   UNIVERSAL LIGHT MODE HARDWARE THEME ([data-theme="light"])
-   Transforms Groovebox, AETHER-8, RileyRack 800, and Host Shell into a
-   high-contrast Brushed Aluminum & Studio Light hardware surface.
+   SOFT DARK THEME ([data-theme="soft-dark"])
+   Balanced matte graphite hardware surface — easy on eyes, never pitch black.
+   ========================================================================== */
+
+[data-theme="soft-dark"] .inst-groovebox,
+[data-theme="soft-dark"] .inst-aether8,
+[data-theme="soft-dark"] .inst-rileyrack {
+  background-color: #202632 !important;
+}
+
+[data-theme="soft-dark"] header,
+[data-theme="soft-dark"] nav,
+[data-theme="soft-dark"] [class*="bg-[#0"],
+[data-theme="soft-dark"] [class*="bg-[#1"] {
+  background-color: #262D3B !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-theme="soft-dark"] canvas {
+  background-color: #11151E !important;
+}
+
+[data-theme="soft-dark"] .studio-module-seq {
+  background: linear-gradient(160deg, #2E2127 0%, #251A20 100%) !important;
+  border-color: rgba(244, 63, 94, 0.34) !important;
+}
+
+[data-theme="soft-dark"] .studio-module-synth {
+  background: linear-gradient(160deg, #1E2938 0%, #18212E 100%) !important;
+  border-color: rgba(56, 189, 248, 0.34) !important;
+}
+
+[data-theme="soft-dark"] .studio-module-filter {
+  background: linear-gradient(160deg, #1B2C24 0%, #15231D 100%) !important;
+  border-color: rgba(52, 211, 153, 0.32) !important;
+}
+
+[data-theme="soft-dark"] .studio-module-mod {
+  background: linear-gradient(160deg, #2E271C 0%, #251F16 100%) !important;
+  border-color: rgba(251, 191, 36, 0.34) !important;
+}
+
+[data-theme="soft-dark"] .studio-module-fx {
+  background: linear-gradient(160deg, #262135 0%, #1E1A2B 100%) !important;
+  border-color: rgba(192, 132, 252, 0.34) !important;
+}
+
+[data-theme="soft-dark"] .studio-module-bio {
+  background: linear-gradient(160deg, #1A2B31 0%, #142227 100%) !important;
+  border-color: rgba(34, 211, 238, 0.34) !important;
+}
+
+/* ==========================================================================
+   UNIVERSAL LIGHT & SOFT-LIGHT HARDWARE THEMES
+   Cohesive Brushed Silver (Light) & Warm Matte Pewter (Soft Light) surfaces.
    ========================================================================== */
 
 [data-theme="light"] .studio-module-seq {
-  background: linear-gradient(155deg, #FCF5F7 0%, #F3E6EB 100%) !important;
+  background: linear-gradient(160deg, #F9EEF1 0%, #F1E1E6 100%) !important;
   border-color: rgba(225, 29, 72, 0.32) !important;
 }
 
 [data-theme="light"] .studio-module-synth {
-  background: linear-gradient(155deg, #F4F8FE 0%, #E5EFFC 100%) !important;
+  background: linear-gradient(160deg, #EEF4FB 0%, #E1EBF8 100%) !important;
   border-color: rgba(2, 132, 199, 0.32) !important;
 }
 
 [data-theme="light"] .studio-module-filter {
-  background: linear-gradient(155deg, #F2FBF9 0%, #E2F4F0 100%) !important;
-  border-color: rgba(5, 150, 105, 0.32) !important;
+  background: linear-gradient(160deg, #ECF7F0 0%, #DCEFE4 100%) !important;
+  border-color: rgba(22, 163, 74, 0.32) !important;
 }
 
 [data-theme="light"] .studio-module-mod {
-  background: linear-gradient(155deg, #FEFAF2 0%, #F6ECD9 100%) !important;
+  background: linear-gradient(160deg, #FAF3E6 0%, #F3E8D3 100%) !important;
   border-color: rgba(217, 119, 6, 0.34) !important;
 }
 
 [data-theme="light"] .studio-module-fx {
-  background: linear-gradient(155deg, #F8F5FE 0%, #EDE6FA 100%) !important;
+  background: linear-gradient(160deg, #F3EEFA 0%, #EAE1F6 100%) !important;
   border-color: rgba(126, 34, 206, 0.32) !important;
 }
 
 [data-theme="light"] .studio-module-bio {
-  background: linear-gradient(155deg, #F1FAF8 0%, #E0F2EE 100%) !important;
-  border-color: rgba(13, 148, 136, 0.34) !important;
+  background: linear-gradient(160deg, #EBF6F9 0%, #DCEEF3 100%) !important;
+  border-color: rgba(8, 145, 178, 0.34) !important;
+}
+
+[data-theme="soft-light"] .studio-module-seq {
+  background: linear-gradient(160deg, #ECDEE3 0%, #E2CFD6 100%) !important;
+  border-color: rgba(190, 18, 60, 0.34) !important;
+}
+
+[data-theme="soft-light"] .studio-module-synth {
+  background: linear-gradient(160deg, #DCE5F2 0%, #CEDBE9 100%) !important;
+  border-color: rgba(3, 105, 161, 0.34) !important;
+}
+
+[data-theme="soft-light"] .studio-module-filter {
+  background: linear-gradient(160deg, #D9EBE1 0%, #C9E1D3 100%) !important;
+  border-color: rgba(21, 128, 61, 0.34) !important;
+}
+
+[data-theme="soft-light"] .studio-module-mod {
+  background: linear-gradient(160deg, #EDE3CF 0%, #E2D5BB 100%) !important;
+  border-color: rgba(180, 83, 9, 0.35) !important;
+}
+
+[data-theme="soft-light"] .studio-module-fx {
+  background: linear-gradient(160deg, #E4DDF0 0%, #D7CEE9 100%) !important;
+  border-color: rgba(107, 33, 168, 0.34) !important;
+}
+
+[data-theme="soft-light"] .studio-module-bio {
+  background: linear-gradient(160deg, #D7E9EE 0%, #C6DFE6 100%) !important;
+  border-color: rgba(14, 116, 144, 0.35) !important;
 }
 
 [data-theme="light"] .inst-groovebox,
 [data-theme="light"] .inst-aether8,
 [data-theme="light"] .inst-rileyrack {
-  background-color: #DDE4EE !important;
+  background-color: #E2E7EF !important;
   color: #0F172A !important;
 }
 
-/* Light Mode Header, Bars & Structural Containers */
+[data-theme="soft-light"] .inst-groovebox,
+[data-theme="soft-light"] .inst-aether8,
+[data-theme="soft-light"] .inst-rileyrack {
+  background-color: #CFD6E0 !important;
+  color: #111827 !important;
+}
+
+/* Light & Soft-Light Header, Bars & Structural Containers */
 [data-theme="light"] header,
 [data-theme="light"] nav,
 [data-theme="light"] [class*="bg-[#0"],
 [data-theme="light"] [class*="bg-[#1"] {
-  background-color: #EEF2F7 !important;
+  background-color: #F1F4F8 !important;
   color: #0F172A !important;
-  border-color: rgba(15, 23, 42, 0.16) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+[data-theme="soft-light"] header,
+[data-theme="soft-light"] nav,
+[data-theme="soft-light"] [class*="bg-[#0"],
+[data-theme="soft-light"] [class*="bg-[#1"] {
+  background-color: #DCE2EB !important;
+  color: #111827 !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
 }
 
 /* Keep oscilloscope & XY performance canvases dark for vivid glowing waveforms */
-[data-theme="light"] canvas {
+[data-theme="light"] canvas,
+[data-theme="soft-light"] canvas {
   background-color: #0D111A !important;
 }
 
 /* Light Mode Recessed Inner Wells (replaces bg-black/35..bg-black/75) */
-[data-theme="light"] [class*="bg-black/"] {
+[data-theme="light"] [class*="bg-black/"],
+[data-theme="soft-light"] [class*="bg-black/"] {
   background-color: rgba(203, 213, 225, 0.55) !important;
   border-color: rgba(15, 23, 42, 0.15) !important;
 }
@@ -197,42 +362,60 @@ body,
 [data-theme="light"] [class*="bg-white/5"],
 [data-theme="light"] [class*="bg-white/10"],
 [data-theme="light"] [class*="bg-white/15"],
-[data-theme="light"] [class*="bg-white/20"] {
-  background-color: rgba(255, 255, 255, 0.78) !important;
+[data-theme="light"] [class*="bg-white/20"],
+[data-theme="soft-light"] [class*="bg-white/5"],
+[data-theme="soft-light"] [class*="bg-white/10"],
+[data-theme="soft-light"] [class*="bg-white/15"],
+[data-theme="soft-light"] [class*="bg-white/20"] {
+  background-color: rgba(255, 255, 255, 0.72) !important;
   border-color: rgba(15, 23, 42, 0.18) !important;
   color: #0F172A !important;
 }
 
 /* Light Mode High-Contrast Typography Overrides */
-[data-theme="light"] .text-white {
+[data-theme="light"] .text-white,
+[data-theme="soft-light"] .text-white {
   color: #0F172A !important;
 }
 
 [data-theme="light"] .text-gray-200,
-[data-theme="light"] .text-gray-300 {
+[data-theme="light"] .text-gray-300,
+[data-theme="soft-light"] .text-gray-200,
+[data-theme="soft-light"] .text-gray-300 {
   color: #1E293B !important;
 }
 
 [data-theme="light"] .text-gray-400,
-[data-theme="light"] .text-gray-500 {
+[data-theme="light"] .text-gray-500,
+[data-theme="soft-light"] .text-gray-400,
+[data-theme="soft-light"] .text-gray-500 {
   color: #475569 !important;
 }
 
 [data-theme="light"] .text-sky-200,
 [data-theme="light"] .text-sky-300,
-[data-theme="light"] .text-sky-400 {
+[data-theme="light"] .text-sky-400,
+[data-theme="soft-light"] .text-sky-200,
+[data-theme="soft-light"] .text-sky-300,
+[data-theme="soft-light"] .text-sky-400 {
   color: #0369A1 !important;
 }
 
 [data-theme="light"] .text-amber-200,
 [data-theme="light"] .text-amber-300,
-[data-theme="light"] .text-amber-400 {
+[data-theme="light"] .text-amber-400,
+[data-theme="soft-light"] .text-amber-200,
+[data-theme="soft-light"] .text-amber-300,
+[data-theme="soft-light"] .text-amber-400 {
   color: #B45309 !important;
 }
 
 [data-theme="light"] .text-rose-200,
 [data-theme="light"] .text-rose-300,
-[data-theme="light"] .text-rose-400 {
+[data-theme="light"] .text-rose-400,
+[data-theme="soft-light"] .text-rose-200,
+[data-theme="soft-light"] .text-rose-300,
+[data-theme="soft-light"] .text-rose-400 {
   color: #BE123C !important;
 }
 
@@ -240,7 +423,12 @@ body,
 [data-theme="light"] .text-emerald-300,
 [data-theme="light"] .text-emerald-400,
 [data-theme="light"] .text-teal-200,
-[data-theme="light"] .text-teal-300 {
+[data-theme="light"] .text-teal-300,
+[data-theme="soft-light"] .text-emerald-200,
+[data-theme="soft-light"] .text-emerald-300,
+[data-theme="soft-light"] .text-emerald-400,
+[data-theme="soft-light"] .text-teal-200,
+[data-theme="soft-light"] .text-teal-300 {
   color: #047857 !important;
 }
 
@@ -249,12 +437,20 @@ body,
 [data-theme="light"] .text-indigo-400,
 [data-theme="light"] .text-purple-200,
 [data-theme="light"] .text-purple-300,
-[data-theme="light"] .text-violet-200 {
+[data-theme="light"] .text-violet-200,
+[data-theme="soft-light"] .text-indigo-200,
+[data-theme="soft-light"] .text-indigo-300,
+[data-theme="soft-light"] .text-indigo-400,
+[data-theme="soft-light"] .text-purple-200,
+[data-theme="soft-light"] .text-purple-300,
+[data-theme="soft-light"] .text-violet-200 {
   color: #4338CA !important;
 }
 
 [data-theme="light"] .text-cyan-200,
-[data-theme="light"] .text-cyan-300 {
+[data-theme="light"] .text-cyan-300,
+[data-theme="soft-light"] .text-cyan-200,
+[data-theme="soft-light"] .text-cyan-300 {
   color: #0E7490 !important;
 }
 
@@ -262,20 +458,28 @@ body,
 [data-theme="light"] select,
 [data-theme="light"] .inst-groovebox select,
 [data-theme="light"] input[type="text"],
-[data-theme="light"] input[type="number"] {
+[data-theme="light"] input[type="number"],
+[data-theme="soft-light"] select,
+[data-theme="soft-light"] .inst-groovebox select,
+[data-theme="soft-light"] input[type="text"],
+[data-theme="soft-light"] input[type="number"] {
   background-color: #FFFFFF !important;
   color: #0F172A !important;
   border-color: rgba(15, 23, 42, 0.25) !important;
 }
 
 [data-theme="light"] select option,
-[data-theme="light"] .inst-groovebox select option {
+[data-theme="light"] .inst-groovebox select option,
+[data-theme="soft-light"] select option,
+[data-theme="soft-light"] .inst-groovebox select option {
   background-color: #FFFFFF !important;
   color: #0F172A !important;
 }
 
 [data-theme="light"] select optgroup,
-[data-theme="light"] .inst-groovebox select optgroup {
+[data-theme="light"] .inst-groovebox select optgroup,
+[data-theme="soft-light"] select optgroup,
+[data-theme="soft-light"] .inst-groovebox select optgroup {
   background-color: #F1F5F9 !important;
   color: #BE123C !important;
 }

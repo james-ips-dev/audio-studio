@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GrooveboxAudioEngine } from '../../audio/GrooveboxAudioEngine';
 import { getScaleNotes, midiToNoteName } from '../../presets/factoryPresets';
-import type {
-  ArpRateDivision,
-  GrooveboxProject,
-  KaossAxisDest,
+import {
+  KAOSS_DEST_OPTIONS,
+  type ArpRateDivision,
+  type GrooveboxProject,
+  type KaossAxisDest,
 } from '../../types';
 
 const ARP_SYNC_RATES: ArpRateDivision[] = [
@@ -20,6 +21,7 @@ export interface KaossPadTabProps {
   project: GrooveboxProject;
   focusedTrackIndex: number;
   isPlaying?: boolean;
+  isExpanded?: boolean;
   engine: GrooveboxAudioEngine;
   arpLatchedMidis?: number[];
   onSetArpLatchedMidis?: (notes: number[]) => void;
@@ -44,23 +46,11 @@ interface TrailPoint {
   alpha: number;
 }
 
-const KAOSS_DEST_OPTIONS: { id: KaossAxisDest; label: string }[] = [
-  { id: 'cutoff', label: 'Filter Cutoff' },
-  { id: 'resonance', label: 'Filter Resonance' },
-  { id: 'fmDepth', label: 'OSC 2 → 1 FM Grit' },
-  { id: 'delaySend', label: 'Dub Delay Send / FB' },
-  { id: 'reverbSend', label: 'Space Reverb Wash' },
-  { id: 'pan', label: 'Stereo Pan Sweep' },
-  { id: 'pitch', label: 'Pitch Transpose (±12st)' },
-  { id: 'decay', label: 'Amp Envelope Decay' },
-  { id: 'arpRate', label: 'Arp Sync Speed (1/4 → 1/32)' },
-  { id: 'arpPitch', label: 'Arp Pitch / Octave (±18st)' },
-];
-
 export const KaossPadTab: React.FC<KaossPadTabProps> = ({
   project,
   focusedTrackIndex,
   isPlaying = false,
+  isExpanded = false,
   engine,
   arpLatchedMidis = [],
   onSetArpLatchedMidis,
@@ -443,9 +433,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full">
       {/* Left: 9-Target Routing Bar + Studio X/Y Destination Selectors + Dual Kaoss Modes + Stutter Ribbons */}
-      <div className="studio-module-fx lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-1.5">
-        <div>
-          <div className="flex items-center justify-between mb-1">
+      <div className="studio-module-fx lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full">
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="flex items-center justify-between mb-1 shrink-0">
             <span className="font-studio-mono text-[10px] font-bold uppercase text-rose-400">
               9-TARGET KAOSS ROUTING BAR
             </span>
@@ -468,7 +458,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-3 gap-1.5 flex-1">
             {project.tracks.map((trk) => {
               const active = selectedTargets.includes(trk.index);
               return (
@@ -482,7 +472,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                       ? `${trk.color}28`
                       : 'rgba(0,0,0,0.35)',
                   }}
-                  className="py-1 px-1.5 rounded border font-studio-mono text-[10px] font-bold text-left truncate cursor-pointer"
+                  className={`px-1.5 rounded border font-studio-mono text-[10px] font-bold text-left truncate cursor-pointer ${
+                    isExpanded ? 'py-2' : 'py-1'
+                  }`}
                 >
                   {trk.index + 1}:{trk.name}
                 </button>
@@ -491,7 +483,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
             <button
               type="button"
               onClick={() => setRouteMaster((v) => !v)}
-              className={`py-1 px-1.5 rounded border font-studio-mono text-[10px] font-bold cursor-pointer ${
+              className={`px-1.5 rounded border font-studio-mono text-[10px] font-bold cursor-pointer ${
+                isExpanded ? 'py-2' : 'py-1'
+              } ${
                 routeMaster
                   ? 'bg-rose-500 text-black border-rose-400'
                   : 'bg-black/35 text-gray-400 border-white/10'
@@ -504,7 +498,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
 
         {/* Studio Mode Configurable X & Y Axis Destination Dropdowns */}
         {isPro && (
-          <div className="grid grid-cols-2 gap-1.5 bg-black/40 p-1.5 rounded-lg border border-white/10 font-studio-mono text-[9.5px]">
+          <div className={`grid grid-cols-2 gap-1.5 bg-black/40 rounded-lg border border-white/10 font-studio-mono text-[9.5px] shrink-0 ${isExpanded ? 'p-2.5' : 'p-1.5'}`}>
             <label className="flex flex-col gap-0.5">
               <span className="text-sky-300 font-bold">X-AXIS PARAMETER:</span>
               <select
@@ -517,7 +511,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                     kaossXDest: nextX,
                   }));
                 }}
-                className="h-6 rounded bg-black/70 border border-white/15 px-1.5 text-white cursor-pointer"
+                className={`rounded bg-black/70 border border-white/15 px-1.5 text-white cursor-pointer ${isExpanded ? 'h-8' : 'h-6'}`}
               >
                 {KAOSS_DEST_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -539,7 +533,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                     kaossYDest: nextY,
                   }));
                 }}
-                className="h-6 rounded bg-black/70 border border-white/15 px-1.5 text-white cursor-pointer"
+                className={`rounded bg-black/70 border border-white/15 px-1.5 text-white cursor-pointer ${isExpanded ? 'h-8' : 'h-6'}`}
               >
                 {KAOSS_DEST_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -553,11 +547,13 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
         )}
 
         {/* Tri-Mode Kaoss Switcher: FX Warp, Synth Play & Arp Speed × Pitch */}
-        <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/10">
+        <div className="flex items-stretch gap-1 bg-black/40 p-1 rounded-lg border border-white/10 shrink-0">
           <button
             type="button"
             onClick={() => setKaossMode('fx')}
-            className={`flex-1 py-1 rounded font-studio-mono text-[9.5px] font-bold cursor-pointer ${
+            className={`flex-1 rounded font-studio-mono text-[9.5px] font-bold cursor-pointer ${
+              isExpanded ? 'py-2.5' : 'py-1'
+            } ${
               kaossMode === 'fx'
                 ? 'bg-rose-500 text-black'
                 : 'text-gray-400 hover:text-white'
@@ -568,7 +564,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
           <button
             type="button"
             onClick={() => setKaossMode('synth')}
-            className={`flex-1 py-1 rounded font-studio-mono text-[9.5px] font-bold cursor-pointer ${
+            className={`flex-1 rounded font-studio-mono text-[9.5px] font-bold cursor-pointer ${
+              isExpanded ? 'py-2.5' : 'py-1'
+            } ${
               kaossMode === 'synth'
                 ? 'bg-sky-400 text-black'
                 : 'text-gray-400 hover:text-white'
@@ -580,7 +578,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
             type="button"
             onClick={() => setKaossMode('arp')}
             title="Control BPM-Synced Arp Speed on X-Axis and Scale Pitch / Octave on Y-Axis"
-            className={`flex-1 py-1 rounded font-studio-mono text-[9.5px] font-bold cursor-pointer ${
+            className={`flex-1 rounded font-studio-mono text-[9.5px] font-bold cursor-pointer ${
+              isExpanded ? 'py-2.5' : 'py-1'
+            } ${
               kaossMode === 'arp'
                 ? 'bg-purple-400 text-black'
                 : 'text-gray-400 hover:text-white'
@@ -591,7 +591,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
         </div>
 
         {/* Momentary Stutter Ribbons (`1/8`, `1/16`, `1/32`) */}
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5 shrink-0">
           {(['1/8', '1/16', '1/32'] as const).map((rate) => (
             <button
               key={rate}
@@ -619,7 +619,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                   }));
                 }
               }}
-              className="py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 active:bg-amber-400 active:text-black border border-amber-500/35 font-studio-mono text-[10px] font-bold text-amber-300 cursor-pointer touch-none-control"
+              className={`rounded-lg bg-amber-500/15 hover:bg-amber-500/30 active:bg-amber-400 active:text-black border border-amber-500/35 font-studio-mono text-[10px] font-bold text-amber-300 cursor-pointer touch-none-control ${
+                isExpanded ? 'py-3' : 'py-1.5'
+              }`}
             >
               STUTTER {rate}
             </button>
@@ -628,7 +630,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
       </div>
 
       {/* Right: Interactive X/Y Kaoss Performance Surface */}
-      <div className="lg:col-span-7 rounded-xl border border-white/15 bg-[#090B10] relative overflow-hidden flex flex-col">
+      <div className="lg:col-span-7 rounded-xl border border-white/15 bg-[#090B10] relative overflow-hidden flex flex-col h-full min-h-[230px]">
         <canvas
           ref={canvasRef}
           width={520}
