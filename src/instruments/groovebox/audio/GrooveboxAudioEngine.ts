@@ -179,6 +179,17 @@ export class GrooveboxAudioEngine {
   private lastMonophonicFreqByTrack: number[] = Array(8).fill(110);
 
   private playheadListeners: Set<StepPlayheadListener> = new Set();
+  private songPlayheadListeners: Set<(cellIndex: number | null) => void> =
+    new Set();
+  private songPreviewListeners: Set<(patternId: string | null) => void> =
+    new Set();
+  private songModeActive: boolean = false;
+  private songPreviewOnce: boolean = false;
+  private songPreviewPatternId: string | null = null;
+  private songQueue: { cellIndex: number; patternId: string }[] = [];
+  private songQueueCursor: number = 0;
+  private songStepInCell: number = 0;
+  private lastNotifiedSongCell: number | null = null;
 
   // Internal Live Resampler state
   private resamplerBuffer: AudioBuffer | null = null;
@@ -882,6 +893,14 @@ export class GrooveboxAudioEngine {
   }
 
   public async start(): Promise<void> {
+    this.songModeActive = false;
+    this.songPreviewOnce = false;
+    this.songPreviewPatternId = null;
+    this.songQueue = [];
+    this.lastNotifiedSongCell = null;
+    this.notifySongCell(null);
+    this.notifySongPreview(null);
+
     const ctx = this.ensureInitialized();
     if (ctx.state === 'suspended') {
       try {
@@ -908,6 +927,10 @@ export class GrooveboxAudioEngine {
 
   public stop(): void {
     this.isPlaying = false;
+    this.songModeActive = false;
+    this.songPreviewOnce = false;
+    this.songPreviewPatternId = null;
+    this.lastNotifiedSongCell = null;
     if (this.schedulerTimer !== null) {
       window.clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
@@ -917,9 +940,153 @@ export class GrooveboxAudioEngine {
     }
     this.playheadTimeouts.clear();
     this.currentGlobalStep = 0;
+    this.songQueueCursor = 0;
+    this.songStepInCell = 0;
     this.sustainedStepsRemaining = Array(8).fill(0);
     this.syncMixerAndMasterGraph();
     this.notifyPlayhead(0, Array(8).fill(0));
+    this.notifySongCell(null);
+    this.notifySongPreview(null);
+  }
+
+  public onSongPlayhead(
+    listener: (cellIndex: number | null) => void
+  ): () => void {
+    this.songPlayheadListeners.add(listener);
+    return () => {
+      this.songPlayheadListeners.delete(listener);
+    };
+  }
+
+  public onSongPreview(
+    listener: (patternId: string | null) => void
+  ): () => void {
+    this.songPreviewListeners.add(listener);
+    return () => {
+      this.songPreviewListeners.delete(listener);
+    };
+  }
+
+  public async previewPatternOnce(patternId: string): Promise<void> {
+    if (this.isSongPlaybackActive()) return;
+    if (this.songPreviewOnce && this.songPreviewPatternId === patternId) {
+      this.stop();
+      return;
+    }
+
+    if (this.isPlaying) {
+      this.stop();
+    }
+
+    const ctx = this.ensureInitialized();
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        // Handled on subsequent user gesture
+      }
+    }
+
+    this.songQueue = [{ cellIndex: -1, patternId }];
+    this.songQueueCursor = 0;
+    this.songStepInCell = 0;
+    this.lastNotifiedSongCell = null;
+    this.songModeActive = true;
+    this.songPreviewOnce = true;
+    this.songPreviewPatternId = patternId;
+    this.isPlaying = true;
+    this.currentGlobalStep = 0;
+    this.loopCycleCount = 0;
+    this.sustainedStepsRemaining = Array(8).fill(0);
+    this.syncMixerAndMasterGraph();
+    this.notifySongPreview(patternId);
+    this.nextStepTime = ctx.currentTime + 0.03;
+
+    const timerIntervalMs = this.projectRef.ecoMode ? 40 : 25;
+    this.schedulerTimer = window.setInterval(
+      () => this.schedulerTick(),
+      timerIntervalMs
+    );
+  }
+
+  public updateSongMatrix(cells: (string | null)[]): void {
+    if (this.songPreviewOnce) return;
+    const nextQueue: { cellIndex: number; patternId: string }[] = [];
+    cells.forEach((patternId, cellIndex) => {
+      if (patternId) nextQueue.push({ cellIndex, patternId });
+    });
+    this.songQueue = nextQueue;
+    if (this.songQueueCursor >= nextQueue.length) {
+      this.songQueueCursor = 0;
+      this.songStepInCell = 0;
+    }
+    if (this.songModeActive && nextQueue.length === 0) {
+      this.stopSongPlayback();
+    }
+  }
+
+  public async startSongPlayback(cells: (string | null)[]): Promise<boolean> {
+    const queue: { cellIndex: number; patternId: string }[] = [];
+    cells.forEach((patternId, cellIndex) => {
+      if (patternId) queue.push({ cellIndex, patternId });
+    });
+    if (queue.length === 0) return false;
+
+    if (this.isPlaying) {
+      this.stop();
+    }
+
+    const ctx = this.ensureInitialized();
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        // Handled on subsequent user gesture
+      }
+    }
+
+    this.songQueue = queue;
+    this.songQueueCursor = 0;
+    this.songStepInCell = 0;
+    this.lastNotifiedSongCell = null;
+    this.songModeActive = true;
+    this.songPreviewOnce = false;
+    this.songPreviewPatternId = null;
+    this.isPlaying = true;
+    this.currentGlobalStep = 0;
+    this.loopCycleCount = 0;
+    this.sustainedStepsRemaining = Array(8).fill(0);
+    this.syncMixerAndMasterGraph();
+    this.notifySongPreview(null);
+    this.nextStepTime = ctx.currentTime + 0.03;
+
+    const timerIntervalMs = this.projectRef.ecoMode ? 40 : 25;
+    this.schedulerTimer = window.setInterval(
+      () => this.schedulerTick(),
+      timerIntervalMs
+    );
+    return true;
+  }
+
+  public stopSongPlayback(): void {
+    if (!this.songModeActive && !this.isPlaying) return;
+    this.stop();
+  }
+
+  public isSongPlaybackActive(): boolean {
+    return this.isPlaying && this.songModeActive && !this.songPreviewOnce;
+  }
+
+  private notifySongCell(cellIndex: number | null): void {
+    for (const listener of this.songPlayheadListeners) {
+      listener(cellIndex);
+    }
+  }
+
+  private notifySongPreview(patternId: string | null): void {
+    for (const listener of this.songPreviewListeners) {
+      listener(patternId);
+    }
   }
 
   private schedulerTick(): void {
@@ -941,13 +1108,59 @@ export class GrooveboxAudioEngine {
 
   private advanceStep(): void {
     const p = this.projectRef;
-    const activePat =
-      p.patterns[p.activePatternId] ?? Object.values(p.patterns)[0];
-    const totalPatternSteps = (activePat?.bars ?? 2) * 16;
-
     const punchFx = p.performance.activePunchInFx;
     const tempoFactor = punchFx === 'tape-stop' ? 0.38 : 1.0;
     const baseStepSec = 60 / Math.max(25, p.bpm * tempoFactor) / 4;
+
+    if (this.songModeActive && this.songQueue.length > 0) {
+      const curItem =
+        this.songQueue[this.songQueueCursor] ?? this.songQueue[0];
+      const cellPat =
+        p.patterns[curItem.patternId] ?? Object.values(p.patterns)[0];
+      const cellSteps = (cellPat?.bars ?? 2) * 16;
+
+      const isOddStep = this.songStepInCell % 2 === 1;
+      const swingOffset = p.swing * 0.33 * baseStepSec;
+      const stepDuration = isOddStep
+        ? baseStepSec - swingOffset
+        : baseStepSec + swingOffset;
+
+      this.nextStepTime += Math.max(0.02, stepDuration);
+      this.songStepInCell++;
+      this.currentGlobalStep++;
+
+      if (this.songStepInCell >= cellSteps) {
+        if (this.songPreviewOnce && this.audioCtx) {
+          const stopDelayMs = Math.max(
+            0,
+            (this.nextStepTime - this.audioCtx.currentTime) * 1000
+          );
+          this.isPlaying = false;
+          this.songModeActive = false;
+          if (this.schedulerTimer !== null) {
+            window.clearInterval(this.schedulerTimer);
+            this.schedulerTimer = null;
+          }
+          const stopTid = window.setTimeout(() => {
+            this.playheadTimeouts.delete(stopTid);
+            this.stop();
+          }, stopDelayMs);
+          this.playheadTimeouts.add(stopTid);
+          return;
+        }
+        this.songStepInCell = 0;
+        this.songQueueCursor =
+          (this.songQueueCursor + 1) % this.songQueue.length;
+        if (this.songQueueCursor === 0) {
+          this.loopCycleCount++;
+        }
+      }
+      return;
+    }
+
+    const activePat =
+      p.patterns[p.activePatternId] ?? Object.values(p.patterns)[0];
+    const totalPatternSteps = (activePat?.bars ?? 2) * 16;
 
     // Apply swing to even/odd 16th steps
     const isOddStep = this.currentGlobalStep % 2 === 1;
@@ -1021,15 +1234,38 @@ export class GrooveboxAudioEngine {
 
     const xfPos = p.performance.crossfaderPosition;
     const xfMode = p.performance.crossfadeMode;
+    const activeSongItem =
+      this.songModeActive && this.songQueue.length > 0
+        ? this.songQueue[this.songQueueCursor] ?? this.songQueue[0]
+        : null;
+
+    if (activeSongItem && activeSongItem.cellIndex >= 0 && this.audioCtx) {
+      const targetCell = activeSongItem.cellIndex;
+      if (this.lastNotifiedSongCell !== targetCell) {
+        this.lastNotifiedSongCell = targetCell;
+        const delayMs = Math.max(
+          0,
+          (baseTime - this.audioCtx.currentTime) * 1000
+        );
+        const tid = window.setTimeout(() => {
+          this.playheadTimeouts.delete(tid);
+          if (this.isPlaying && this.songModeActive) {
+            this.notifySongCell(targetCell);
+          }
+        }, delayMs);
+        this.playheadTimeouts.add(tid);
+      }
+    }
 
     for (let t = 0; t < 8; t++) {
       const trkConfig = p.tracks[t];
       if (!trkConfig) continue;
 
-      // Determine pattern for this track (incorporating Dual-Deck A/B Crossfader)
-      let routedPatternId =
-        p.performance.activeTrackPatterns[t] || p.activePatternId;
-      if (xfPos > 0.01) {
+      // Determine pattern for this track (Song Arranger isolated pattern OR Dual-Deck A/B Crossfader)
+      let routedPatternId = activeSongItem
+        ? activeSongItem.patternId
+        : p.performance.activeTrackPatterns[t] || p.activePatternId;
+      if (!activeSongItem && xfPos > 0.01) {
         if (xfMode === 'step-probability-morph') {
           routedPatternId =
             Math.random() < xfPos
@@ -1049,7 +1285,7 @@ export class GrooveboxAudioEngine {
         !seq.lengthSteps || seq.lengthSteps === 16
           ? patBars * 16
           : Math.max(1, seq.lengthSteps);
-      const localStep = globalStep % polyLen;
+      const localStep = (activeSongItem ? this.songStepInCell : globalStep) % polyLen;
       trackStepPositions[t] = localStep;
 
       const isBeatRepeat = p.performance.activePunchInFx === 'beat-repeat';

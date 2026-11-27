@@ -21,6 +21,7 @@ import { MixerFxTab } from './components/tabs/MixerFxTab';
 import { PadsArpTab } from './components/tabs/PadsArpTab';
 import { PerformanceTab } from './components/tabs/PerformanceTab';
 import { PianoRollSongTab } from './components/tabs/PianoRollSongTab';
+import { SongArrangerTab } from './components/tabs/SongArrangerTab';
 import { SynthEngineTab } from './components/tabs/SynthEngineTab';
 import {
   applyAnswerMeCoPlay,
@@ -49,7 +50,8 @@ const DECK_TABS: { id: GrooveDeckTab; label: string; icon: string }[] = [
   { id: 'pads', label: 'PADS & ARP', icon: '🎹' },
   { id: 'kaoss', label: 'KAOSS PAD', icon: '🌀' },
   { id: 'performance', label: 'PERFORMANCE', icon: '🚀' },
-  { id: 'pianoroll', label: 'PIANO ROLL & SONG', icon: '🎼' },
+  { id: 'pianoroll', label: 'PIANO ROLL', icon: '🎼' },
+  { id: 'song', label: 'SONG ARRANGER', icon: '📀' },
 ];
 
 const QWERTY_NOTE_MAP: Record<string, number> = {
@@ -1378,14 +1380,65 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   };
                 })
               }
-              onSelectPatternFromSong={(patternId) =>
+            />
+          )}
+
+          {activeTab === 'song' && (
+            <SongArrangerTab
+              project={project}
+              engine={engine}
+              isExpanded={isDeckExpanded}
+              onUpdateSongGrid={(rows, cells) =>
                 setProject((prev) => ({
                   ...prev,
-                  activePatternId: patternId,
-                  performance: {
-                    ...prev.performance,
-                    activeTrackPatterns: Array(8).fill(patternId),
+                  songGrid: { rows, cols: 8, cells },
+                  updatedAt: Date.now(),
+                }))
+              }
+              onSaveSongToProject={(name, rows, cells) =>
+                commitProjectChange((prev) => {
+                  const newSaved = {
+                    id: `song_${Date.now()}`,
+                    name,
+                    rows,
+                    cells: [...cells],
+                    updatedAt: Date.now(),
+                  };
+                  const existingSaved = prev.savedSongs ?? [];
+                  const timeline = cells
+                    .filter((pid): pid is string => Boolean(pid))
+                    .map((patternId, idx) => ({
+                      id: `blk_${Date.now()}_${idx}`,
+                      patternId,
+                      repeats: 1,
+                      mutedTracks: [],
+                    }));
+                  return {
+                    ...prev,
+                    songGrid: { rows, cols: 8, cells: [...cells] },
+                    songTimeline:
+                      timeline.length > 0 ? timeline : prev.songTimeline,
+                    savedSongs: [...existingSaved, newSaved],
+                  };
+                })
+              }
+              onLoadSavedSong={(saved) =>
+                setProject((prev) => ({
+                  ...prev,
+                  songGrid: {
+                    rows: saved.rows,
+                    cols: 8,
+                    cells: [...saved.cells],
                   },
+                  updatedAt: Date.now(),
+                }))
+              }
+              onDeleteSavedSong={(songId) =>
+                commitProjectChange((prev) => ({
+                  ...prev,
+                  savedSongs: (prev.savedSongs ?? []).filter(
+                    (s) => s.id !== songId
+                  ),
                 }))
               }
               onExportMasterWav={() => engine.exportRenderedPatternWav()}

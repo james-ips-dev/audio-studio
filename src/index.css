@@ -195,6 +195,20 @@ body,
   z-index: 30;
 }
 
+@keyframes songCellGlow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.7), 0 0 18px rgba(56, 189, 248, 0.65), inset 0 0 8px rgba(255, 255, 255, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 16px rgba(255, 255, 255, 0.98), 0 0 30px rgba(251, 191, 36, 0.9), inset 0 0 12px rgba(255, 255, 255, 0.6);
+  }
+}
+
+.song-cell-playing-glow {
+  animation: songCellGlow 0.9s ease-in-out infinite !important;
+  border-color: #FFFFFF !important;
+}
+
 /* ==========================================================================
    SOFT DARK THEME ([data-theme="soft-dark"])
    Balanced matte graphite hardware surface — easy on eyes, never pitch black.

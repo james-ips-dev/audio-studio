@@ -1,0 +1,517 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { GrooveboxAudioEngine } from '../../audio/GrooveboxAudioEngine';
+import { PATTERN_BANK_IDS } from '../../presets/factoryPresets';
+import type { GrooveboxProject, SavedSongArrangement } from '../../types';
+
+export interface SongArrangerTabProps {
+  project: GrooveboxProject;
+  engine: GrooveboxAudioEngine;
+  isExpanded?: boolean;
+  onUpdateSongGrid: (rows: number, cells: (string | null)[]) => void;
+  onSaveSongToProject: (
+    name: string,
+    rows: number,
+    cells: (string | null)[]
+  ) => void;
+  onLoadSavedSong: (saved: SavedSongArrangement) => void;
+  onDeleteSavedSong: (songId: string) => void;
+  onExportMasterWav: () => void;
+  onExportStemsWav: () => void;
+  onExportMidi: () => void;
+}
+
+const PATTERN_DESCRIPTIONS: Record<string, { name: string; color: string }> = {
+  A1: { name: 'Core Groove', color: '#F43F5E' },
+  A2: { name: 'Sync Bounce', color: '#FB7185' },
+  A3: { name: 'Deep Pocket', color: '#E11D48' },
+  A4: { name: 'Fill Turn', color: '#FDA4AF' },
+  B1: { name: 'Breakdown', color: '#38BDF8' },
+  B2: { name: 'Float Pulse', color: '#0EA5E9' },
+  B3: { name: 'Tension Rise', color: '#60A5FA' },
+  B4: { name: 'Drop Roll', color: '#7DD3FC' },
+  C1: { name: 'Peak Drop', color: '#F59E0B' },
+  C2: { name: 'Drive 2×', color: '#FBBF24' },
+  C3: { name: 'Strobe Stab', color: '#D97706' },
+  C4: { name: 'Climax', color: '#FCD34D' },
+  D1: { name: 'Tresillo', color: '#A855F7' },
+  D2: { name: 'Acid 16th', color: '#C084FC' },
+  D3: { name: 'Breakbeat', color: '#9333EA' },
+  D4: { name: 'Finale', color: '#E879F9' },
+};
+
+const COLS = 8;
+
+type DragPayload =
+  | { source: 'bank'; patternId: string }
+  | { source: 'grid'; index: number; patternId: string };
+
+export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
+  project,
+  engine,
+  isExpanded = false,
+  onUpdateSongGrid,
+  onSaveSongToProject,
+  onLoadSavedSong,
+  onDeleteSavedSong,
+  onExportMasterWav,
+  onExportStemsWav,
+  onExportMidi,
+}) => {
+  const rows = project.songGrid?.rows ?? 4;
+  const cells: (string | null)[] = React.useMemo(() => {
+    const raw = project.songGrid?.cells ?? [];
+    const targetLen = rows * COLS;
+    const padded = raw.slice(0, targetLen);
+    while (padded.length < targetLen) padded.push(null);
+    return padded;
+  }, [project.songGrid, rows]);
+
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [isSongPlaying, setIsSongPlaying] = useState<boolean>(() =>
+    engine.isSongPlaybackActive()
+  );
+  const [playingCellIdx, setPlayingCellIdx] = useState<number | null>(null);
+  const [previewingPatId, setPreviewingPatId] = useState<string | null>(null);
+  const [songTitle, setSongTitle] = useState<string>(
+    () => `Song ${(project.savedSongs?.length ?? 0) + 1}`
+  );
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+
+  // Measure the pattern bank cell size so arranging matrix cells are the exact same size
+  const bankCellSampleRef = useRef<HTMLDivElement | null>(null);
+  const [bankCellSize, setBankCellSize] = useState<{
+    w: number;
+    h: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const el = bankCellSampleRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 10 && rect.height > 10) {
+        setBankCellSize({
+          w: Math.round(rect.width),
+          h: Math.round(rect.height),
+        });
+      }
+    };
+    updateSize();
+    const obs = new ResizeObserver(updateSize);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [isExpanded]);
+
+  // Sync isolated Song Arranger playhead & live cell highlights
+  useEffect(() => {
+    return engine.onSongPlayhead((cellIdx) => {
+      setPlayingCellIdx(cellIdx);
+      setIsSongPlaying(engine.isSongPlaybackActive());
+    });
+  }, [engine]);
+
+  // Sync 1-cycle pattern preview indicator
+  useEffect(() => {
+    return engine.onSongPreview((patId) => {
+      setPreviewingPatId(patId);
+    });
+  }, [engine]);
+
+  // Keep engine's live Song Arranger queue synced whenever cells change
+  useEffect(() => {
+    if (engine.isSongPlaybackActive()) {
+      engine.updateSongMatrix(cells);
+    }
+  }, [engine, cells]);
+
+  const handleToggleSongPlay = async () => {
+    if (isSongPlaying) {
+      engine.stopSongPlayback();
+      setIsSongPlaying(false);
+      setPlayingCellIdx(null);
+      return;
+    }
+    const started = await engine.startSongPlayback(cells);
+    setIsSongPlaying(started);
+  };
+
+  const handleAddRow = () => {
+    const nextRows = rows + 1;
+    const nextCells = [...cells, ...Array<string | null>(COLS).fill(null)];
+    onUpdateSongGrid(nextRows, nextCells);
+  };
+
+  const handleClearMatrix = () => {
+    if (isSongPlaying) {
+      engine.stopSongPlayback();
+      setIsSongPlaying(false);
+      setPlayingCellIdx(null);
+    }
+    onUpdateSongGrid(rows, Array<string | null>(rows * COLS).fill(null));
+  };
+
+  const handleCellClick = (idx: number) => {
+    if (!cells[idx]) return;
+    const nextCells = [...cells];
+    nextCells[idx] = null;
+    onUpdateSongGrid(rows, nextCells);
+  };
+
+  const handleDropOnCell = (
+    e: React.DragEvent<HTMLDivElement>,
+    targetIdx: number
+  ) => {
+    e.preventDefault();
+    setDragOverIdx(null);
+    const rawJson = e.dataTransfer.getData('application/json');
+    if (!rawJson) return;
+
+    let payload: DragPayload | null = null;
+    try {
+      payload = JSON.parse(rawJson) as DragPayload;
+    } catch {
+      return;
+    }
+    if (!payload) return;
+
+    const nextCells = [...cells];
+    if (payload.source === 'bank') {
+      nextCells[targetIdx] = payload.patternId;
+      onUpdateSongGrid(rows, nextCells);
+    } else if (payload.source === 'grid') {
+      const srcIdx = payload.index;
+      if (srcIdx === targetIdx) return;
+      const targetExisting = nextCells[targetIdx];
+      nextCells[targetIdx] = payload.patternId;
+      // If target was populated, swap the two cells; otherwise clear source
+      nextCells[srcIdx] = targetExisting ?? null;
+      onUpdateSongGrid(rows, nextCells);
+    }
+  };
+
+  const handleSaveSong = () => {
+    const cleanName =
+      songTitle.trim() || `Song ${(project.savedSongs?.length ?? 0) + 1}`;
+    onSaveSongToProject(cleanName, rows, cells);
+    setSaveNotice(`Saved "${cleanName}" to project`);
+    window.setTimeout(() => setSaveNotice(null), 2000);
+  };
+
+  const populatedCount = cells.filter(Boolean).length;
+  const savedSongs = project.savedSongs ?? [];
+
+  return (
+    <div className="flex flex-col lg:flex-row gap-3 h-full min-h-0">
+      {/* LEFT (30% Width): 4×4 Bank of Available Patterns */}
+      <div className="studio-module-seq w-full lg:w-[30%] shrink-0 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
+        <div className="flex items-center justify-between border-b border-white/10 pb-1 shrink-0">
+          <span className="font-studio-mono text-[10px] font-bold uppercase text-rose-400">
+            PATTERN BANK (4×4)
+          </span>
+          <span className="font-studio-mono text-[9px] text-gray-400">
+            CLICK: 1-CYCLE PREVIEW • DRAG: ARRANGE
+          </span>
+        </div>
+
+        <div className="grid grid-cols-4 grid-rows-4 gap-1.5 flex-1 min-h-0">
+          {PATTERN_BANK_IDS.map((patId, idx) => {
+            const meta = PATTERN_DESCRIPTIONS[patId] ?? {
+              name: patId,
+              color: '#94A3B8',
+            };
+            const pat = project.patterns[patId];
+            const activeStepsCount =
+              pat?.tracks.reduce(
+                (acc, trk) => acc + trk.steps.filter((s) => s.active).length,
+                0
+              ) ?? 0;
+            const isPreviewing = previewingPatId === patId;
+
+            return (
+              <div
+                key={patId}
+                ref={idx === 0 ? bankCellSampleRef : undefined}
+                draggable
+                onClick={() => {
+                  if (!isSongPlaying) {
+                    void engine.previewPatternOnce(patId);
+                  }
+                }}
+                onDragStart={(e) => {
+                  const payload: DragPayload = {
+                    source: 'bank',
+                    patternId: patId,
+                  };
+                  e.dataTransfer.setData(
+                    'application/json',
+                    JSON.stringify(payload)
+                  );
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+                style={{
+                  borderColor: isPreviewing ? '#FFFFFF' : `${meta.color}66`,
+                  backgroundColor: isPreviewing
+                    ? `${meta.color}48`
+                    : `${meta.color}1C`,
+                }}
+                title={
+                  isSongPlaying
+                    ? `Drag ${patId} (${meta.name}) into the Song Matrix`
+                    : `Click to preview ${patId} (${meta.name}) for 1 cycle, or drag into the Song Matrix`
+                }
+                className={`rounded-lg border p-1.5 flex flex-col justify-between cursor-pointer active:cursor-grabbing hover:brightness-125 transition-colors select-none min-h-0 ${
+                  isPreviewing ? 'song-cell-playing-glow' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    style={{ color: isPreviewing ? '#FFFFFF' : meta.color }}
+                    className="font-studio-mono text-[11px] font-bold leading-none"
+                  >
+                    {patId}
+                  </span>
+                  <span className="font-studio-mono text-[8px] text-gray-400">
+                    {isPreviewing
+                      ? '♪'
+                      : activeStepsCount > 0
+                        ? `${activeStepsCount}st`
+                        : 'EMPTY'}
+                  </span>
+                </div>
+                <div className="font-studio-mono text-[9px] font-bold text-gray-200 truncate">
+                  {meta.name}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="font-studio-mono text-[8.5px] text-gray-400 shrink-0 text-center">
+          Click bank pattern to audition 1 cycle • Drag into grid • Click grid cell to clear
+        </div>
+      </div>
+
+      {/* RIGHT (~70% Width): 8×4+ Interactive Song Matrix + Isolated Song Play + Save & Export */}
+      <div className="studio-module-mod flex-1 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0 min-w-0">
+        {/* Top Bar: Song Play Control, Add Row, Save Song, & Audio/MIDI Export */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 font-studio-mono text-[10px]">
+            <button
+              type="button"
+              disabled={populatedCount === 0 && !isSongPlaying}
+              onClick={() => void handleToggleSongPlay()}
+              title="Play/Stop only the Song Arranger matrix sequence"
+              className={`px-3 py-1 rounded font-bold cursor-pointer transition-all ${
+                isSongPlaying
+                  ? 'bg-rose-500 text-black shadow-[0_0_12px_rgba(244,63,94,0.5)] animate-pulse'
+                  : populatedCount === 0
+                    ? 'bg-white/5 text-gray-500 cursor-not-allowed'
+                    : 'bg-emerald-400 hover:bg-emerald-300 text-black shadow'
+              }`}
+            >
+              {isSongPlaying ? '■ STOP SONG' : '▶ PLAY SONG'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleAddRow}
+              className="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 font-bold cursor-pointer"
+            >
+              + ADD ROW ({rows})
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClearMatrix}
+              className="px-2 py-1 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold cursor-pointer"
+            >
+              CLEAR
+            </button>
+          </div>
+
+          {/* Save Song to Project + Audio & MIDI Export */}
+          <div className="flex flex-wrap items-center gap-1.5 font-studio-mono text-[9.5px]">
+            <input
+              type="text"
+              aria-label="Song Arrangement Name"
+              value={songTitle}
+              onChange={(e) => setSongTitle(e.target.value)}
+              placeholder="Song Name..."
+              className="w-28 h-6 px-1.5 rounded bg-black/60 border border-white/15 text-white text-[9.5px]"
+            />
+            <button
+              type="button"
+              onClick={handleSaveSong}
+              className="h-6 px-2.5 rounded bg-amber-400 hover:bg-amber-300 text-black font-bold cursor-pointer shadow"
+            >
+              💾 SAVE SONG
+            </button>
+            {saveNotice && (
+              <span className="text-emerald-300 font-bold">{saveNotice}</span>
+            )}
+
+            <button
+              type="button"
+              onClick={onExportMasterWav}
+              className="h-6 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 font-bold cursor-pointer"
+            >
+              🔊 .WAV
+            </button>
+            <button
+              type="button"
+              onClick={onExportStemsWav}
+              className="h-6 px-2 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 font-bold cursor-pointer"
+            >
+              🎚️ STEMS
+            </button>
+            <button
+              type="button"
+              onClick={onExportMidi}
+              className="h-6 px-2 rounded bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-500/40 text-indigo-200 font-bold cursor-pointer"
+            >
+              🎹 .MID
+            </button>
+          </div>
+        </div>
+
+        {/* 8-Column Song Arrangement Matrix (Cells match exact pixel size of Left Pattern Bank cells) */}
+        <div className="flex-1 min-h-0 overflow-auto studio-thin-scroll flex items-start justify-center py-0.5">
+          <div
+            style={
+              bankCellSize
+                ? {
+                    gridTemplateColumns: `repeat(${COLS}, ${bankCellSize.w}px)`,
+                    gridAutoRows: `${bankCellSize.h}px`,
+                  }
+                : undefined
+            }
+            className={`grid gap-1.5 ${
+              bankCellSize ? '' : 'w-full grid-cols-8'
+            }`}
+          >
+            {cells.map((patId, idx) => {
+              const meta = patId ? PATTERN_DESCRIPTIONS[patId] : null;
+              const isPlayingThisCell = playingCellIdx === idx;
+              const isDragTarget = dragOverIdx === idx;
+
+              return (
+                <div
+                  key={idx}
+                  draggable={Boolean(patId)}
+                  onDragStart={(e) => {
+                    if (!patId) {
+                      e.preventDefault();
+                      return;
+                    }
+                    const payload: DragPayload = {
+                      source: 'grid',
+                      index: idx,
+                      patternId: patId,
+                    };
+                    e.dataTransfer.setData(
+                      'application/json',
+                      JSON.stringify(payload)
+                    );
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverIdx !== idx) setDragOverIdx(idx);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverIdx === idx) setDragOverIdx(null);
+                  }}
+                  onDrop={(e) => handleDropOnCell(e, idx)}
+                  onClick={() => handleCellClick(idx)}
+                  style={{
+                    borderColor: isPlayingThisCell
+                      ? '#FFFFFF'
+                      : isDragTarget
+                        ? '#38BDF8'
+                        : meta
+                          ? meta.color
+                          : 'rgba(255,255,255,0.12)',
+                    backgroundColor: isPlayingThisCell && meta
+                      ? `${meta.color}55`
+                      : meta
+                        ? `${meta.color}24`
+                        : isDragTarget
+                          ? 'rgba(56,189,248,0.18)'
+                          : 'rgba(0,0,0,0.28)',
+                  }}
+                  title={
+                    patId
+                      ? `Slot ${idx + 1}: ${patId} (${meta?.name ?? ''}) — Click to remove, or drag to move/swap`
+                      : `Slot ${idx + 1} (Empty) — Drop a pattern here`
+                  }
+                  className={`rounded-lg border p-1.5 flex flex-col justify-between transition-colors select-none overflow-hidden ${
+                    patId ? 'cursor-pointer hover:brightness-110' : 'cursor-default'
+                  } ${isPlayingThisCell ? 'song-cell-playing-glow' : ''}`}
+                >
+                  <div className="flex items-center justify-between font-studio-mono text-[8px]">
+                    <span className="text-gray-400">#{idx + 1}</span>
+                    {isPlayingThisCell && (
+                      <span className="font-bold text-white">▶</span>
+                    )}
+                  </div>
+
+                  {patId ? (
+                    <div className="min-w-0">
+                      <div
+                        style={{
+                          color: isPlayingThisCell ? '#FFFFFF' : meta?.color,
+                        }}
+                        className="font-studio-mono text-[11px] font-bold leading-none"
+                      >
+                        {patId}
+                      </div>
+                      <div className="font-studio-mono text-[8.5px] font-bold text-gray-200 truncate mt-0.5">
+                        {meta?.name}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="font-studio-mono text-[8px] text-gray-600 text-center my-auto">
+                      EMPTY
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bottom Bar: Saved Songs Inside Project */}
+        {savedSongs.length > 0 && (
+          <div className="flex items-center gap-1.5 pt-1 border-t border-white/10 overflow-x-auto font-studio-mono text-[9px] shrink-0">
+            <span className="text-amber-300 font-bold shrink-0">
+              SAVED SONGS IN PROJECT:
+            </span>
+            {savedSongs.map((s) => (
+              <div
+                key={s.id}
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/45 border border-white/15 shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => onLoadSavedSong(s)}
+                  className="text-gray-200 hover:text-amber-300 font-bold cursor-pointer"
+                  title="Load this saved song into the matrix"
+                >
+                  🎼 {s.name} ({s.cells.filter(Boolean).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteSavedSong(s.id)}
+                  className="text-gray-500 hover:text-rose-400 font-bold cursor-pointer pl-0.5"
+                  title="Remove saved song from project"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

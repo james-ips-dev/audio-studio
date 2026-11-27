@@ -24,10 +24,6 @@ export interface PianoRollSongTabProps {
   onApplyVelocityTool: (
     tool: 'accent' | 'up' | 'down' | 'alternate' | 'humanize'
   ) => void;
-  onSelectPatternFromSong: (patternId: string) => void;
-  onExportMasterWav: () => void;
-  onExportStemsWav: () => void;
-  onExportMidi: () => void;
 }
 
 export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
@@ -42,10 +38,6 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   onUpdateStepData,
   onAnswerMeCoPlay,
   onApplyVelocityTool,
-  onSelectPatternFromSong,
-  onExportMasterWav,
-  onExportStemsWav,
-  onExportMidi,
 }) => {
   const activePattern =
     project.patterns[project.activePatternId] ??
@@ -146,9 +138,9 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
         paintNoteIntentRef.current = null;
       }}
     >
-      {/* Left: Folded Scale Piano Roll + Docked Visual Velocity Lane */}
-      <div className="studio-module-synth lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full min-h-0">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+      {/* Full-Width Folded Scale Piano Roll + Docked Visual Velocity Lane (Columns pixel-aligned with Sequencer Grid above) */}
+      <div className="studio-module-synth lg:col-span-12 rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2.5 flex flex-col justify-between h-full min-h-0">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1 px-1">
           <div className="flex items-center gap-1.5">
             <span
               className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
@@ -252,10 +244,10 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
           </div>
         </div>
 
-        {/* 3-Octave Folded Scale Grid (Scrollable, shows much more range when expanded) */}
+        {/* 3-Octave Folded Scale Grid (Scrollable, columns aligned 1:1 with Sequencer Grid above) */}
         <div
           ref={pianoRollScrollRef}
-          className={`flex-1 min-h-[148px] overflow-y-auto studio-thin-scroll flex flex-col gap-0.5 my-1 pr-1 relative ${
+          className={`flex-1 min-h-[148px] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex flex-col gap-0.5 my-1 relative ${
             isExpanded ? '' : 'max-h-[220px]'
           }`}
         >
@@ -267,14 +259,14 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               <div
                 key={midi}
                 ref={isTopOfNormalOctave ? normalOctaveTopRowRef : undefined}
-                className={`grid grid-cols-[62px_1fr] gap-1 items-center shrink-0 ${
+                className={`grid grid-cols-[190px_1fr] sm:grid-cols-[230px_1fr] gap-2 items-center shrink-0 ${
                   isExpanded ? 'h-[21px]' : 'h-[18px]'
                 } ${
                   isNormalOctave ? 'bg-white/[0.02]' : 'opacity-85'
                 }`}
               >
                 <span
-                  className={`font-studio-mono text-[9px] font-bold px-1 rounded truncate flex items-center justify-between ${
+                  className={`font-studio-mono text-[9.5px] font-bold px-2 rounded truncate flex items-center justify-between h-full ${
                     gravity === 'home'
                       ? 'text-emerald-300 bg-emerald-500/15'
                       : gravity === 'color'
@@ -282,13 +274,18 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                         : 'text-gray-400 bg-white/5'
                   } ${isNormalOctave ? 'border-l-2 border-emerald-400' : ''}`}
                 >
-                  <span>{midiToNoteName(midi)}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span>{midiToNoteName(midi)}</span>
+                    <span className="text-[7.5px] opacity-70 uppercase">
+                      {gravity}
+                    </span>
+                  </span>
                   {isNormalOctave && gravity === 'home' && (
-                    <span className="text-[7px] text-emerald-300">★</span>
+                    <span className="text-[8px] text-emerald-300">★ SCALE ROOT/5TH</span>
                   )}
                 </span>
 
-                <div className="grid grid-cols-16 gap-0.5 h-full">
+                <div className="grid grid-cols-16 gap-1 h-full">
                   {Array.from({ length: 16 }, (_, cIdx) => {
                     const patBars = Math.max(1, activePattern?.bars || 1);
                     const polyLen =
@@ -532,23 +529,23 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
           })}
         </div>
 
-        {/* Docked Bottom Per-Note Visual Velocity Lane (Paintable wave pattern + Shift 10× Fine) */}
+        {/* Docked Bottom Per-Note Visual Velocity Lane (Aligned 1:1 with Sequencer Steps above) */}
         <div
-          className={`grid grid-cols-[62px_1fr] gap-1 items-end pt-1 border-t border-white/10 relative shrink-0 ${
+          className={`grid grid-cols-[190px_1fr] sm:grid-cols-[230px_1fr] gap-2 items-end pt-1 border-t border-white/10 relative shrink-0 ${
             isExpanded ? 'h-28' : 'h-12'
           }`}
         >
-          <div className="flex flex-col justify-between h-full py-0.5">
-            <span className="font-studio-mono text-[8.5px] font-bold text-gray-400">
-              VELOCITY
+          <div className="flex flex-col justify-between h-full py-0.5 px-2">
+            <span className="font-studio-mono text-[9px] font-bold text-gray-300">
+              STEP VELOCITY LANE
             </span>
-            <span className="font-studio-mono text-[7px] text-gray-500 leading-tight">
+            <span className="font-studio-mono text-[8px] text-gray-400 leading-tight">
               {velFineMode ? (
                 <span className="px-1 py-0.2 rounded bg-amber-500 text-black font-bold uppercase">
-                  10× FINE
+                  10× FINE ADJUST
                 </span>
               ) : (
-                'DRAG WAVE'
+                'Drag across bars to paint wave'
               )}
             </span>
           </div>
@@ -695,7 +692,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               setActiveVelStep(null);
               setVelFineMode(false);
             }}
-            className="grid grid-cols-16 gap-0.5 h-full items-end cursor-crosshair touch-none-control"
+            className="grid grid-cols-16 gap-1 h-full items-end cursor-crosshair touch-none-control"
           >
             {Array.from({ length: 16 }, (_, cIdx) => {
               const patBars = Math.max(1, activePattern?.bars || 1);
@@ -742,80 +739,6 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                 </div>
               );
             })}
-          </div>
-        </div>
-      </div>
-
-      {/* Right: Linear Song Arranger & Multi-Format Export Suite */}
-      <div className="studio-module-mod lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
-        <div className="flex-1 flex flex-col min-h-0">
-          <span className="font-studio-mono text-[10px] font-bold uppercase text-amber-400 shrink-0">
-            LINEAR SONG ARRANGER TIMELINE
-          </span>
-          <div
-            className={`grid grid-cols-2 gap-2 mt-1.5 overflow-y-auto studio-thin-scroll pr-0.5 ${
-              isExpanded ? 'flex-1 content-start' : 'max-h-28'
-            }`}
-          >
-            {project.songTimeline.map((blk, idx) => (
-              <button
-                key={blk.id}
-                type="button"
-                onClick={() => onSelectPatternFromSong(blk.patternId)}
-                className={`rounded-lg border text-left font-studio-mono text-[10px] cursor-pointer ${
-                  isExpanded ? 'p-3' : 'p-2'
-                } ${
-                  project.activePatternId === blk.patternId
-                    ? 'bg-rose-500/20 border-rose-400 text-white'
-                    : 'bg-black/35 border-white/10 text-gray-300 hover:bg-white/5'
-                }`}
-              >
-                <div className="font-bold">
-                  {idx + 1}. PATTERN {blk.patternId} ×{blk.repeats}
-                </div>
-                <div className="text-[9px] text-gray-400">
-                  {blk.mutedTracks.length > 0
-                    ? `Muted: T${blk.mutedTracks.map((t) => t + 1).join(',')}`
-                    : 'Full 8-Track Drop'}
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Multi-Format Studio Export Buttons */}
-        <div className="space-y-1.5 pt-2 border-t border-white/10 shrink-0">
-          <div className="font-studio-mono text-[9px] text-gray-400 uppercase">
-            MULTI-FORMAT RENDER &amp; STEM EXPORTS
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 font-studio-mono text-[10px]">
-            <button
-              type="button"
-              onClick={onExportMasterWav}
-              className={`px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 font-bold cursor-pointer ${
-                isExpanded ? 'py-3' : 'py-2'
-              }`}
-            >
-              🔊 MASTER .WAV
-            </button>
-            <button
-              type="button"
-              onClick={onExportStemsWav}
-              className={`px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 font-bold cursor-pointer ${
-                isExpanded ? 'py-3' : 'py-2'
-              }`}
-            >
-              🎚️ 8 STEMS .WAV
-            </button>
-            <button
-              type="button"
-              onClick={onExportMidi}
-              className={`px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-500/40 text-indigo-200 font-bold cursor-pointer ${
-                isExpanded ? 'py-3' : 'py-2'
-              }`}
-            >
-              🎹 MIDI .MID
-            </button>
           </div>
         </div>
       </div>

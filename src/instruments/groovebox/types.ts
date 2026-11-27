@@ -63,7 +63,8 @@ export type GrooveDeckTab =
   | 'pads'
   | 'kaoss'
   | 'performance'
-  | 'pianoroll';
+  | 'pianoroll'
+  | 'song';
 
 export type PunchInFxType =
   | 'none'
@@ -392,6 +393,20 @@ export interface SongBlock {
   masterFilterCutoff?: number;
 }
 
+export interface SongArrangementGrid {
+  rows: number;
+  cols: 8;
+  cells: (string | null)[];
+}
+
+export interface SavedSongArrangement {
+  id: string;
+  name: string;
+  rows: number;
+  cells: (string | null)[];
+  updatedAt: number;
+}
+
 export interface GrooveboxProject {
   id: string;
   name: string;
@@ -409,6 +424,8 @@ export interface GrooveboxProject {
   patterns: Record<string, Pattern>;
   performance: PerformanceSessionState;
   songTimeline: SongBlock[];
+  songGrid?: SongArrangementGrid;
+  savedSongs?: SavedSongArrangement[];
   macros: PerformanceMacro[];
   sceneA: Record<ParameterDotPath, number>;
   sceneB: Record<ParameterDotPath, number>;
