@@ -239,6 +239,12 @@ export class GrooveboxAudioEngine {
     this.isPlaying = wasPlaying;
   }
 
+  /** Perceptual audio taper (power 2.4) so the master volume slider fades smoothly across 0–100%. */
+  private masterVolToGain(vol: number): number {
+    const v = Math.max(0, Math.min(1, vol));
+    return v <= 0.002 ? 0 : Math.pow(v, 2.4);
+  }
+
   public getAudioContext(): AudioContext | null {
     return this.audioCtx;
   }
@@ -1266,7 +1272,7 @@ export class GrooveboxAudioEngine {
     }
     if (this.masterGain) {
       this.masterGain.gain.setTargetAtTime(
-        this.isPlaying ? p.globalFx.masterVolume : 0.0,
+        this.isPlaying ? this.masterVolToGain(p.globalFx.masterVolume) : 0.0,
         now,
         0.02
       );
@@ -1890,7 +1896,7 @@ export class GrooveboxAudioEngine {
     if (!this.isPlaying && this.masterGain) {
       this.masterGain.gain.cancelScheduledValues(time);
       this.masterGain.gain.setValueAtTime(
-        this.projectRef.globalFx.masterVolume,
+        this.masterVolToGain(this.projectRef.globalFx.masterVolume),
         time
       );
       this.masterGain.gain.setTargetAtTime(0.0, time + 0.65, 0.05);
@@ -1930,7 +1936,7 @@ export class GrooveboxAudioEngine {
     if (!this.isPlaying && this.masterGain) {
       this.masterGain.gain.cancelScheduledValues(time);
       this.masterGain.gain.setValueAtTime(
-        this.projectRef.globalFx.masterVolume,
+        this.masterVolToGain(this.projectRef.globalFx.masterVolume),
         time
       );
       this.masterGain.gain.setTargetAtTime(0.0, time + 1.05, 0.05);
@@ -1986,7 +1992,7 @@ export class GrooveboxAudioEngine {
       if (!this.isPlaying && this.masterGain) {
         this.masterGain.gain.cancelScheduledValues(now);
         this.masterGain.gain.setValueAtTime(
-          this.projectRef.globalFx.masterVolume,
+          this.masterVolToGain(this.projectRef.globalFx.masterVolume),
           now
         );
         // Gently ramp back down to 0 after the hit audition finishes
@@ -2149,14 +2155,14 @@ export class GrooveboxAudioEngine {
         ? Math.max(gateDurationSec, ampDecay)
         : Math.max(0.1, ampDecay);
       vca.gain.setValueAtTime(0.0001, startTime);
-      vca.gain.linearRampToValueAtTime(0.95 * vel, startTime + 0.003);
+      vca.gain.linearRampToValueAtTime(3.27 * vel, startTime + 0.003);
       if (isTied) {
         const holdEnd = startTime + Math.max(0.04, gateDurationSec * 0.88);
         vca.gain.exponentialRampToValueAtTime(
-          0.74 * vel,
+          2.48 * vel,
           startTime + Math.min(0.08, gateDurationSec * 0.3)
         );
-        vca.gain.setValueAtTime(0.74 * vel, holdEnd);
+        vca.gain.setValueAtTime(2.48 * vel, holdEnd);
         vca.gain.exponentialRampToValueAtTime(0.0001, startTime + totalDur + 0.04);
       } else {
         vca.gain.exponentialRampToValueAtTime(0.0001, startTime + totalDur);
@@ -2224,8 +2230,18 @@ export class GrooveboxAudioEngine {
         : Math.max(0.001, synth.ampEnv.sustain);
     const releaseSec = Math.max(0.03, synth.ampEnv.release);
 
+    const isHatTrack = trackIndex === 2 || trackIndex === 3;
+    const baseTrackGain = isHatTrack
+      ? 2.45
+      : trk.isDrum
+        ? 2.48
+        : trackIndex === 6
+          ? 0.15
+          : 0.21;
     const peakGain =
-      (trk.isDrum ? 0.55 : 0.34) * vel * (1 + Math.max(0, transAtk) * 0.35);
+      baseTrackGain *
+      vel *
+      (1 + Math.max(0, transAtk) * 0.35);
     const noteOffTime =
       trk.isDrum && !isTied
         ? startTime + attackSec + decaySec
@@ -2414,7 +2430,8 @@ export class GrooveboxAudioEngine {
       noiseSrc.buffer = this.noiseBuffers[synth.noise.type];
       noiseSrc.loop = true;
       const noiseGain = ctx.createGain();
-      noiseGain.gain.value = synth.noise.level * 0.75;
+      noiseGain.gain.value =
+        synth.noise.level * (isHatTrack ? 2.4 : trk.isDrum ? 2.48 : 0.75);
       noiseSrc.connect(noiseGain);
       noiseGain.connect(filter);
       noiseSrc.start(startTime);

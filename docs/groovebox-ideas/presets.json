@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-28",
+  "audioSpecs": {
+    "targetSampleRate": 44100,
+    "bitDepth": 16,
+    "format": "wav",
+    "maxDurationSeconds": 30
+  },
+  "kits": [
+    {
+      "kitId": "factory-kit-808-classic",
+      "name": "808 Classic Kit",
+      "description": "Punchy analog-style drum machine essentials normalized for low-latency playback.",
+      "tags": [
+        "Factory",
+        "Drums",
+        "Bass"
+      ],
+      "tracks": [
+        {
+          "trackIndex": 0,
+          "role": "Kick",
+          "sampleId": "factory-808-kick",
+          "file": "/presets/808-classic/01-kick.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 1,
+          "role": "Snare",
+          "sampleId": "factory-808-snare",
+          "file": "/presets/808-classic/02-snare.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 2,
+          "role": "Closed Hat",
+          "sampleId": "factory-808-ch",
+          "file": "/presets/808-classic/03-closed-hat.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": 1,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 3,
+          "role": "Open Hat",
+          "sampleId": "factory-808-oh",
+          "file": "/presets/808-classic/04-open-hat.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": 1,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 4,
+          "role": "Clap",
+          "sampleId": "factory-808-clap",
+          "file": "/presets/808-classic/05-clap.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 5,
+          "role": "Rim / Perc",
+          "sampleId": "factory-808-perc",
+          "file": "/presets/808-classic/06-perc.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Percussion"
+          ]
+        },
+        {
+          "trackIndex": 6,
+          "role": "Sub Bass",
+          "sampleId": "factory-808-bass",
+          "file": "/presets/808-classic/07-sub-bass.wav",
+          "channels": 1,
+          "playbackMode": "gate",
+          "keyMappingMode": "chromatic",
+          "rootNote": 60,
+          "chokeGroup": 2,
+          "tags": [
+            "Factory",
+            "Bass"
+          ]
+        },
+        {
+          "trackIndex": 7,
+          "role": "FX Stab",
+          "sampleId": "factory-808-fx",
+          "file": "/presets/808-classic/08-fx.wav",
+          "channels": 2,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "FX"
+          ]
+        }
+      ]
+    },
+    {
+      "kitId": "factory-kit-lofi-breaks",
+      "name": "Lo-Fi Breaks & Chops",
+      "description": "Dusty boom-bap drums paired with a pre-sliced breakbeat loop on Track 8.",
+      "tags": [
+        "Factory",
+        "Drums",
+        "Percussion"
+      ],
+      "tracks": [
+        {
+          "trackIndex": 0,
+          "role": "Dusty Kick",
+          "sampleId": "factory-lofi-kick",
+          "file": "/presets/lofi-breaks/01-kick.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 1,
+          "role": "Crisp Snare",
+          "sampleId": "factory-lofi-snare",
+          "file": "/presets/lofi-breaks/02-snare.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 2,
+          "role": "Vinyl Hat",
+          "sampleId": "factory-lofi-ch",
+          "file": "/presets/lofi-breaks/03-closed-hat.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": 1,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        },
+        {
+          "trackIndex": 3,
+          "role": "Shaker",
+          "sampleId": "factory-lofi-shaker",
+          "file": "/presets/lofi-breaks/04-shaker.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Percussion"
+          ]
+        },
+        {
+          "trackIndex": 4,
+          "role": "Foley Snap",
+          "sampleId": "factory-lofi-snap",
+          "file": "/presets/lofi-breaks/05-snap.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Percussion"
+          ]
+        },
+        {
+          "trackIndex": 5,
+          "role": "Upright Bass",
+          "sampleId": "factory-lofi-bass",
+          "file": "/presets/lofi-breaks/06-bass.wav",
+          "channels": 1,
+          "playbackMode": "gate",
+          "keyMappingMode": "chromatic",
+          "rootNote": 60,
+          "chokeGroup": 2,
+          "tags": [
+            "Factory",
+            "Bass"
+          ]
+        },
+        {
+          "trackIndex": 6,
+          "role": "Tape Chord",
+          "sampleId": "factory-lofi-chord",
+          "file": "/presets/lofi-breaks/07-chord.wav",
+          "channels": 2,
+          "playbackMode": "gate",
+          "keyMappingMode": "chromatic",
+          "rootNote": 60,
+          "chokeGroup": null,
+          "tags": [
+            "Factory",
+            "Synth"
+          ]
+        },
+        {
+          "trackIndex": 7,
+          "role": "Sliced Breakbeat",
+          "sampleId": "factory-lofi-break",
+          "file": "/presets/lofi-breaks/08-breakbeat.wav",
+          "channels": 1,
+          "playbackMode": "oneshot",
+          "keyMappingMode": "slice",
+          "chokeGroup": 3,
+          "defaultSlices": 8,
+          "tags": [
+            "Factory",
+            "Drums"
+          ]
+        }
+      ]
+    }
+  ]
+}

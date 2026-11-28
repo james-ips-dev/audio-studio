@@ -743,7 +743,16 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         onUndo={handleUndo}
         onRedo={handleRedo}
         onLoadStarterProject={(specId) =>
-          commitProjectChange(() => createStarterProject(specId))
+          commitProjectChange((prev) => {
+            const next = createStarterProject(specId);
+            return {
+              ...next,
+              globalFx: {
+                ...next.globalFx,
+                masterVolume: prev.globalFx.masterVolume,
+              },
+            };
+          })
         }
         onSaveProjectToDb={() =>
           void (async () => {
@@ -756,7 +765,15 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             setSavedProjects(await storage.listPatches());
           })()
         }
-        onLoadSavedProject={(rec) => commitProjectChange(() => rec.payload)}
+        onLoadSavedProject={(rec) =>
+          commitProjectChange((prev) => ({
+            ...rec.payload,
+            globalFx: {
+              ...rec.payload.globalFx,
+              masterVolume: prev.globalFx.masterVolume,
+            },
+          }))
+        }
         onDeleteSavedProject={(id) =>
           void (async () => {
             await storage.deletePatch(id);
@@ -1619,7 +1636,16 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         accentColor="#10B981"
         onConfirm={() => {
           setConfirmNewOpen(false);
-          commitProjectChange((prev) => createEmptyProject(prev.mode));
+          commitProjectChange((prev) => {
+            const next = createEmptyProject(prev.mode);
+            return {
+              ...next,
+              globalFx: {
+                ...next.globalFx,
+                masterVolume: prev.globalFx.masterVolume,
+              },
+            };
+          });
         }}
         onCancel={() => setConfirmNewOpen(false)}
       />

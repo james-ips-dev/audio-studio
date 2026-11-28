@@ -152,6 +152,20 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
 
   const clampVal = (v: number) => Math.min(1, Math.max(0, Number(v.toFixed(3))));
 
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.shiftKey ? 0.006 : 0.03;
+      const dir = e.deltaY < 0 ? 1 : -1;
+      onChange(clampVal(value + dir * step));
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [value, onChange]);
+
   return (
     <div
       className="flex flex-col items-center h-full flex-1 min-w-0 select-none"

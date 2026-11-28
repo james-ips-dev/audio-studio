@@ -1661,7 +1661,12 @@ export function createStarterProject(specId: string = 'space-mission'): Groovebo
       voiceLeading: true,
       chordStrumMs: meta.index === 6 ? 18 : 0,
       mixer: {
-        volume: meta.index === 0 ? 0.88 : meta.index === 4 ? 0.82 : 0.74,
+        volume:
+          meta.index < 4
+            ? 0.9
+            : meta.index === 4
+              ? 0.76
+              : 0.62,
         pan: meta.index === 2 ? -0.2 : meta.index === 3 ? 0.25 : 0,
         stereoWidth: meta.index >= 5 ? 1.35 : 1.0,
         bassMonoHz: 120,
