@@ -72,6 +72,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
 
   const arpEnabled = project.performance.arpEnabled ?? false;
   const arpLatch = project.performance.arpLatch ?? false;
+  const arpBeat1Sync = project.performance.arpBeat1Sync ?? false;
   const arpDir: ArpDirection = project.performance.arpDirection ?? 'up';
   const arpRate: ArpRateDivision = project.performance.arpRate ?? '1/16';
   const arpOctaves: 1 | 2 | 3 = project.performance.arpOctaves ?? 2;
@@ -361,6 +362,26 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
               }`}
             >
               LATCH {arpLatch && arpLatchedMidis.length > 0 ? `(${arpLatchedMidis.length})` : ''}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onUpdatePerformance((prev) => ({
+                  ...prev,
+                  arpBeat1Sync: !arpBeat1Sync,
+                }))
+              }
+              className={`px-2 rounded font-bold cursor-pointer ${
+                isExpanded ? 'py-2' : 'py-1'
+              } ${
+                arpBeat1Sync
+                  ? 'bg-emerald-400 text-black'
+                  : 'bg-white/10 text-gray-300'
+              }`}
+              title="Wait for Pattern Beat 1 (Step 1) before starting the Arp"
+            >
+              BEAT 1 SYNC
             </button>
 
             <select

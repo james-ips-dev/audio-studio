@@ -2,6 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
 import type { GrooveboxAudioEngine } from '../../audio/GrooveboxAudioEngine';
 import {
+  getSynthModule,
+  listSynthModules,
+  resolveTrackEngineId,
+} from '../../audio/synthModules/registry';
+import { renderSynthModulePanel } from '../synthModules/panelRegistry';
+import {
   applyBeginnerMacroToSynth,
   applyPresetItemToSynth,
   TRACK_PRESET_BANKS,
@@ -15,6 +21,7 @@ import type {
   OscillatorWave,
   ProSynthConfig,
   Subdivision,
+  SynthEngineId,
   TrackConfig,
   VoiceMode,
 } from '../../types';
@@ -33,6 +40,12 @@ export interface SynthEngineTabProps {
     presetNameOverride?: string
   ) => void;
   onWriteStepPLock: (paramKey: string, val: number) => void;
+  onSelectTrackEngine?: (trackIndex: number, engineId: SynthEngineId) => void;
+  onUpdateTrackModuleParams?: (
+    trackIndex: number,
+    engineId: SynthEngineId,
+    updater: (prev: Record<string, unknown>) => Record<string, unknown>
+  ) => void;
   onAuditionHit: (trackIndex: number) => void;
   onSaveUserSound: (
     trackIndex: number,
@@ -236,6 +249,8 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   selectedStep,
   onUpdateTrackSynth,
   onWriteStepPLock,
+  onSelectTrackEngine,
+  onUpdateTrackModuleParams,
   onAuditionHit,
   onSaveUserSound,
 }) => {
@@ -525,6 +540,96 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
   const isPro = project.mode === 'pro';
   const s = track.synth;
+  const activeEngineId = resolveTrackEngineId(track);
+  const availableModules = listSynthModules();
+  const activeModule = getSynthModule(activeEngineId);
+
+  const engineSelector = (
+    <select
+      aria-label="Track Synth Engine"
+      title="Select Synth Engine Module for this track"
+      value={activeEngineId}
+      onChange={(e) =>
+        onSelectTrackEngine?.(track.index, e.target.value as SynthEngineId)
+      }
+      className="bg-black/65 rounded border border-sky-400/35 px-1.5 py-0.5 font-studio-mono text-[10px] font-bold text-sky-300 cursor-pointer"
+    >
+      {availableModules.map((mod) => (
+        <option key={mod.id} value={mod.id} className="bg-[#12151E] text-white">
+          {mod.shortName}
+        </option>
+      ))}
+    </select>
+  );
+
+  // Custom Synth Module View (when a non-ProSynth module is active on this track)
+  if (activeEngineId !== 'pro-synth') {
+    const moduleParams =
+      track.moduleParams?.[activeEngineId] ??
+      activeModule.createDefaultParams(track.index, track);
+    const customPanelNode = renderSynthModulePanel(activeEngineId, {
+      project,
+      track,
+      engine,
+      isExpanded,
+      pLockLatch,
+      selectedStep,
+      params: moduleParams,
+      onUpdateParams: (updater) =>
+        onUpdateTrackModuleParams?.(track.index, activeEngineId, updater),
+      onWriteStepPLock,
+      onAuditionHit,
+    });
+
+    return (
+      <div className="flex flex-col gap-2 h-full min-h-0 overflow-hidden">
+        {saveSoundModal}
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#151821] px-2.5 py-1.5 shrink-0">
+          <div className="flex items-center gap-2">
+            <span
+              className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
+              style={{ backgroundColor: track.color }}
+            >
+              TRK {track.index + 1} // {track.name}
+            </span>
+            {engineSelector}
+            <span className="font-studio-mono text-[10px] text-gray-400 hidden sm:inline">
+              {activeModule.description}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onAuditionHit(track.index);
+              }}
+              style={{ backgroundColor: track.color }}
+              className="px-2.5 py-1 rounded font-studio-mono text-[10px] font-bold text-black cursor-pointer shadow"
+            >
+              🔊 HIT
+            </button>
+            <button
+              type="button"
+              onClick={openSaveSoundModal}
+              className="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 font-studio-mono text-[10px] font-bold text-emerald-300 cursor-pointer"
+              title="Save current synth patch to My Sounds Library"
+            >
+              {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {customPanelNode ?? (
+            <div className="h-full rounded-xl border border-white/10 bg-[#151821] flex items-center justify-center font-studio-mono text-xs text-gray-400">
+              No UI panel registered for engine: {activeEngineId}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // Beginner Mode View
   if (!isPro) {
@@ -545,6 +650,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
               >
                 TRK {track.index + 1} // {track.name}
               </span>
+              {engineSelector}
               <div className="flex items-center bg-black/50 rounded border border-white/10">
                 <button
                   type="button"
@@ -1011,8 +1117,9 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
               className="px-1.5 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
               style={{ backgroundColor: track.color }}
             >
-              {track.name} PRO SYNTH
+              {track.name}
             </span>
+            {engineSelector}
             <div className="flex items-center bg-black/60 rounded border border-white/15">
               <button
                 type="button"

@@ -32,6 +32,7 @@ import { KaossPadTab } from './components/tabs/KaossPadTab';
 import { MixerFxTab } from './components/tabs/MixerFxTab';
 import { PadsArpTab } from './components/tabs/PadsArpTab';
 import { PerformanceTab } from './components/tabs/PerformanceTab';
+import { getSynthModule, resolveTrackEngineId } from './audio/synthModules/registry';
 import { PianoRollSongTab } from './components/tabs/PianoRollSongTab';
 import { SongArrangerTab } from './components/tabs/SongArrangerTab';
 import { SynthEngineTab } from './components/tabs/SynthEngineTab';
@@ -409,7 +410,9 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
   // Shared Arpeggiator State & BPM-Synced Multi-Octave Clock (Shared between Pads & Arp and Kaoss Pad)
   const [arpLatchedMidis, setArpLatchedMidis] = useState<number[]>([]);
+  const [arpBeat1GateOpen, setArpBeat1GateOpen] = useState(false);
   const arpEnabled = project.performance.arpEnabled ?? false;
+  const arpBeat1Sync = project.performance.arpBeat1Sync ?? false;
   const arpDir = project.performance.arpDirection ?? 'up';
   const arpRate = project.performance.arpRate ?? '1/16';
   const arpOctaves = project.performance.arpOctaves ?? 2;
@@ -439,8 +442,25 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
   const hasLatchedMidis = arpLatchedMidis.length > 0;
 
+  // Beat 1 Sync gate: open via playhead subscription when Step 0 arrives
   useEffect(() => {
-    if (!arpEnabled || !hasLatchedMidis) {
+    if (!arpEnabled || !hasLatchedMidis || !arpBeat1Sync || !isPlaying) {
+      return;
+    }
+    const unsub = engine.onPlayheadStep((globalStep) => {
+      if (globalStep === 0) {
+        arpStepIdxRef.current = 0;
+        setArpBeat1GateOpen(true);
+      }
+    });
+    return () => {
+      unsub();
+      setArpBeat1GateOpen(false);
+    };
+  }, [engine, arpEnabled, hasLatchedMidis, arpBeat1Sync, isPlaying]);
+
+  useEffect(() => {
+    if (!arpEnabled || !hasLatchedMidis || (arpBeat1Sync && !arpBeat1GateOpen)) {
       arpWasRunningRef.current = false;
       arpStepIdxRef.current = 0;
       return;
@@ -510,7 +530,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
     const timer = window.setInterval(fireNextArpNote, stepMs);
     return () => window.clearInterval(timer);
-  }, [arpEnabled, hasLatchedMidis, arpRate, project.bpm]);
+  }, [arpEnabled, hasLatchedMidis, arpBeat1Sync, arpBeat1GateOpen, arpRate, project.bpm]);
 
   // Scoped Desktop PC Keyboard Shortcuts & QWERTY Note Input (Section 5)
   useEffect(() => {
@@ -655,10 +675,19 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
   const handleToggleStep = useCallback(
     (trackIndex: number, stepIndex: number, forceState?: boolean) => {
-      handleUpdateStepData(trackIndex, stepIndex, (prev) => ({
-        ...prev,
-        active: forceState !== undefined ? forceState : !prev.active,
-      }));
+      handleUpdateStepData(trackIndex, stepIndex, (prev) => {
+        const nextActive = forceState !== undefined ? forceState : !prev.active;
+        return {
+          ...prev,
+          active: nextActive,
+          // Clear any multi-step tie & ratchet when a step is deleted/toggled off
+          ratchet: nextActive ? prev.ratchet : 1,
+          ratchetCurve: nextActive ? prev.ratchetCurve : 'flat',
+          notes: nextActive
+            ? prev.notes
+            : prev.notes.map((n) => ({ ...n, durationSteps: 1 })),
+        };
+      });
     },
     [handleUpdateStepData]
   );
@@ -1239,19 +1268,80 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                 })
               }
               onWriteStepPLock={handleWriteStepPLock}
+              onSelectTrackEngine={(trackIndex, engineId) => {
+                const prev = projectRef.current;
+                const next: GrooveboxProject = {
+                  ...prev,
+                  tracks: prev.tracks.map((t, i) => {
+                    if (i !== trackIndex) return t;
+                    if (engineId === 'pro-synth') {
+                      return { ...t, engineId };
+                    }
+                    const existing = t.moduleParams?.[engineId];
+                    const mod = getSynthModule(engineId);
+                    return {
+                      ...t,
+                      engineId,
+                      moduleParams: {
+                        ...(t.moduleParams ?? {}),
+                        [engineId]: existing ?? mod.createDefaultParams(trackIndex, t),
+                      },
+                    };
+                  }),
+                };
+                projectRef.current = next;
+                engine.updateProject(next);
+                setProject(next);
+              }}
+              onUpdateTrackModuleParams={(trackIndex, engineId, updater) => {
+                const prev = projectRef.current;
+                const next: GrooveboxProject = {
+                  ...prev,
+                  tracks: prev.tracks.map((t, i) => {
+                    if (i !== trackIndex) return t;
+                    const mod = getSynthModule(engineId);
+                    const currentParams =
+                      t.moduleParams?.[engineId] ?? mod.createDefaultParams(trackIndex, t);
+                    return {
+                      ...t,
+                      moduleParams: {
+                        ...(t.moduleParams ?? {}),
+                        [engineId]: updater(currentParams),
+                      },
+                    };
+                  }),
+                };
+                projectRef.current = next;
+                engine.updateProject(next);
+                setProject(next);
+              }}
               onAuditionHit={(trackIndex) => {
-                const trk = project.tracks[trackIndex];
-                const midi = trk?.isDrum ? 36 : 60 + project.rootNote;
+                const trk = projectRef.current.tracks[trackIndex];
+                const engId = resolveTrackEngineId(trk);
+                const isDrumEngine =
+                  engId === 'tr-808' ||
+                  engId === 'tr-909' ||
+                  engId === 'linndrum' ||
+                  (engId === 'pro-synth' && trk?.isDrum);
+                const midi = isDrumEngine ? 36 : 48 + projectRef.current.rootNote;
                 handleTriggerLiveAndRecord(trackIndex, [midi], 0.9);
               }}
               onSaveUserSound={(trackIndex, name, category) => {
-                const trk = project.tracks[trackIndex];
+                const trk = projectRef.current.tracks[trackIndex];
                 if (!trk) return;
+                const engId = resolveTrackEngineId(trk);
+                const modParams =
+                  engId !== 'pro-synth'
+                    ? (trk.moduleParams?.[engId] ??
+                      getSynthModule(engId).createDefaultParams(trackIndex, trk))
+                    : undefined;
                 void (async () => {
                   await saveGrooveboxUserSound({
                     name,
                     category,
                     sourceTrackIndex: trackIndex,
+                    engineId: engId,
+                    moduleParams: modParams,
                     synth: trk.synth,
                   });
                   setUserSounds(await listGrooveboxUserSounds());
@@ -1715,6 +1805,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               i === trackIndex
                 ? {
                     ...t,
+                    engineId: 'pro-synth',
                     name: preset.name,
                     presetName: preset.name,
                     synth: applyPresetItemToSynth(t.synth, preset),
@@ -1726,16 +1817,24 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         onApplyUserSoundToTrack={(trackIndex, sound) =>
           commitProjectChange((prev) => ({
             ...prev,
-            tracks: prev.tracks.map((t, i) =>
-              i === trackIndex
-                ? {
-                    ...t,
-                    name: sound.name,
-                    presetName: sound.name,
-                    synth: JSON.parse(JSON.stringify(sound.synth)),
-                  }
-                : t
-            ),
+            tracks: prev.tracks.map((t, i) => {
+              if (i !== trackIndex) return t;
+              const engId = sound.engineId ?? 'pro-synth';
+              return {
+                ...t,
+                engineId: engId,
+                name: sound.name,
+                presetName: sound.name,
+                moduleParams:
+                  engId !== 'pro-synth' && sound.moduleParams
+                    ? {
+                        ...(t.moduleParams ?? {}),
+                        [engId]: JSON.parse(JSON.stringify(sound.moduleParams)),
+                      }
+                    : t.moduleParams,
+                synth: JSON.parse(JSON.stringify(sound.synth)),
+              };
+            }),
           }))
         }
         onRenameUserSound={(id, nextName) => {

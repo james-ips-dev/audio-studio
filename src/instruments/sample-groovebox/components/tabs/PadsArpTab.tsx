@@ -266,6 +266,23 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
               >
                 LATCH
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdatePerformance((p) => ({
+                    ...p,
+                    arpBeat1Sync: !p.arpBeat1Sync,
+                  }))
+                }
+                className={`h-6 px-2 rounded font-bold cursor-pointer ${
+                  project.performance.arpBeat1Sync
+                    ? 'bg-sky-400 text-black'
+                    : 'bg-white/10 text-gray-400'
+                }`}
+                title="Wait for Pattern Beat 1 (Step 1) before starting the Arp"
+              >
+                BEAT 1
+              </button>
             </div>
           </div>
 

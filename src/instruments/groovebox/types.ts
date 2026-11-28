@@ -129,6 +129,7 @@ export interface PerformanceSessionState {
   kaossYDest?: KaossAxisDest;
   arpEnabled?: boolean;
   arpLatch?: boolean;
+  arpBeat1Sync?: boolean;
   arpDirection?: ArpDirection;
   arpRate?: ArpRateDivision;
   arpOctaves?: 1 | 2 | 3;
@@ -338,6 +339,8 @@ export interface StepData {
   pLocks: Record<string, number>;
 }
 
+export type SynthEngineId = 'pro-synth' | (string & {});
+
 export interface TrackConfig {
   index: number;
   name: string;
@@ -345,6 +348,8 @@ export interface TrackConfig {
   color: string;
   isDrum: boolean;
   presetName: string;
+  engineId?: SynthEngineId;
+  moduleParams?: Record<string, Record<string, unknown>>;
   synth: ProSynthConfig;
   insertFx: InsertFxUnit[];
   voiceLeading: boolean; // Smooth chord inversions (Track 7)

@@ -534,7 +534,11 @@ export const GrooveboxLibraryDrawer: React.FC<GrooveboxLibraryDrawerProps> = ({
                                     {snd.category}
                                   </span>
                                   <span>•</span>
-                                  <span>{snd.synth.osc1.wave}</span>
+                                  <span>
+                                    {snd.engineId && snd.engineId !== 'pro-synth'
+                                      ? snd.engineId.toUpperCase()
+                                      : snd.synth.osc1.wave}
+                                  </span>
                                 </div>
                               </>
                             )}

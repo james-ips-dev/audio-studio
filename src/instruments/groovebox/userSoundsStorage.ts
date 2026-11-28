@@ -6,7 +6,7 @@
  * rename or delete it, and load it onto any track across projects.
  */
 
-import type { ProSynthConfig } from './types';
+import type { ProSynthConfig, SynthEngineId } from './types';
 
 const DB_NAME = 'suite_groovebox_sounds_db';
 const DB_VERSION = 1;
@@ -26,6 +26,8 @@ export interface StoredGrooveboxSound {
   name: string;
   category: GrooveboxSoundCategory;
   sourceTrackIndex: number;
+  engineId?: SynthEngineId;
+  moduleParams?: Record<string, unknown>;
   synth: ProSynthConfig;
   createdAt: number;
   updatedAt: number;
@@ -90,6 +92,10 @@ export async function saveGrooveboxUserSound(
     name: sound.name.trim() || 'Untitled Sound',
     category: sound.category,
     sourceTrackIndex: sound.sourceTrackIndex,
+    engineId: sound.engineId,
+    moduleParams: sound.moduleParams
+      ? (JSON.parse(JSON.stringify(sound.moduleParams)) as Record<string, unknown>)
+      : undefined,
     synth: JSON.parse(JSON.stringify(sound.synth)) as ProSynthConfig,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,

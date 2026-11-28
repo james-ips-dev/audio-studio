@@ -128,6 +128,7 @@ export interface PerformanceSessionState {
   kaossYDest?: KaossAxisDest;
   arpEnabled?: boolean;
   arpLatch?: boolean;
+  arpBeat1Sync?: boolean;
   arpDirection?: ArpDirection;
   arpRate?: ArpRateDivision;
   arpOctaves?: 1 | 2 | 3;

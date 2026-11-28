@@ -18,6 +18,8 @@ import {
   encodeWav16BitStereo,
 } from '../../../shared-ui/WavExporter';
 import { midiToFreq } from '../presets/factoryPresets';
+import { getSynthModule, resolveTrackEngineId } from './synthModules/registry';
+import type { SynthVoiceContext } from './synthModules/types';
 import type {
   GrooveboxProject,
   KaossAxisDest,
@@ -200,6 +202,7 @@ export class GrooveboxAudioEngine {
   private activeVoiceGains: Set<GainNode> = new Set();
   private activeVoiceOscs: Set<OscillatorNode> = new Set();
   private beatRepeatRate: '1/8' | '1/16' | '1/32' = '1/16';
+  private liveAuditionUntilTime: number = 0;
   private nextStepTime: number = 0;
   private currentGlobalStep: number = 0;
   private loopCycleCount: number = 0;
@@ -1270,7 +1273,8 @@ export class GrooveboxAudioEngine {
       );
       this.masterFilter.Q.setTargetAtTime(0.707, now, 0.03);
     }
-    if (this.masterGain) {
+    const isAuditioning = !this.isPlaying && now < this.liveAuditionUntilTime;
+    if (this.masterGain && !isAuditioning) {
       this.masterGain.gain.setTargetAtTime(
         this.isPlaying ? this.masterVolToGain(p.globalFx.masterVolume) : 0.0,
         now,
@@ -1990,6 +1994,10 @@ export class GrooveboxAudioEngine {
       const now = ctx.currentTime;
       // Temporarily open masterGain if sequencer is currently stopped so audition/hit sounds can be heard
       if (!this.isPlaying && this.masterGain) {
+        this.liveAuditionUntilTime = Math.max(
+          this.liveAuditionUntilTime,
+          now + durationSec + 0.18
+        );
         this.masterGain.gain.cancelScheduledValues(now);
         this.masterGain.gain.setValueAtTime(
           this.masterVolToGain(this.projectRef.globalFx.masterVolume),
@@ -2031,6 +2039,15 @@ export class GrooveboxAudioEngine {
     const synth = trk.synth;
     const vel = Math.min(1, Math.max(0.05, noteEvent.velocity * velocityScale));
 
+    // Track explicit overrides (P-Lock, Scene Crossfader, Kaoss) separately so
+    // non-ProSynth modules only override their own parameters when modulated.
+    const overrides: SynthVoiceContext['overrides'] = {
+      ...(pLocks.cutoff !== undefined ? { cutoff: pLocks.cutoff } : {}),
+      ...(pLocks.resonance !== undefined ? { resonance: pLocks.resonance } : {}),
+      ...(pLocks.fmDirt !== undefined ? { fmDepth: pLocks.fmDirt } : {}),
+      ...(pLocks.ampDecay !== undefined ? { ampDecay: pLocks.ampDecay } : {}),
+    };
+
     // Resolve P-Lock & Kaoss overrides
     let cutoff = pLocks.cutoff ?? synth.filter.cutoff;
     let resonance = pLocks.resonance ?? synth.filter.resonance;
@@ -2049,6 +2066,7 @@ export class GrooveboxAudioEngine {
       const a = this.projectRef.sceneA[cutoffPath];
       const b = this.projectRef.sceneB[cutoffPath];
       cutoff = a + (b - a) * sceneXf;
+      overrides.cutoff = cutoff;
     }
 
     // Apply Kaoss Pad per-track X/Y warp if active (main Kaoss or Performance-only Kaoss)
@@ -2065,12 +2083,16 @@ export class GrooveboxAudioEngine {
       const applyAxisVoice = (dest: KaossAxisDest, val: number) => {
         if (dest === 'cutoff') {
           cutoff = 80 * Math.pow(16000 / 80, val);
+          overrides.cutoff = cutoff;
         } else if (dest === 'resonance') {
           resonance = 0.7 + val * 14;
+          overrides.resonance = resonance;
         } else if (dest === 'fmDepth') {
           fmDepth = val * 0.9;
+          overrides.fmDepth = fmDepth;
         } else if (dest === 'decay') {
           ampDecay = 0.04 + val * 1.4;
+          overrides.ampDecay = ampDecay;
         } else if (dest === 'pitch') {
           kaossPitchSemis = Math.round((val - 0.5) * 24);
         }
@@ -2079,9 +2101,11 @@ export class GrooveboxAudioEngine {
       applyAxisVoice(activeKaoss.yDest, activeKaoss.y);
     }
 
-    // Compute fundamental frequency (with Key-Lock drum tuning if enabled)
+    const engineId = resolveTrackEngineId(trk);
+
+    // Compute fundamental frequency (with Key-Lock drum tuning for ProSynth drum tracks)
     let midi = noteEvent.midiNote + kaossPitchSemis;
-    if (trk.isDrum && synth.voice.keyTunedDrum) {
+    if (engineId === 'pro-synth' && trk.isDrum && synth.voice.keyTunedDrum) {
       midi = 36 + this.projectRef.rootNote + kaossPitchSemis;
     }
     const baseFreq = midiToFreq(midi);
@@ -2120,339 +2144,54 @@ export class GrooveboxAudioEngine {
       }
     };
 
-    // Specialized Kick synthesis (Track 0)
-    if (trackIndex === 0) {
-      const kickOsc = ctx.createOscillator();
-      const clickOsc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const vca = ctx.createGain();
-      this.activeVoiceGains.add(vca);
-      registerOsc(kickOsc);
+    const synthModule = getSynthModule(engineId);
+    const params =
+      engineId === 'pro-synth'
+        ? trk.synth
+        : (trk.moduleParams?.[engineId] ??
+          synthModule.createDefaultParams(trackIndex, trk));
 
-      kickOsc.type = 'sine';
-      const punchMult = 1 + Math.max(0.2, synth.beginnerMacros.pitchEnv) * 3.2;
-      kickOsc.frequency.setValueAtTime(baseFreq * punchMult, startTime);
-      kickOsc.frequency.exponentialRampToValueAtTime(
-        Math.max(32, baseFreq),
-        startTime + 0.055
-      );
-      kickOsc.frequency.exponentialRampToValueAtTime(
-        Math.max(28, baseFreq * 0.78),
-        startTime + Math.max(0.12, ampDecay)
-      );
-
-      clickOsc.type = 'triangle';
-      clickOsc.frequency.setValueAtTime(baseFreq * 5, startTime);
-      clickOsc.frequency.exponentialRampToValueAtTime(60, startTime + 0.02);
-      const clickGain = ctx.createGain();
-      clickGain.gain.setValueAtTime(0.35 * fmDepth, startTime);
-      clickGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.025);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(Math.max(120, cutoff * 4), startTime);
-
-      const totalDur = isTied
-        ? Math.max(gateDurationSec, ampDecay)
-        : Math.max(0.1, ampDecay);
-      vca.gain.setValueAtTime(0.0001, startTime);
-      vca.gain.linearRampToValueAtTime(3.27 * vel, startTime + 0.003);
-      if (isTied) {
-        const holdEnd = startTime + Math.max(0.04, gateDurationSec * 0.88);
-        vca.gain.exponentialRampToValueAtTime(
-          2.48 * vel,
-          startTime + Math.min(0.08, gateDurationSec * 0.3)
-        );
-        vca.gain.setValueAtTime(2.48 * vel, holdEnd);
-        vca.gain.exponentialRampToValueAtTime(0.0001, startTime + totalDur + 0.04);
-      } else {
-        vca.gain.exponentialRampToValueAtTime(0.0001, startTime + totalDur);
-      }
-
-      kickOsc.connect(filter);
-      clickOsc.connect(clickGain);
-      clickGain.connect(filter);
-      filter.connect(vca);
-      vca.connect(ch.inputGain);
-
-      kickOsc.start(startTime);
-      clickOsc.start(startTime);
-      kickOsc.stop(startTime + totalDur + 0.06);
-      clickOsc.stop(startTime + 0.03);
-      kickOsc.onended = () => {
-        this.activeVoiceGains.delete(vca);
-        this.activeVoiceOscs.delete(kickOsc);
-        kickOsc.disconnect();
-        clickOsc.disconnect();
-        clickGain.disconnect();
-        filter.disconnect();
-        vca.disconnect();
-      };
-      return;
-    }
-
-    // Full Multi-Oscillator + Sub + Noise Voice Graph for Tracks 1..7
-    const filter = ctx.createBiquadFilter();
-    filter.type =
-      synth.filter.type === 'hp12'
-        ? 'highpass'
-        : synth.filter.type === 'bp12'
-          ? 'bandpass'
-          : synth.filter.type === 'notch'
-            ? 'notch'
-            : 'lowpass';
-
-    const velCutoffBoost =
-      vel * (synth.filter.velocityTimbre || 0.4) * 2600;
-    const envTargetCutoff = Math.min(
-      18000,
-      Math.max(
-        40,
-        cutoff + velCutoffBoost + synth.filter.envDepth * 4200
-      )
+    synthModule.triggerVoice(
+      {
+        ctx,
+        destination: ch.inputGain,
+        track: trk,
+        trackIndex,
+        project: this.projectRef,
+        noteEvent,
+        startTime,
+        gateDurationSec,
+        velocity: vel,
+        pLocks,
+        cutoff,
+        resonance,
+        fmDepth,
+        ampDecay,
+        overrides,
+        baseFreq,
+        slopCents,
+        transAtk,
+        transSus,
+        isTied,
+        isTapeStop,
+        noiseBuffers: this.noiseBuffers,
+        prevMonophonicFreq: this.lastMonophonicFreqByTrack[trackIndex] || baseFreq,
+        setLastMonophonicFreq: (freq) => {
+          this.lastMonophonicFreqByTrack[trackIndex] = freq;
+        },
+        registerOsc,
+        unregisterOsc: (osc) => {
+          this.activeVoiceOscs.delete(osc);
+        },
+        registerGain: (gain) => {
+          this.activeVoiceGains.add(gain);
+        },
+        unregisterGain: (gain) => {
+          this.activeVoiceGains.delete(gain);
+        },
+      },
+      params
     );
-
-    const vca = ctx.createGain();
-    this.activeVoiceGains.add(vca);
-    const attackSec = Math.max(
-      0.002,
-      synth.ampEnv.attack * Math.max(0.25, 1 - transAtk * 0.65)
-    );
-    const decaySec = Math.max(
-      0.03,
-      ampDecay * Math.max(0.4, 1 + transSus * 0.65)
-    );
-    // Multi-beat extended notes automatically sustain at a rich audible level (>= 0.72)
-    // across all covered steps without dying out after the first step.
-    const sustainLvl = isTied
-      ? Math.max(0.72, synth.ampEnv.sustain)
-      : trk.isDrum
-        ? 0.0001
-        : Math.max(0.001, synth.ampEnv.sustain);
-    const releaseSec = Math.max(0.03, synth.ampEnv.release);
-
-    const isHatTrack = trackIndex === 2 || trackIndex === 3;
-    const baseTrackGain = isHatTrack
-      ? 2.45
-      : trk.isDrum
-        ? 2.48
-        : trackIndex === 6
-          ? 0.15
-          : 0.21;
-    const peakGain =
-      baseTrackGain *
-      vel *
-      (1 + Math.max(0, transAtk) * 0.35);
-    const noteOffTime =
-      trk.isDrum && !isTied
-        ? startTime + attackSec + decaySec
-        : startTime + Math.max(gateDurationSec, attackSec + 0.02);
-    const stopTime = noteOffTime + releaseSec + 0.03;
-
-    filter.frequency.setValueAtTime(
-      Math.min(18000, Math.max(40, cutoff)),
-      startTime
-    );
-    filter.frequency.linearRampToValueAtTime(
-      envTargetCutoff,
-      startTime + Math.max(0.003, synth.filterEnv.attack)
-    );
-    if (isTied) {
-      const heldCutoff = Math.min(
-        18000,
-        Math.max(cutoff, cutoff + (envTargetCutoff - cutoff) * 0.65)
-      );
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(45, heldCutoff),
-        startTime +
-          Math.max(0.02, synth.filterEnv.attack + synth.filterEnv.decay)
-      );
-      filter.frequency.setValueAtTime(Math.max(45, heldCutoff), noteOffTime);
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(45, cutoff),
-        stopTime
-      );
-    } else {
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(45, cutoff),
-        startTime +
-          Math.max(0.02, synth.filterEnv.attack + synth.filterEnv.decay)
-      );
-    }
-    filter.Q.setValueAtTime(
-      Math.min(18, Math.max(0.5, resonance)),
-      startTime
-    );
-
-    vca.gain.setValueAtTime(0.0001, startTime);
-    vca.gain.linearRampToValueAtTime(peakGain, startTime + attackSec);
-    if (trk.isDrum && !isTied) {
-      vca.gain.exponentialRampToValueAtTime(0.0001, noteOffTime);
-    } else {
-      const decEnd = Math.min(noteOffTime, startTime + attackSec + decaySec);
-      vca.gain.exponentialRampToValueAtTime(
-        Math.max(0.0001, peakGain * sustainLvl),
-        decEnd
-      );
-      vca.gain.setValueAtTime(
-        Math.max(0.0001, peakGain * sustainLvl),
-        noteOffTime
-      );
-      vca.gain.exponentialRampToValueAtTime(0.0001, noteOffTime + releaseSec);
-    }
-
-    filter.connect(vca);
-    vca.connect(ch.inputGain);
-
-    const activeSourceNodes: AudioScheduledSourceNode[] = [];
-
-    // Portamento / Glide calculation
-    const prevFreq = this.lastMonophonicFreqByTrack[trackIndex] || baseFreq;
-    this.lastMonophonicFreqByTrack[trackIndex] = baseFreq;
-    const glideSec =
-      synth.voice.glideTime > 0 && (noteEvent.glide || synth.voice.glideTrigger === 'always')
-        ? synth.voice.glideTime / 1000
-        : 0;
-
-    // OSC 1 (with optional Unison / SuperSaw stack)
-    if (synth.osc1.level > 0.01) {
-      const unisonCount =
-        synth.osc1.wave === 'supersaw' || synth.voice.mode === 'unison'
-          ? Math.min(3, Math.max(2, synth.voice.unisonVoices))
-          : 1;
-
-      for (let u = 0; u < unisonCount; u++) {
-        const osc1 = ctx.createOscillator();
-        const osc1Gain = ctx.createGain();
-        osc1.type =
-          synth.osc1.wave === 'supersaw'
-            ? 'sawtooth'
-            : synth.osc1.wave === 'pwm'
-              ? 'square'
-              : synth.osc1.wave;
-
-        const osc1Freq =
-          baseFreq * Math.pow(2, synth.osc1.coarse / 12);
-        if (glideSec > 0) {
-          osc1.frequency.setValueAtTime(prevFreq, startTime);
-          osc1.frequency.exponentialRampToValueAtTime(
-            osc1Freq,
-            startTime + glideSec
-          );
-        } else {
-          osc1.frequency.setValueAtTime(osc1Freq, startTime);
-        }
-
-        const spreadDetune =
-          unisonCount > 1
-            ? (u - (unisonCount - 1) / 2) * synth.voice.unisonDetune
-            : 0;
-        osc1.detune.setValueAtTime(
-          synth.osc1.fine + spreadDetune + slopCents,
-          startTime
-        );
-
-        osc1Gain.gain.value = synth.osc1.level / Math.sqrt(unisonCount);
-        osc1.connect(osc1Gain);
-        osc1Gain.connect(filter);
-        osc1.start(startTime);
-        osc1.stop(stopTime);
-        registerOsc(osc1);
-        activeSourceNodes.push(osc1);
-
-        // OSC 2 (Secondary + FM Modulator onto OSC 1 when u === 0)
-        if (u === 0 && (synth.osc2.level > 0.01 || fmDepth > 0.01)) {
-          const osc2 = ctx.createOscillator();
-          osc2.type =
-            synth.osc2.wave === 'supersaw' || synth.osc2.wave === 'pwm'
-              ? 'sawtooth'
-              : synth.osc2.wave;
-          const osc2Freq =
-            baseFreq * Math.pow(2, synth.osc2.coarse / 12);
-          osc2.frequency.setValueAtTime(osc2Freq, startTime);
-          osc2.detune.setValueAtTime(synth.osc2.fine, startTime);
-
-          if (fmDepth > 0.01) {
-            const fmGain = ctx.createGain();
-            fmGain.gain.setValueAtTime(fmDepth * baseFreq * 2.5, startTime);
-            osc2.connect(fmGain);
-            fmGain.connect(osc1.frequency);
-          }
-
-          if (synth.osc2.level > 0.01) {
-            const osc2Gain = ctx.createGain();
-            osc2Gain.gain.value = synth.osc2.level * 0.7;
-            osc2.connect(osc2Gain);
-            osc2Gain.connect(filter);
-          }
-
-          osc2.start(startTime);
-          osc2.stop(stopTime);
-          registerOsc(osc2);
-          activeSourceNodes.push(osc2);
-        }
-      }
-    }
-
-    // SUB 1 (-12 semitones)
-    if (synth.sub1.level > 0.01) {
-      const sub1 = ctx.createOscillator();
-      const sub1Gain = ctx.createGain();
-      sub1.type = synth.sub1.wave;
-      sub1.frequency.setValueAtTime(baseFreq * 0.5, startTime);
-      sub1Gain.gain.value = synth.sub1.level * 0.65;
-      sub1.connect(sub1Gain);
-      sub1Gain.connect(filter);
-      sub1.start(startTime);
-      sub1.stop(stopTime);
-      registerOsc(sub1);
-      activeSourceNodes.push(sub1);
-    }
-
-    // SUB 2 (-24, -12, or +7 semitones)
-    if (synth.sub2.level > 0.01) {
-      const sub2 = ctx.createOscillator();
-      const sub2Gain = ctx.createGain();
-      sub2.type = synth.sub2.wave;
-      const ratio = Math.pow(2, synth.sub2.semitoneOffset / 12);
-      sub2.frequency.setValueAtTime(baseFreq * ratio, startTime);
-      sub2Gain.gain.value = synth.sub2.level * 0.5;
-      sub2.connect(sub2Gain);
-      sub2Gain.connect(filter);
-      sub2.start(startTime);
-      sub2.stop(stopTime);
-      registerOsc(sub2);
-      activeSourceNodes.push(sub2);
-    }
-
-    // NOISE GENERATOR (White / Pink / Metallic)
-    if (synth.noise.level > 0.01 && this.noiseBuffers) {
-      const noiseSrc = ctx.createBufferSource();
-      noiseSrc.buffer = this.noiseBuffers[synth.noise.type];
-      noiseSrc.loop = true;
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.value =
-        synth.noise.level * (isHatTrack ? 2.4 : trk.isDrum ? 2.48 : 0.75);
-      noiseSrc.connect(noiseGain);
-      noiseGain.connect(filter);
-      noiseSrc.start(startTime);
-      noiseSrc.stop(stopTime);
-      activeSourceNodes.push(noiseSrc);
-    }
-
-    if (activeSourceNodes.length > 0) {
-      activeSourceNodes[0].onended = () => {
-        this.activeVoiceGains.delete(vca);
-        for (const node of activeSourceNodes) {
-          if (node instanceof OscillatorNode) {
-            this.activeVoiceOscs.delete(node);
-          }
-        }
-        filter.disconnect();
-        vca.disconnect();
-      };
-    } else {
-      this.activeVoiceGains.delete(vca);
-    }
   }
 
   // ==========================================================================

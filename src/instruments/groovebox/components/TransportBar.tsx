@@ -239,34 +239,27 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           {selectedStep ? ` (${selectedStep.stepIndex + 1})` : ''}
         </button>
 
-        {/* BPM Steppers & Tap Tempo */}
-        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 px-1 h-7 gap-1">
-          <button
-            type="button"
-            onClick={() => onBpmChange(Math.max(40, project.bpm - 1))}
-            className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-[10px] font-bold text-gray-300 cursor-pointer flex items-center justify-center"
-          >
-            -
-          </button>
+        {/* BPM + Tap */}
+        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-7 px-1.5 gap-1 font-studio-mono text-[10px]">
+          <span className="text-gray-400">BPM</span>
+          <input
+            type="number"
+            aria-label="Tempo BPM"
+            min={40}
+            max={240}
+            value={project.bpm}
+            onChange={(e) =>
+              onBpmChange(Math.max(40, Math.min(240, Number(e.target.value) || 120)))
+            }
+            className="w-11 bg-transparent text-emerald-300 font-bold text-center focus:outline-none"
+          />
           <button
             type="button"
             onClick={handleTapTempo}
             title="Click repeatedly to Tap Tempo"
-            className="px-1 cursor-pointer flex items-baseline gap-1"
+            className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[9px] font-bold text-gray-200 cursor-pointer"
           >
-            <span className="font-studio-mono text-[10px] font-bold text-rose-400 leading-none">
-              {project.bpm}
-            </span>
-            <span className="text-[8px] font-studio-mono text-gray-400 uppercase leading-none">
-              BPM
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onBpmChange(Math.min(240, project.bpm + 1))}
-            className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-[10px] font-bold text-gray-300 cursor-pointer flex items-center justify-center"
-          >
-            +
+            TAP
           </button>
         </div>
 

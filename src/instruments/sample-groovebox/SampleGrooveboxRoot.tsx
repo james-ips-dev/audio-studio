@@ -175,6 +175,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const [micElapsedSec, setMicElapsedSec] = useState<number>(0);
   const [isResamplingToTrack, setIsResamplingToTrack] = useState<boolean>(false);
   const [arpLatchedMidis, setArpLatchedMidis] = useState<number[]>([]);
+  const [arpBeat1GateOpen, setArpBeat1GateOpen] = useState<boolean>(false);
   const [qwertyOctave, setQwertyOctave] = useState<number>(3);
   const [midiInputs, setMidiInputs] = useState<string[]>([]);
 
@@ -503,9 +504,32 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     [engine]
   );
 
+  const arpBeat1Sync = project.performance.arpBeat1Sync ?? false;
+
+  // Beat 1 Sync gate for Sample Groovebox Arp
+  useEffect(() => {
+    if (!project.performance.arpEnabled || arpLatchedMidis.length === 0 || !arpBeat1Sync || !isPlaying) {
+      return;
+    }
+    const unsub = engine.onPlayheadStep((globalStep) => {
+      if (globalStep === 0) {
+        arpCursorRef.current = 0;
+        setArpBeat1GateOpen(true);
+      }
+    });
+    return () => {
+      unsub();
+      setArpBeat1GateOpen(false);
+    };
+  }, [engine, project.performance.arpEnabled, arpLatchedMidis.length, arpBeat1Sync, isPlaying]);
+
   // Tempo-Synced Note & Slice Arpeggiator Loop
   useEffect(() => {
-    if (!project.performance.arpEnabled || arpLatchedMidis.length === 0) {
+    if (
+      !project.performance.arpEnabled ||
+      arpLatchedMidis.length === 0 ||
+      (arpBeat1Sync && !arpBeat1GateOpen)
+    ) {
       return;
     }
     const rate = project.performance.arpRate ?? '1/16';
@@ -556,6 +580,8 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     return () => window.clearInterval(id);
   }, [
     arpLatchedMidis,
+    arpBeat1Sync,
+    arpBeat1GateOpen,
     focusedTrackIndex,
     project.bpm,
     project.performance.arpDirection,
@@ -980,6 +1006,8 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             return {
               ...st,
               active: nextActive,
+              ratchet: nextActive ? st.ratchet : 1,
+              ratchetCurve: nextActive ? st.ratchetCurve : 'flat',
               notes: st.notes.map((n, nIdx) =>
                 nIdx === 0 ? { ...n, durationSteps: 1 } : n
               ),

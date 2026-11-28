@@ -125,13 +125,28 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
   const [gesturePreview, setGesturePreview] =
     useState<StepGesturePreview | null>(null);
   const gestureRef = useRef<StepGesturePreview | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const [quickEditStep, setQuickEditStep] = useState<{
+    trackIndex: number;
+    stepIndex: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const callbacksRef = useRef({ onToggleStep, onUpdateStepData });
   useEffect(() => {
     callbacksRef.current = { onToggleStep, onUpdateStepData };
   }, [onToggleStep, onUpdateStepData]);
 
   useEffect(() => {
+    const clearLongPress = () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+    };
+
     const commitGesture = () => {
+      clearLongPress();
       const g = gestureRef.current;
       if (!g) return;
       gestureRef.current = null;
@@ -164,6 +179,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
     window.addEventListener('pointerup', commitGesture);
     window.addEventListener('pointercancel', commitGesture);
     return () => {
+      clearLongPress();
       window.removeEventListener('pointerup', commitGesture);
       window.removeEventListener('pointercancel', commitGesture);
     };
@@ -550,6 +566,10 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                   );
                   const hoveredStep = barOffset + Math.floor(rel * 16);
                   if (hoveredStep !== g.currentStep) {
+                    if (longPressTimerRef.current !== null) {
+                      window.clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                    }
                     const updated = { ...g, currentStep: hoveredStep };
                     gestureRef.current = updated;
                     setGesturePreview(updated);
@@ -609,9 +629,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                   const stepLabel = active
                     ? !trk.isDrum
                       ? midiToNoteName(primaryMidi)
-                      : st && st.ratchet > 1
-                        ? `${st.ratchet}×`
-                        : ''
+                      : ''
                     : '';
 
                   return (
@@ -622,16 +640,45 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                         e.preventDefault();
                         onSelectTrack(trk.index);
                         onSelectPLockStep(trk.index, stepIdx);
+                        if (rawActive) {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setQuickEditStep({
+                            trackIndex: trk.index,
+                            stepIndex: stepIdx,
+                            x: rect.left + rect.width / 2,
+                            y: rect.top,
+                          });
+                        }
                       }}
                       onPointerDown={(e) => {
                         e.preventDefault();
+                        if (e.button === 2) return;
+                        setQuickEditStep(null);
                         if (e.shiftKey || pLockLatch) {
                           onSelectTrack(trk.index);
                           onSelectPLockStep(trk.index, stepIdx);
                           if (!rawActive) onToggleStep(trk.index, stepIdx, true);
                           return;
                         }
+                        onSelectTrack(trk.index);
                         onSelectPLockStep(trk.index, stepIdx);
+                        if (rawActive) {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          if (longPressTimerRef.current !== null) {
+                            window.clearTimeout(longPressTimerRef.current);
+                          }
+                          longPressTimerRef.current = window.setTimeout(() => {
+                            longPressTimerRef.current = null;
+                            gestureRef.current = null;
+                            setGesturePreview(null);
+                            setQuickEditStep({
+                              trackIndex: trk.index,
+                              stepIndex: stepIdx,
+                              x: rect.left + rect.width / 2,
+                              y: rect.top,
+                            });
+                          }, 380);
+                        }
                         const nextGesture: StepGesturePreview = {
                           trackIndex: trk.index,
                           originStep: stepIdx,
@@ -665,6 +712,14 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                       }`}
                     >
                       <span className="truncate px-0.5">{stepLabel}</span>
+                      {st && st.ratchet > 1 && active && (
+                        <span
+                          className="absolute top-0.5 left-0.5 px-0.5 rounded bg-black/75 text-amber-300 text-[7px] leading-tight font-extrabold"
+                          title={`Ratchet ${st.ratchet}×`}
+                        >
+                          {st.ratchet}×
+                        </span>
+                      )}
                       {hasPLocks && (
                         <span
                           className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-amber-300 border border-black"
@@ -672,8 +727,11 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                         />
                       )}
                       {st && st.probability < 1 && active && (
-                        <span className="absolute bottom-0.5 left-0.5 text-[7px] text-black/80">
-                          %
+                        <span
+                          className="absolute bottom-0.5 left-0.5 px-0.5 rounded bg-black/65 text-sky-300 text-[6.5px] leading-tight font-bold"
+                          title={`Probability ${Math.round(st.probability * 100)}%`}
+                        >
+                          {Math.round(st.probability * 100)}%
                         </span>
                       )}
                     </button>
@@ -723,6 +781,189 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
           );
         })}
       </div>
+
+      {/* Floating Quick-Edit Popover (Long-Press or Right-Click on any active step) */}
+      {quickEditStep && pat && (() => {
+        const qStep = pat.tracks[quickEditStep.trackIndex]?.steps[quickEditStep.stepIndex];
+        const qTrack = project.tracks[quickEditStep.trackIndex];
+        if (!qStep || !qTrack) return null;
+        const left = Math.max(12, Math.min(window.innerWidth - 270, quickEditStep.x - 130));
+        const top = Math.max(12, quickEditStep.y - 185);
+        return (
+          <div
+            className="fixed inset-0 z-50"
+            onPointerDown={() => setQuickEditStep(null)}
+          >
+            <div
+              style={{ left, top }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="fixed w-[260px] rounded-xl border border-amber-400/50 bg-[#141822] p-2.5 shadow-2xl font-studio-mono text-[9.5px] space-y-2"
+            >
+              <div className="flex items-center justify-between border-b border-white/10 pb-1">
+                <span className="font-bold text-amber-300">
+                  TRK {qTrack.index + 1} • STEP {quickEditStep.stepIndex + 1}
+                  {!qTrack.isDrum && qStep.notes[0]
+                    ? ` (${midiToNoteName(qStep.notes[0].midiNote)})`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuickEditStep(null)}
+                  className="text-gray-400 hover:text-white cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div>
+                <div className="text-[8.5px] text-gray-400 mb-1">RATCHET</div>
+                <div className="grid grid-cols-5 gap-1">
+                  {([1, 2, 3, 4, 6] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() =>
+                        onUpdateStepData(
+                          quickEditStep.trackIndex,
+                          quickEditStep.stepIndex,
+                          (prev) => ({ ...prev, ratchet: r })
+                        )
+                      }
+                      className={`py-1 rounded font-bold cursor-pointer ${
+                        qStep.ratchet === r
+                          ? 'bg-amber-400 text-black'
+                          : 'bg-white/10 text-gray-200 hover:bg-white/20'
+                      }`}
+                    >
+                      {r}×
+                    </button>
+                  ))}
+                </div>
+                {qStep.ratchet > 1 && (
+                  <div className="grid grid-cols-4 gap-1 mt-1.5">
+                    {(
+                      [
+                        { id: 'flat', label: 'FLAT' },
+                        { id: 'fade-out', label: 'FADE' },
+                        { id: 'swell', label: 'SWELL' },
+                        { id: 'bouncing-ball', label: 'BOUNCE' },
+                      ] as const
+                    ).map((curve) => (
+                      <button
+                        key={curve.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateStepData(
+                            quickEditStep.trackIndex,
+                            quickEditStep.stepIndex,
+                            (prev) => ({ ...prev, ratchetCurve: curve.id })
+                          )
+                        }
+                        className={`py-0.5 rounded text-[8px] font-bold cursor-pointer ${
+                          qStep.ratchetCurve === curve.id
+                            ? 'bg-amber-300 text-black'
+                            : 'bg-white/10 text-gray-300 hover:bg-white/20'
+                        }`}
+                      >
+                        {curve.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[8.5px] text-gray-400 mb-1">
+                  <span>PROBABILITY</span>
+                  <span className="text-sky-300 font-bold">
+                    {Math.round(qStep.probability * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Quick Step Probability"
+                  min={0.05}
+                  max={1}
+                  step={0.05}
+                  value={qStep.probability}
+                  onChange={(e) =>
+                    onUpdateStepData(
+                      quickEditStep.trackIndex,
+                      quickEditStep.stepIndex,
+                      (prev) => ({ ...prev, probability: Number(e.target.value) })
+                    )
+                  }
+                  className="w-full h-3 appearance-none rounded-full bg-white/15 border border-white/20 accent-sky-400 cursor-pointer studio-thick-slider"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[8.5px] text-gray-400 mb-1">
+                  <span>VELOCITY</span>
+                  <span className="text-emerald-300 font-bold">
+                    {Math.round(qStep.velocity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Quick Step Velocity"
+                  min={0.05}
+                  max={1}
+                  step={0.01}
+                  value={qStep.velocity}
+                  onChange={(e) => {
+                    const vel = Number(e.target.value);
+                    onUpdateStepData(
+                      quickEditStep.trackIndex,
+                      quickEditStep.stepIndex,
+                      (prev) => ({
+                        ...prev,
+                        velocity: vel,
+                        notes: prev.notes.map((n) => ({ ...n, velocity: vel })),
+                      })
+                    );
+                  }}
+                  className="w-full h-3 appearance-none rounded-full bg-white/15 border border-white/20 accent-emerald-400 cursor-pointer studio-thick-slider"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-white/10">
+                <select
+                  aria-label="Quick Step Condition"
+                  value={qStep.condition}
+                  onChange={(e) =>
+                    onUpdateStepData(
+                      quickEditStep.trackIndex,
+                      quickEditStep.stepIndex,
+                      (prev) => ({
+                        ...prev,
+                        condition: e.target.value as TrigCondition,
+                      })
+                    )
+                  }
+                  className="bg-black/60 border border-white/15 rounded px-1.5 py-1 text-emerald-300 font-bold cursor-pointer"
+                >
+                  {CONDITIONS.map((c) => (
+                    <option key={c} value={c} className="bg-[#12151E]">
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleStep(quickEditStep.trackIndex, quickEditStep.stepIndex, false);
+                    setQuickEditStep(null);
+                  }}
+                  className="px-2 py-1 rounded bg-rose-500/25 hover:bg-rose-500/45 border border-rose-400/40 text-rose-200 font-bold cursor-pointer"
+                >
+                  🗑️ DELETE
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
