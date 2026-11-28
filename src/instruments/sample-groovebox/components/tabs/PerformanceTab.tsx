@@ -243,7 +243,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
     setPerfKaossTargets(next);
   };
 
-  const rawSceneCount = perf.sceneCount ?? (isPro ? 8 : 4);
+  const rawSceneCount = perf.sceneCount ?? 8;
   const effectiveSceneCount: 4 | 8 | 12 | 16 = isPro
     ? rawSceneCount < 8
       ? 8

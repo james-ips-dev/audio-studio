@@ -15,6 +15,7 @@ import {
   type SampleStorageMetrics,
   type StoredSampleBlobRecord,
   type StoredSampleKitRecord,
+  type StoredSamplePresetRecord,
 } from '../../core/sampleStorage';
 import { IncompatiblePatchError } from '../../core/storageFactory';
 import type {
@@ -22,12 +23,17 @@ import type {
   StoredPatchRecord,
 } from '../../core/types';
 import { ConfirmModal } from '../../shared-ui/ConfirmModal';
+import { useSplitPaneDrag } from '../../shared-ui/useSplitPaneDrag';
 import { LiveStereoWavRecorder } from '../../shared-ui/WavExporter';
 import {
   downloadMidiFile,
   SamplerMidiManager,
 } from './audio/MidiExporter';
 import { SampleGrooveboxEngine } from './audio/SampleGrooveboxEngine';
+import {
+  startMicRecording,
+  type ActiveMicSession,
+} from './audio/micRecorder';
 import {
   computeAudioHashId,
   decodeAudioBytes,
@@ -135,8 +141,17 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const [deckSizeMode, setDeckSizeMode] = useState<
     'split' | 'expanded' | 'full-deck' | 'collapsed'
   >('split');
+  const {
+    workspaceRef,
+    customDeckPct,
+    setCustomDeckPct,
+    isDraggingSplit,
+    handleSplitPointerDown,
+  } = useSplitPaneDrag();
   const isDeckExpanded =
-    deckSizeMode === 'expanded' || deckSizeMode === 'full-deck';
+    deckSizeMode === 'expanded' ||
+    deckSizeMode === 'full-deck' ||
+    (customDeckPct !== null && customDeckPct >= 62);
 
   const [visibleBar, setVisibleBar] = useState<number>(0);
   const [autoFollowBar, setAutoFollowBar] = useState<boolean>(true);
@@ -155,6 +170,9 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   } | null>({ trackIndex: 7, stepIndex: 0 });
 
   const [isWavRecording, setIsWavRecording] = useState<boolean>(false);
+  const [isMicRecording, setIsMicRecording] = useState<boolean>(false);
+  const [micLevel, setMicLevel] = useState<number>(0);
+  const [micElapsedSec, setMicElapsedSec] = useState<number>(0);
   const [isResamplingToTrack, setIsResamplingToTrack] = useState<boolean>(false);
   const [arpLatchedMidis, setArpLatchedMidis] = useState<number[]>([]);
   const [qwertyOctave, setQwertyOctave] = useState<number>(3);
@@ -170,6 +188,9 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const [sampleBlobs, setSampleBlobs] = useState<StoredSampleBlobRecord[]>([]);
   const [sampleKits, setSampleKits] = useState<
     StoredSampleKitRecord<SampleEngineConfig>[]
+  >([]);
+  const [userSamplePresets, setUserSamplePresets] = useState<
+    StoredSamplePresetRecord<SampleEngineConfig>[]
   >([]);
   const [savedProjects, setSavedProjects] = useState<
     StoredPatchRecord<SamplerGrooveboxProject>[]
@@ -193,6 +214,8 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   );
 
   const wavRecorderRef = useRef<LiveStereoWavRecorder | null>(null);
+  const micSessionRef = useRef<ActiveMicSession | null>(null);
+  const micRafRef = useRef<number | null>(null);
   const midiManagerRef = useRef<SamplerMidiManager | null>(null);
   const projectRef = useRef<SamplerGrooveboxProject>(project);
   const focusedTrackRef = useRef<number>(focusedTrackIndex);
@@ -263,9 +286,10 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
   const refreshLibraryMetadata = useCallback(
     async (factoryRecords: StoredSampleBlobRecord[], factoryKits: StoredSampleKitRecord<SampleEngineConfig>[]) => {
-      const [userBlobs, userKits, patches, metrics] = await Promise.all([
+      const [userBlobs, userKits, userPresets, patches, metrics] = await Promise.all([
         storage.listSampleBlobs(),
         storage.listSampleKits(),
+        storage.listSamplePresets(),
         storage.listPatches(),
         storage.getStorageMetrics(),
       ]);
@@ -273,6 +297,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
       const nonFactoryKits = userKits.filter((k) => !k.isFactory);
       setSampleBlobs([...nonFactoryBlobs, ...factoryRecords]);
       setSampleKits([...nonFactoryKits, ...factoryKits]);
+      setUserSamplePresets(userPresets.filter((p) => !p.isFactory));
       setSavedProjects(patches);
       setStorageMetrics(metrics);
     },
@@ -788,19 +813,16 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     [bufferMap, commitProjectChange, engine, refreshLibraryMetadata, storage]
   );
 
-  // Promote Live Resampler Buffer -> IndexedDB `Resampled` Category + Target Track!
-  const finalizeResampleIntoTrack = useCallback(
-    async (targetTrackIndex: number) => {
-      const normBuf = await engine.getNormalizedResampledBuffer();
-      if (!normBuf) return;
-
+  // Shared helper: persist an AudioBuffer as a deduplicated WAV blob & assign to track
+  const saveAudioBufferToTrack = useCallback(
+    async (
+      targetTrackIndex: number,
+      normBuf: AudioBuffer,
+      name: string,
+      tags: string[]
+    ) => {
       const { wavBytes, blob } = encodeAudioBufferToWav16(normBuf);
       const sampleId = await computeAudioHashId(wavBytes);
-      const name = `Resample ${new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      })}`;
 
       const record: StoredSampleBlobRecord = {
         sampleId,
@@ -810,7 +832,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         channels: normBuf.numberOfChannels,
         durationSec: Number(normBuf.duration.toFixed(4)),
         sizeBytes: wavBytes.byteLength,
-        tags: ['User', 'Resampled', 'Loop'],
+        tags,
         isFactory: false,
         peaks: computeCompactPeaks(normBuf, 96),
         createdAt: Date.now(),
@@ -853,6 +875,96 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     },
     [commitProjectChange, engine, refreshLibraryMetadata, storage]
   );
+
+  // Promote Live Resampler Buffer -> IndexedDB `Resampled` Category + Target Track!
+  const finalizeResampleIntoTrack = useCallback(
+    async (targetTrackIndex: number) => {
+      const normBuf = await engine.getNormalizedResampledBuffer();
+      if (!normBuf) return;
+      const name = `Resample ${new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })}`;
+      await saveAudioBufferToTrack(targetTrackIndex, normBuf, name, [
+        'User',
+        'Resampled',
+        'Loop',
+      ]);
+    },
+    [engine, saveAudioBufferToTrack]
+  );
+
+  const handleToggleMicRecord = useCallback(() => {
+    if (micSessionRef.current) {
+      const session = micSessionRef.current;
+      micSessionRef.current = null;
+      if (micRafRef.current !== null) {
+        cancelAnimationFrame(micRafRef.current);
+        micRafRef.current = null;
+      }
+      setIsMicRecording(false);
+      setMicLevel(0);
+      setMicElapsedSec(0);
+
+      const targetIdx = focusedTrackRef.current;
+      void (async () => {
+        try {
+          const recBuf = await session.stop();
+          const name = `Mic ${new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          })}`;
+          await saveAudioBufferToTrack(targetIdx, recBuf, name, ['User', 'FX']);
+        } catch (err) {
+          setModalAlert({
+            title: 'Microphone Recording Failed',
+            message:
+              err instanceof Error
+                ? err.message
+                : 'Could not capture microphone audio.',
+            variant: 'warning',
+          });
+        }
+      })();
+      return;
+    }
+
+    const ctx = engine.ensureInitialized();
+    void (async () => {
+      try {
+        const session = await startMicRecording(ctx);
+        micSessionRef.current = session;
+        setIsMicRecording(true);
+        const tick = () => {
+          if (!micSessionRef.current) return;
+          setMicLevel(micSessionRef.current.getLevel());
+          setMicElapsedSec(micSessionRef.current.getElapsedSec());
+          micRafRef.current = requestAnimationFrame(tick);
+        };
+        micRafRef.current = requestAnimationFrame(tick);
+      } catch (err) {
+        setModalAlert({
+          title: 'Microphone Access Denied',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Please allow microphone access (requires HTTPS or localhost).',
+          variant: 'warning',
+        });
+      }
+    })();
+  }, [engine, saveAudioBufferToTrack]);
+
+  useEffect(() => {
+    return () => {
+      if (micRafRef.current !== null) {
+        cancelAnimationFrame(micRafRef.current);
+      }
+      micSessionRef.current?.cancel();
+    };
+  }, []);
 
   const handleToggleStep = useCallback(
     (trackIndex: number, stepIndex: number, forceState?: boolean) => {
@@ -938,7 +1050,15 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     : null;
 
   return (
-    <div className="inst-sample-groovebox h-full w-full flex flex-col overflow-hidden select-none">
+    <div
+      onPointerDownCapture={() => {
+        const ctx = engine.ensureInitialized();
+        if (ctx.state === 'suspended') {
+          void ctx.resume();
+        }
+      }}
+      className="inst-sample-groovebox h-full w-full flex flex-col overflow-hidden select-none"
+    >
       {/* ====================================================================
           ZONE 1: TOP TRANSPORT HUD
           ==================================================================== */}
@@ -1056,24 +1176,26 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
       />
 
       {/* Main Workspace Below HUD: Exact 100% Flex Math */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div ref={workspaceRef} className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {/* ====================================================================
             ZONE 2: MIDDLE 8-TRACK EXTENDABLE STEP SEQUENCER
             ==================================================================== */}
         <div
-          className="w-full transition-all duration-200 overflow-hidden"
+          className={`w-full overflow-hidden ${isDraggingSplit ? '' : 'transition-all duration-200'}`}
           style={
-            deckSizeMode === 'collapsed'
-              ? { flex: '1 1 0%', minHeight: 0 }
-              : {
-                  flexShrink: 0,
-                  height:
-                    deckSizeMode === 'expanded'
-                      ? '22%'
-                      : deckSizeMode === 'full-deck'
-                        ? '0px'
-                        : '50%',
-                }
+            customDeckPct !== null
+              ? { flexShrink: 0, height: `${100 - customDeckPct}%` }
+              : deckSizeMode === 'collapsed'
+                ? { flex: '1 1 0%', minHeight: 0 }
+                : {
+                    flexShrink: 0,
+                    height:
+                      deckSizeMode === 'expanded'
+                        ? '22%'
+                        : deckSizeMode === 'full-deck'
+                          ? '0px'
+                          : '50%',
+                  }
           }
         >
           <StepSequencerGrid
@@ -1240,24 +1362,54 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         </div>
 
         {/* ====================================================================
-            ZONE 3: BOTTOM CONTEXTUAL DECK (SEQ / 50% / 78% / 100%)
+            ZONE 3: BOTTOM CONTEXTUAL DECK (SEQ / 50% / 78% / 100% / Custom Drag)
             ==================================================================== */}
         <div
-          className="w-full flex flex-col bg-[#0B0D13] overflow-hidden transition-all duration-200"
+          className={`w-full flex flex-col bg-[#0B0D13] overflow-hidden ${isDraggingSplit ? '' : 'transition-all duration-200'}`}
           style={
-            deckSizeMode === 'full-deck'
-              ? { flex: '1 1 0%', minHeight: 0 }
-              : deckSizeMode === 'collapsed'
-                ? { flexShrink: 0, height: 'auto' }
-                : {
-                    flexShrink: 0,
-                    height: deckSizeMode === 'expanded' ? '78%' : '50%',
-                  }
+            customDeckPct !== null
+              ? { flexShrink: 0, height: `${customDeckPct}%` }
+              : deckSizeMode === 'full-deck'
+                ? { flex: '1 1 0%', minHeight: 0 }
+                : deckSizeMode === 'collapsed'
+                  ? { flexShrink: 0, height: 'auto' }
+                  : {
+                      flexShrink: 0,
+                      height: deckSizeMode === 'expanded' ? '78%' : '50%',
+                    }
           }
         >
-          {/* Deck Navigation Bar: 7 Tabs + 4-Way Layout Selector + 8 Colored Voice Pills */}
+          {/* Deck Navigation Bar: Drag Grip + Track Dropdown + 7 Tabs + 4-Way Layout Selector */}
           <div className="h-9 shrink-0 bg-[#12151E] border-b border-white/10 px-2 flex items-center justify-between gap-1.5 overflow-x-auto">
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onPointerDown={handleSplitPointerDown}
+                title="Drag vertically to resize Sequencer / Deck split"
+                className="h-7 px-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-400 hover:text-white font-studio-mono text-[11px] leading-none cursor-row-resize touch-none shrink-0 flex items-center"
+              >
+                ⋮⋮
+              </button>
+              <select
+                aria-label="Focused Track"
+                value={focusedTrackIndex}
+                onChange={(e) => setFocusedTrackIndex(Number(e.target.value))}
+                style={{
+                  borderColor: focusedTrack.color,
+                  color: focusedTrack.color,
+                }}
+                className="h-7 rounded-md bg-[#161A24] border px-2 font-studio-mono text-[10px] font-bold cursor-pointer shrink-0"
+              >
+                {project.tracks.map((trk) => (
+                  <option
+                    key={trk.index}
+                    value={trk.index}
+                    className="bg-[#12151E] text-white"
+                  >
+                    {trk.index + 1}.{trk.name}
+                  </option>
+                ))}
+              </select>
               {MAIN_DECK_TABS.map((tab) => {
                 const active = activeTab === tab.id;
                 return (
@@ -1266,7 +1418,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                     type="button"
                     onClick={() => {
                       setActiveTab(tab.id);
-                      if (deckSizeMode === 'collapsed') {
+                      if (deckSizeMode === 'collapsed' && customDeckPct === null) {
                         setDeckSizeMode('split');
                       }
                     }}
@@ -1298,10 +1450,13 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setDeckSizeMode(m.id)}
+                    onClick={() => {
+                      setCustomDeckPct(null);
+                      setDeckSizeMode(m.id);
+                    }}
                     title={m.title}
                     className={`h-6 px-2 rounded font-bold cursor-pointer transition-all ${
-                      deckSizeMode === m.id
+                      customDeckPct === null && deckSizeMode === m.id
                         ? 'bg-emerald-400 text-black shadow'
                         : 'text-gray-300 hover:text-white hover:bg-white/10'
                     }`}
@@ -1311,34 +1466,10 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                 ))}
               </div>
             </div>
-
-            {/* 8 Double-Width Colored Voice Select Buttons */}
-            <div className="flex items-center gap-1 bg-black/45 p-0.5 rounded-md border border-white/10 shrink-0">
-              {project.tracks.map((trk) => {
-                const isFocused = focusedTrackIndex === trk.index;
-                return (
-                  <button
-                    key={trk.index}
-                    type="button"
-                    onClick={() => setFocusedTrackIndex(trk.index)}
-                    style={{
-                      backgroundColor: isFocused ? trk.color : 'transparent',
-                      borderColor: isFocused ? '#FFFFFF' : `${trk.color}44`,
-                      color: isFocused ? '#000000' : trk.color,
-                    }}
-                    className={`h-6 min-w-[68px] px-2.5 rounded font-studio-mono text-[9.5px] font-bold border transition-all cursor-pointer shrink-0 text-center ${
-                      isFocused ? 'shadow' : 'hover:bg-white/10'
-                    }`}
-                  >
-                    {trk.index + 1}.{trk.name}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {/* Active Deck Content */}
-          {deckSizeMode !== 'collapsed' && (
+          {(customDeckPct !== null || deckSizeMode !== 'collapsed') && (
             <div className="flex-1 min-h-0 p-2.5 overflow-hidden">
               {activeTab === 'sample' && (
                 <SampleEngineTab
@@ -1445,6 +1576,31 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   onQuickImportFile={(tIdx, file) => {
                     void handleImportFiles([file], tIdx);
                   }}
+                  onSaveUserSound={(tIdx, name, category) => {
+                    const trk = project.tracks[tIdx];
+                    if (!trk) return;
+                    void (async () => {
+                      await storage.saveSamplePreset({
+                        presetId: `user_snd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                        name,
+                        tags: ['User', category],
+                        isFactory: false,
+                        createdAt: Date.now(),
+                        sampleId: trk.sample.sampleId,
+                        config: JSON.parse(
+                          JSON.stringify({ ...trk.sample, sampleName: name })
+                        ) as SampleEngineConfig,
+                      });
+                      await refreshLibraryMetadata(
+                        factoryCacheRef.current.records,
+                        factoryCacheRef.current.kits
+                      );
+                    })();
+                  }}
+                  isMicRecording={isMicRecording}
+                  micLevel={micLevel}
+                  micElapsedSec={micElapsedSec}
+                  onToggleMicRecord={handleToggleMicRecord}
                 />
               )}
 
@@ -1843,6 +1999,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         savedProjects={savedProjects}
         sampleBlobs={sampleBlobs}
         sampleKits={sampleKits}
+        userSamplePresets={userSamplePresets}
         storageMetrics={storageMetrics}
         onClose={() => setLibraryOpen(false)}
         onRenameProject={(name) => setProject((p) => ({ ...p, name }))}
@@ -1937,6 +2094,53 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         onDeleteUserKit={(kitId) => {
           void (async () => {
             await storage.deleteSampleKit(kitId);
+            await refreshLibraryMetadata(
+              factoryCacheRef.current.records,
+              factoryCacheRef.current.kits
+            );
+          })();
+        }}
+        onLoadUserSamplePreset={(trackIndex, preset) => {
+          commitProjectChange((prev) => ({
+            ...prev,
+            tracks: prev.tracks.map((t, idx) =>
+              idx === trackIndex
+                ? {
+                    ...t,
+                    name: preset.name,
+                    presetName: preset.name,
+                    sample: JSON.parse(
+                      JSON.stringify(preset.config)
+                    ) as SampleEngineConfig,
+                  }
+                : t
+            ),
+          }));
+          if (preset.sampleId) {
+            const buf =
+              engine.getSampleBuffer(preset.sampleId) ??
+              bufferMap.get(preset.sampleId);
+            if (buf) engine.auditionBufferRegion(buf, 0);
+          }
+        }}
+        onRenameUserSamplePreset={(presetId, nextName) => {
+          const target = userSamplePresets.find((p) => p.presetId === presetId);
+          if (!target) return;
+          void (async () => {
+            await storage.saveSamplePreset({
+              ...target,
+              name: nextName,
+              config: { ...target.config, sampleName: nextName },
+            });
+            await refreshLibraryMetadata(
+              factoryCacheRef.current.records,
+              factoryCacheRef.current.kits
+            );
+          })();
+        }}
+        onDeleteUserSamplePreset={(presetId) => {
+          void (async () => {
+            await storage.deleteSamplePreset(presetId);
             await refreshLibraryMetadata(
               factoryCacheRef.current.records,
               factoryCacheRef.current.kits

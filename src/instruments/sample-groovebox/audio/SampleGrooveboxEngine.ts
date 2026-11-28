@@ -201,42 +201,50 @@ export class SampleGrooveboxEngine {
     reverse: boolean = false
   ): void {
     const ctx = this.ensureInitialized();
-    const dest = this.masterCompressor ?? ctx.destination;
-    const now = ctx.currentTime;
+    const fire = () => {
+      const dest = this.masterCompressor ?? ctx.destination;
+      const now = ctx.currentTime;
 
-    let playBuf = buffer;
-    if (reverse) {
-      playBuf = ctx.createBuffer(
-        buffer.numberOfChannels,
-        buffer.length,
-        buffer.sampleRate
-      );
-      for (let c = 0; c < buffer.numberOfChannels; c++) {
-        const src = buffer.getChannelData(c);
-        const dst = playBuf.getChannelData(c);
-        for (let i = 0; i < src.length; i++) dst[i] = src[src.length - 1 - i];
+      let playBuf = buffer;
+      if (reverse) {
+        playBuf = ctx.createBuffer(
+          buffer.numberOfChannels,
+          buffer.length,
+          buffer.sampleRate
+        );
+        for (let c = 0; c < buffer.numberOfChannels; c++) {
+          const src = buffer.getChannelData(c);
+          const dst = playBuf.getChannelData(c);
+          for (let i = 0; i < src.length; i++) dst[i] = src[src.length - 1 - i];
+        }
       }
+
+      const s = Math.max(0, Math.min(playBuf.duration - 0.005, startSec));
+      const e =
+        endSec !== undefined && endSec > s + 0.005
+          ? Math.min(playBuf.duration, endSec)
+          : playBuf.duration;
+      const dur = Math.max(0.005, e - s);
+      const playOffset = reverse ? Math.max(0, playBuf.duration - e) : s;
+
+      const srcNode = ctx.createBufferSource();
+      srcNode.buffer = playBuf;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.82, now);
+      g.gain.setValueAtTime(0.82, Math.max(now, now + dur - 0.006));
+      g.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+      srcNode.connect(g);
+      g.connect(dest);
+      srcNode.start(now, playOffset, dur);
+      srcNode.stop(now + dur + 0.01);
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(fire);
+    } else {
+      fire();
     }
-
-    const s = Math.max(0, Math.min(playBuf.duration - 0.005, startSec));
-    const e =
-      endSec !== undefined && endSec > s + 0.005
-        ? Math.min(playBuf.duration, endSec)
-        : playBuf.duration;
-    const dur = Math.max(0.005, e - s);
-    const playOffset = reverse ? Math.max(0, playBuf.duration - e) : s;
-
-    const srcNode = ctx.createBufferSource();
-    srcNode.buffer = playBuf;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.82, now);
-    g.gain.setValueAtTime(0.82, Math.max(now, now + dur - 0.006));
-    g.gain.linearRampToValueAtTime(0.0001, now + dur);
-
-    srcNode.connect(g);
-    g.connect(dest);
-    srcNode.start(now, playOffset, dur);
-    srcNode.stop(now + dur + 0.01);
   }
 
   private masterVolToGain(vol: number): number {
@@ -473,8 +481,8 @@ export class SampleGrooveboxEngine {
     limiter.release.value = 0.05;
 
     const analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.2;
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0;
 
     comp.connect(tiltLow);
     tiltLow.connect(tiltHigh);
@@ -960,7 +968,11 @@ export class SampleGrooveboxEngine {
       const seq = pat?.tracks[t];
       if (!seq) continue;
 
-      const trackLen = Math.max(1, seq.lengthSteps || 16);
+      const patBars = Math.max(1, pat?.bars || 1);
+      const trackLen =
+        !seq.lengthSteps || seq.lengthSteps === 16
+          ? patBars * 16
+          : Math.max(1, seq.lengthSteps);
       const localStep = beatRepeatActive
         ? globalStep % (this.beatRepeatRate === '1/8' ? 2 : 1)
         : globalStep % trackLen;
@@ -1086,31 +1098,39 @@ export class SampleGrooveboxEngine {
     pLocks?: Record<string, number>
   ): void {
     const ctx = this.ensureInitialized();
-    const trk = this.projectRef.tracks[trackIndex];
-    const strip = this.trackChannels[trackIndex];
-    if (!trk || !strip) return;
+    const fire = () => {
+      const trk = this.projectRef.tracks[trackIndex];
+      const strip = this.trackChannels[trackIndex];
+      if (!trk || !strip) return;
 
-    if (trackIndex === 0) {
-      this.triggerSidechainDuck(ctx.currentTime);
+      if (trackIndex === 0) {
+        this.triggerSidechainDuck(ctx.currentTime);
+      }
+
+      this.voiceEngine.triggerVoice(
+        ctx,
+        strip.inputGain,
+        {
+          trackIndex,
+          midiNote,
+          velocity,
+          gateDurationSec: durationSec,
+          when: ctx.currentTime,
+          bpm: this.projectRef.bpm,
+          config: trk.sample,
+          pLocks,
+          kaossMod: this.buildKaossModForTrack(trackIndex),
+        },
+        true,
+        this.projectRef.ecoMode
+      );
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(fire);
+    } else {
+      fire();
     }
-
-    this.voiceEngine.triggerVoice(
-      ctx,
-      strip.inputGain,
-      {
-        trackIndex,
-        midiNote,
-        velocity,
-        gateDurationSec: durationSec,
-        when: ctx.currentTime,
-        bpm: this.projectRef.bpm,
-        config: trk.sample,
-        pLocks,
-        kaossMod: this.buildKaossModForTrack(trackIndex),
-      },
-      true,
-      this.projectRef.ecoMode
-    );
   }
 
   // =========================================================================

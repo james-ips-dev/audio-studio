@@ -8,7 +8,7 @@
  * - Inline Pro Step Inspector (Velocity, Micro-timing, Ratchet, Probability, Condition & Slice/Pitch badge)
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { midiToNoteName } from '../presets/factoryProjects';
 import type {
   RatchetCurve,
@@ -113,11 +113,59 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
     null
   );
 
-  const dragOriginRef = useRef<{
+  interface StepGesturePreview {
     trackIndex: number;
     originStep: number;
+    currentStep: number;
     paintState: boolean;
-  } | null>(null);
+    mode: 'tie' | 'paint';
+  }
+  const [gesturePreview, setGesturePreview] =
+    useState<StepGesturePreview | null>(null);
+  const gestureRef = useRef<StepGesturePreview | null>(null);
+  const callbacksRef = useRef({ onToggleStep, onUpdateStepData });
+  useEffect(() => {
+    callbacksRef.current = { onToggleStep, onUpdateStepData };
+  }, [onToggleStep, onUpdateStepData]);
+
+  useEffect(() => {
+    const commitGesture = () => {
+      const g = gestureRef.current;
+      if (!g) return;
+      gestureRef.current = null;
+      setGesturePreview(null);
+
+      const { onToggleStep: toggle, onUpdateStepData: update } =
+        callbacksRef.current;
+      if (g.mode === 'tie') {
+        if (g.paintState) {
+          const dur = Math.max(1, g.currentStep - g.originStep + 1);
+          update(g.trackIndex, g.originStep, (prev) => ({
+            ...prev,
+            active: true,
+            notes: prev.notes.map((n, idx) =>
+              idx === 0 ? { ...n, durationSteps: dur } : n
+            ),
+          }));
+        } else {
+          toggle(g.trackIndex, g.originStep, false);
+        }
+      } else {
+        const lo = Math.min(g.originStep, g.currentStep);
+        const hi = Math.max(g.originStep, g.currentStep);
+        for (let s = lo; s <= hi; s++) {
+          toggle(g.trackIndex, s, g.paintState);
+        }
+      }
+    };
+
+    window.addEventListener('pointerup', commitGesture);
+    window.addEventListener('pointercancel', commitGesture);
+    return () => {
+      window.removeEventListener('pointerup', commitGesture);
+      window.removeEventListener('pointercancel', commitGesture);
+    };
+  }, []);
 
   const pat =
     project.patterns[project.activePatternId] ??
@@ -129,6 +177,11 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
     selectedStep && pat
       ? pat.tracks[selectedStep.trackIndex]?.steps[selectedStep.stepIndex]
       : null;
+
+  const [slicePickerStep, setSlicePickerStep] = useState<{
+    trackIndex: number;
+    stepIndex: number;
+  } | null>(null);
 
   return (
     <div className="h-full w-full flex flex-col bg-[#0E1015] border-b border-white/10 overflow-hidden">
@@ -315,16 +368,16 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
       </div>
 
       {/* 8-Track Step Rows */}
-      <div
-        className="flex-1 min-h-0 overflow-y-auto px-2 py-1 flex flex-col justify-between gap-1"
-        onPointerUp={() => {
-          dragOriginRef.current = null;
-        }}
-      >
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1 flex flex-col justify-between gap-1">
         {project.tracks.map((trk) => {
           const seq = pat.tracks[trk.index];
           const isFocused = focusedTrackIndex === trk.index;
-          const trackPlayStep = currentGlobalStep % Math.max(1, seq.lengthSteps);
+          const patBars = Math.max(1, pat?.bars || 1);
+          const polyLen =
+            !seq?.lengthSteps || seq.lengthSteps === 16
+              ? patBars * 16
+              : seq.lengthSteps;
+          const trackPlayStep = currentGlobalStep % Math.max(1, polyLen);
           const isSliceMode =
             trk.sample.keyMappingMode === 'slice' && trk.sample.slices.length > 0;
 
@@ -497,112 +550,228 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                 </div>
               </div>
 
-              {/* 16 Step Buttons (Touch-Friendly Targets with Beat-Group Shading) */}
-              <div className="grid grid-cols-16 gap-1 flex-1 h-full items-center">
+              {/* 16 Step Buttons (Live range preview while dragging; commits only on release) */}
+              <div
+                className="grid grid-cols-16 gap-1 flex-1 h-full items-center touch-none"
+                onPointerMove={(e) => {
+                  const g = gestureRef.current;
+                  if (!g || g.trackIndex !== trk.index) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const rel = Math.max(
+                    0,
+                    Math.min(0.9999, (e.clientX - rect.left) / Math.max(1, rect.width))
+                  );
+                  const hoveredStep = barOffset + Math.floor(rel * 16);
+                  if (hoveredStep !== g.currentStep) {
+                    const updated = { ...g, currentStep: hoveredStep };
+                    gestureRef.current = updated;
+                    setGesturePreview(updated);
+                  }
+                }}
+              >
                 {Array.from({ length: 16 }, (_, col) => {
                   const stepIdx = barOffset + col;
                   const st = seq.steps[stepIdx];
-                  const active = Boolean(st?.active);
-                  const isTieContinuation = coveredByTie.has(col);
+                  const rawActive = Boolean(st?.active);
+                  const rawTieContinuation = coveredByTie.has(col);
+
+                  let active = rawActive;
+                  let isTieContinuation = rawTieContinuation;
+                  if (gesturePreview && gesturePreview.trackIndex === trk.index) {
+                    if (gesturePreview.mode === 'paint') {
+                      const lo = Math.min(
+                        gesturePreview.originStep,
+                        gesturePreview.currentStep
+                      );
+                      const hi = Math.max(
+                        gesturePreview.originStep,
+                        gesturePreview.currentStep
+                      );
+                      if (stepIdx >= lo && stepIdx <= hi) {
+                        active = gesturePreview.paintState;
+                        if (!gesturePreview.paintState) isTieContinuation = false;
+                      }
+                    } else if (gesturePreview.paintState) {
+                      const hi = Math.max(
+                        gesturePreview.originStep,
+                        gesturePreview.currentStep
+                      );
+                      if (stepIdx === gesturePreview.originStep) {
+                        active = true;
+                      } else if (
+                        stepIdx > gesturePreview.originStep &&
+                        stepIdx <= hi
+                      ) {
+                        isTieContinuation = true;
+                      }
+                    } else if (stepIdx === gesturePreview.originStep) {
+                      active = false;
+                    }
+                  }
+
                   const isPlayhead = isPlaying && trackPlayStep === stepIdx;
                   const isSelectedPLock =
                     selectedStep?.trackIndex === trk.index &&
                     selectedStep?.stepIndex === stepIdx;
                   const hasPLocks =
                     st && Object.keys(st.pLocks).length > 0;
-                  const beyondTrackLen = stepIdx >= seq.lengthSteps;
+                  const beyondTrackLen =
+                    seq.lengthSteps !== 16 && stepIdx >= seq.lengthSteps;
 
                   const primaryMidi = st?.notes[0]?.midiNote ?? 60;
+                  const resolvedSliceIdx = isSliceMode
+                    ? Math.max(
+                        0,
+                        Math.min(
+                          trk.sample.slices.length - 1,
+                          st?.pLocks.sliceIndex !== undefined
+                            ? Math.round(st.pLocks.sliceIndex)
+                            : primaryMidi - 48
+                        )
+                      )
+                    : 0;
                   const stepLabel = active
                     ? isSliceMode
-                      ? `S${
-                          (st.pLocks.sliceIndex !== undefined
-                            ? st.pLocks.sliceIndex
-                            : Math.max(0, primaryMidi - 48)) + 1
-                        }`
+                      ? `S${resolvedSliceIdx + 1}`
                       : !trk.isDrum
                         ? midiToNoteName(primaryMidi)
-                        : st.ratchet > 1
+                        : st && st.ratchet > 1
                           ? `${st.ratchet}×`
                           : ''
                     : '';
+                  const isSlicePickerOpen =
+                    slicePickerStep?.trackIndex === trk.index &&
+                    slicePickerStep?.stepIndex === stepIdx;
 
                   return (
-                    <button
-                      key={col}
-                      type="button"
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        onSelectTrack(trk.index);
-                        onSelectPLockStep(trk.index, stepIdx);
-                      }}
-                      onPointerDown={(e) => {
-                        if (e.shiftKey || pLockLatch) {
+                    <div key={col} className="relative h-full">
+                      <button
+                        type="button"
+                        onContextMenu={(e) => {
+                          e.preventDefault();
                           onSelectTrack(trk.index);
                           onSelectPLockStep(trk.index, stepIdx);
-                          if (!active) onToggleStep(trk.index, stepIdx, true);
-                          return;
-                        }
-                        const nextState = !active;
-                        onToggleStep(trk.index, stepIdx, nextState);
-                        onSelectPLockStep(trk.index, stepIdx);
-                        dragOriginRef.current = {
-                          trackIndex: trk.index,
-                          originStep: stepIdx,
-                          paintState: nextState,
-                        };
-                      }}
-                      onPointerEnter={() => {
-                        const d = dragOriginRef.current;
-                        if (!d || d.trackIndex !== trk.index) return;
-                        if (dragExtendMode && d.paintState && stepIdx >= d.originStep) {
-                          const newDur = Math.max(1, stepIdx - d.originStep + 1);
-                          onUpdateStepData(trk.index, d.originStep, (prev) => ({
-                            ...prev,
-                            active: true,
-                            notes: prev.notes.map((n, idx) =>
-                              idx === 0 ? { ...n, durationSteps: newDur } : n
-                            ),
-                          }));
-                        } else if (!dragExtendMode) {
-                          onToggleStep(trk.index, stepIdx, d.paintState);
-                        }
-                      }}
-                      style={{
-                        backgroundColor: active
-                          ? trk.color
-                          : isTieContinuation
-                            ? `${trk.color}55`
-                            : Math.floor(col / 4) % 2 === 0
-                              ? '#1A1F2E'
-                              : '#131722',
-                        borderColor: isPlayhead
-                          ? '#FFFFFF'
-                          : isSelectedPLock
-                            ? '#FACC15'
-                            : active
-                              ? '#FFFFFF66'
-                              : 'rgba(255,255,255,0.07)',
-                      }}
-                      className={`relative h-full min-h-[28px] rounded-md border font-studio-mono text-[8.5px] font-bold transition-transform cursor-pointer flex items-center justify-center select-none ${
-                        active ? 'text-black shadow-xs' : 'text-gray-500'
-                      } ${beyondTrackLen ? 'opacity-35' : ''} ${
-                        isPlayhead ? 'scale-[1.04] ring-1 ring-white' : ''
-                      }`}
-                    >
-                      <span className="truncate px-0.5">{stepLabel}</span>
-                      {hasPLocks && (
-                        <span
-                          className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-amber-300 border border-black"
-                          title="Parameter Lock Active"
-                        />
+                          if (isSliceMode && active) {
+                            setSlicePickerStep({
+                              trackIndex: trk.index,
+                              stepIndex: stepIdx,
+                            });
+                          }
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          if (e.shiftKey || pLockLatch) {
+                            onSelectTrack(trk.index);
+                            onSelectPLockStep(trk.index, stepIdx);
+                            if (!rawActive) onToggleStep(trk.index, stepIdx, true);
+                            return;
+                          }
+                          onSelectPLockStep(trk.index, stepIdx);
+                          const nextGesture: StepGesturePreview = {
+                            trackIndex: trk.index,
+                            originStep: stepIdx,
+                            currentStep: stepIdx,
+                            paintState: !rawActive,
+                            mode: dragExtendMode ? 'tie' : 'paint',
+                          };
+                          gestureRef.current = nextGesture;
+                          setGesturePreview(nextGesture);
+                        }}
+                        style={{
+                          backgroundColor: active
+                            ? trk.color
+                            : isTieContinuation
+                              ? `${trk.color}55`
+                              : Math.floor(col / 4) % 2 === 0
+                                ? '#1A1F2E'
+                                : '#131722',
+                          borderColor: isPlayhead
+                            ? '#FFFFFF'
+                            : isSelectedPLock
+                              ? '#FACC15'
+                              : active
+                                ? '#FFFFFF66'
+                                : 'rgba(255,255,255,0.07)',
+                        }}
+                        className={`relative w-full h-full min-h-[28px] rounded-md border font-studio-mono text-[8.5px] font-bold transition-transform cursor-pointer flex items-center justify-center select-none ${
+                          active ? 'text-black shadow-xs' : 'text-gray-500'
+                        } ${beyondTrackLen ? 'opacity-35' : ''} ${
+                          isPlayhead ? 'scale-[1.04] ring-1 ring-white' : ''
+                        }`}
+                      >
+                        {isSliceMode && active ? (
+                          <span
+                            role="button"
+                            tabIndex={-1}
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              onSelectTrack(trk.index);
+                              onSelectPLockStep(trk.index, stepIdx);
+                              setSlicePickerStep((cur) =>
+                                cur?.trackIndex === trk.index &&
+                                cur?.stepIndex === stepIdx
+                                  ? null
+                                  : { trackIndex: trk.index, stepIndex: stepIdx }
+                              );
+                            }}
+                            title="Tap to pick slice"
+                            className="px-1 py-0.5 rounded bg-black/20 hover:bg-black/35 truncate cursor-pointer"
+                          >
+                            {stepLabel}
+                          </span>
+                        ) : (
+                          <span className="truncate px-0.5">{stepLabel}</span>
+                        )}
+                        {hasPLocks && (
+                          <span
+                            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-amber-300 border border-black"
+                            title="Parameter Lock Active"
+                          />
+                        )}
+                        {st && st.probability < 1 && active && (
+                          <span className="absolute bottom-0.5 left-0.5 text-[7px] text-black/80">
+                            %
+                          </span>
+                        )}
+                      </button>
+
+                      {isSlicePickerOpen && (
+                        <div
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="absolute left-1/2 -translate-x-1/2 bottom-full mb-1 z-40 rounded-lg border border-white/20 bg-[#151821] p-1.5 shadow-2xl flex flex-wrap gap-1 w-max max-w-[180px]"
+                        >
+                          {trk.sample.slices.map((_, sIdx) => (
+                            <button
+                              key={sIdx}
+                              type="button"
+                              onClick={() => {
+                                onUpdateStepData(trk.index, stepIdx, (prev) => ({
+                                  ...prev,
+                                  active: true,
+                                  pLocks: { ...prev.pLocks, sliceIndex: sIdx },
+                                }));
+                                setSlicePickerStep(null);
+                              }}
+                              className={`h-6 min-w-[26px] px-1.5 rounded font-studio-mono text-[9px] font-bold cursor-pointer ${
+                                resolvedSliceIdx === sIdx
+                                  ? 'bg-emerald-400 text-black'
+                                  : 'bg-white/10 hover:bg-white/20 text-white'
+                              }`}
+                            >
+                              S{sIdx + 1}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => setSlicePickerStep(null)}
+                            className="h-6 px-1.5 rounded bg-rose-500/20 text-rose-300 font-studio-mono text-[9px] font-bold cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
                       )}
-                      {st && st.probability < 1 && active && (
-                        <span className="absolute bottom-0.5 left-0.5 text-[7px] text-black/80">
-                          %
-                        </span>
-                      )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>

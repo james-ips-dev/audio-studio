@@ -23,6 +23,7 @@ import type {
   ChokeGroup,
   FilterType,
   LfoWave,
+  SampleCategoryTag,
   SampleEngineConfig,
   SampleModDestination,
   SampleModSource,
@@ -52,6 +53,15 @@ export interface SampleEngineTabProps {
   onSelectSampleById: (trackIndex: number, sampleId: string) => void;
   onOpenLibraryDrawer: (initialTab?: 'projects' | 'kits' | 'import') => void;
   onQuickImportFile: (trackIndex: number, file: File) => void;
+  onSaveUserSound: (
+    trackIndex: number,
+    name: string,
+    category: SampleCategoryTag
+  ) => void;
+  isMicRecording: boolean;
+  micLevel: number;
+  micElapsedSec: number;
+  onToggleMicRecord: () => void;
 }
 
 const FILTER_TYPES: FilterType[] = ['lp12', 'lp24', 'bp12', 'hp12', 'notch'];
@@ -81,7 +91,7 @@ const MOD_DESTS: SampleModDestination[] = [
   'ampDecay',
 ];
 
-type ProRightSubTab = 'shaping' | 'envelopes' | 'lfo-mod';
+type ProRightSubTab = 'shaping' | 'envelopes' | 'lfo-mod' | 'slice';
 
 export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   project,
@@ -99,16 +109,155 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   onSelectSampleById,
   onOpenLibraryDrawer,
   onQuickImportFile,
+  onSaveUserSound,
+  isMicRecording,
+  micLevel,
+  micElapsedSec,
+  onToggleMicRecord,
 }) => {
   const [abSnapshot, setAbSnapshot] = useState<SampleEngineConfig | null>(null);
   const [isComparingB, setIsComparingB] = useState(false);
   const [selectedSliceIndex, setSelectedSliceIndex] = useState<number | null>(0);
   const [transientSensitivity, setTransientSensitivity] = useState<number>(0.58);
   const [proSubTab, setProSubTab] = useState<ProRightSubTab>('shaping');
+  const [saveSoundOpen, setSaveSoundOpen] = useState(false);
+  const [saveSoundName, setSaveSoundName] = useState('');
+  const [saveSoundCategory, setSaveSoundCategory] =
+    useState<SampleCategoryTag>('Drums');
+  const [saveSuccessToast, setSaveSuccessToast] = useState(false);
+
+  const openSaveSoundModal = () => {
+    setSaveSoundName(track.sample.sampleName || track.presetName || track.name);
+    setSaveSoundCategory(track.index < 4 ? 'Drums' : 'Bass');
+    setSaveSoundOpen(true);
+  };
+
+  const saveSoundModal = saveSoundOpen ? (
+    <div
+      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+      onClick={() => setSaveSoundOpen(false)}
+    >
+      <div
+        className="w-full max-w-sm rounded-xl border border-white/15 bg-[#151821] p-4 shadow-2xl space-y-3 text-left"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+          <span className="font-studio-mono text-xs font-bold text-emerald-300">
+            💾 SAVE TO MY SOUNDS (TRK {track.index + 1})
+          </span>
+          <button
+            type="button"
+            onClick={() => setSaveSoundOpen(false)}
+            className="text-xs text-gray-400 hover:text-white cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+        <div>
+          <label className="block font-studio-mono text-[10px] text-gray-400 mb-1">
+            SOUND / SAMPLE NAME
+          </label>
+          <input
+            type="text"
+            autoFocus
+            value={saveSoundName}
+            onChange={(e) => setSaveSoundName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && saveSoundName.trim()) {
+                onSaveUserSound(track.index, saveSoundName.trim(), saveSoundCategory);
+                setSaveSoundOpen(false);
+                setSaveSuccessToast(true);
+                window.setTimeout(() => setSaveSuccessToast(false), 1800);
+              }
+            }}
+            className="w-full h-8 rounded-lg bg-black/50 border border-white/15 px-2.5 font-studio-mono text-xs text-white"
+            placeholder="e.g. Chopped Funk Break"
+          />
+        </div>
+        <div>
+          <label className="block font-studio-mono text-[10px] text-gray-400 mb-1">
+            CATEGORY TAG
+          </label>
+          <div className="flex flex-wrap gap-1 font-studio-mono text-[10px]">
+            {(
+              [
+                'Drums',
+                'Percussion',
+                'Bass',
+                'Chord',
+                'Loop',
+                'FX',
+                'Resampled',
+              ] as SampleCategoryTag[]
+            ).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSaveSoundCategory(cat)}
+                className={`px-2 py-1 rounded-full border font-bold cursor-pointer ${
+                  saveSoundCategory === cat
+                    ? 'bg-emerald-400 text-black border-emerald-300'
+                    : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-1 font-studio-mono text-[10px]">
+          <button
+            type="button"
+            onClick={() => setSaveSoundOpen(false)}
+            className="h-8 px-3 rounded-lg bg-white/10 text-gray-200 font-bold cursor-pointer"
+          >
+            CANCEL
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onSaveUserSound(
+                track.index,
+                saveSoundName.trim() || track.name,
+                saveSoundCategory
+              );
+              setSaveSoundOpen(false);
+              setSaveSuccessToast(true);
+              window.setTimeout(() => setSaveSuccessToast(false), 1800);
+            }}
+            className="h-8 px-3.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-black font-bold cursor-pointer"
+          >
+            SAVE SOUND
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   const cfg = track.sample;
   const isPro = project.mode === 'pro';
   const duration = audioBuffer?.duration ?? Math.max(0.2, cfg.trimEndSec || 1);
+
+  const activeSliceIdx =
+    selectedSliceIndex !== null && selectedSliceIndex < cfg.slices.length
+      ? selectedSliceIndex
+      : cfg.slices.length > 0
+        ? 0
+        : null;
+  const activeSlice =
+    activeSliceIdx !== null ? cfg.slices[activeSliceIdx] ?? null : null;
+
+  const updateActiveSlice = (
+    patch: Partial<{ attackMs: number; decayMs: number; gain: number }>
+  ) => {
+    if (activeSliceIdx === null) return;
+    onUpdateTrackSample(track.index, (prev) => ({
+      ...prev,
+      slices: prev.slices.map((sl, idx) =>
+        idx === activeSliceIdx ? { ...sl, ...patch } : sl
+      ),
+    }));
+  };
 
   const handleCycleSample = (dir: -1 | 1) => {
     if (availableSamples.length === 0) return;
@@ -232,6 +381,33 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
     setSelectedSliceIndex(null);
   };
 
+  const micRecordButton = (
+    <button
+      type="button"
+      onClick={onToggleMicRecord}
+      title={
+        isMicRecording
+          ? 'Stop recording & load onto track'
+          : 'Record sample from device microphone (Desktop / Mobile)'
+      }
+      className={`h-7 px-2 rounded-md border text-[10px] font-studio-mono font-bold flex items-center gap-1 cursor-pointer shrink-0 relative overflow-hidden ${
+        isMicRecording
+          ? 'bg-red-600 text-white border-red-400 animate-pulse'
+          : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/40 text-rose-200'
+      }`}
+    >
+      {isMicRecording && (
+        <span
+          className="absolute inset-y-0 left-0 bg-white/25 pointer-events-none transition-all duration-75"
+          style={{ width: `${Math.round(micLevel * 100)}%` }}
+        />
+      )}
+      <span className="relative z-10">
+        {isMicRecording ? `■ ${micElapsedSec.toFixed(1)}s` : '🎙️ MIC'}
+      </span>
+    </button>
+  );
+
   const filePickerInput = (
     <label
       title="Import WAV / MP3 / OGG / FLAC audio directly onto this track"
@@ -257,6 +433,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   if (!isPro) {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+        {saveSoundModal}
         {/* Left Column: Sample Browser Header + Interactive Waveform + Quick Chop */}
         <div
           className={`lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between gap-2 min-h-0 ${
@@ -300,11 +477,20 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                onClick={openSaveSoundModal}
+                className="h-7 px-2 rounded-md bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 font-studio-mono text-[10px] font-bold cursor-pointer"
+                title="Save current sample & settings to My Sounds"
+              >
+                {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
+              </button>
+              <button
+                type="button"
                 onClick={() => onOpenLibraryDrawer('kits')}
                 className="h-7 px-2 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-studio-mono text-[10px] font-bold cursor-pointer"
               >
                 🥁 LIBRARY
               </button>
+              {micRecordButton}
               {filePickerInput}
             </div>
           </div>
@@ -438,7 +624,10 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onAuditionHit(track.index, selectedSliceIndex ?? undefined)}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onAuditionHit(track.index, selectedSliceIndex ?? undefined);
+                }}
                 style={{ backgroundColor: track.color }}
                 className="h-6 px-2.5 rounded font-bold text-black shadow cursor-pointer"
               >
@@ -560,6 +749,52 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               onChange={(v) => handleBeginnerMacro('grit', v)}
             />
           </div>
+
+          {cfg.keyMappingMode === 'slice' && activeSlice && activeSliceIdx !== null && (
+            <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <span className="font-studio-mono text-[9.5px] font-bold text-emerald-300 shrink-0">
+                ✂️ S{activeSliceIdx + 1} ENV
+              </span>
+              <div className="flex items-center gap-3">
+                <RotaryKnob
+                  label="ATK"
+                  value={activeSlice.attackMs ?? 0}
+                  min={0}
+                  max={250}
+                  step={2}
+                  defaultValue={0}
+                  size="sm"
+                  accentColor="#34D399"
+                  formatValue={(v) => `${Math.round(v)}ms`}
+                  onChange={(v) => updateActiveSlice({ attackMs: Math.round(v) })}
+                />
+                <RotaryKnob
+                  label="DEC"
+                  value={activeSlice.decayMs ?? 0}
+                  min={0}
+                  max={2000}
+                  step={10}
+                  defaultValue={0}
+                  size="sm"
+                  accentColor="#38BDF8"
+                  formatValue={(v) => (v === 0 ? 'FULL' : `${Math.round(v)}ms`)}
+                  onChange={(v) => updateActiveSlice({ decayMs: Math.round(v) })}
+                />
+                <RotaryKnob
+                  label="GAIN"
+                  value={activeSlice.gain ?? 1}
+                  min={0.1}
+                  max={2}
+                  step={0.02}
+                  defaultValue={1}
+                  size="sm"
+                  accentColor="#FACC15"
+                  formatValue={(v) => `${Math.round(v * 100)}%`}
+                  onChange={(v) => updateActiveSlice({ gain: Number(v.toFixed(2)) })}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -603,11 +838,20 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
             </button>
             <button
               type="button"
+              onClick={openSaveSoundModal}
+              className="h-7 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 font-bold cursor-pointer"
+              title="Save current sample & settings to My Sounds"
+            >
+              {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
+            </button>
+            <button
+              type="button"
               onClick={() => onOpenLibraryDrawer('kits')}
               className="h-7 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-bold cursor-pointer"
             >
               🥁 BROWSE
             </button>
+            {micRecordButton}
             {filePickerInput}
           </div>
 
@@ -811,7 +1055,10 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
 
           <button
             type="button"
-            onClick={() => onAuditionHit(track.index, selectedSliceIndex ?? undefined)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onAuditionHit(track.index, selectedSliceIndex ?? undefined);
+            }}
             style={{ backgroundColor: track.color }}
             className="h-6 px-3 rounded font-bold text-black shadow cursor-pointer"
           >
@@ -830,6 +1077,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                 { id: 'shaping', label: '🎛️ PITCH & FILTER' },
                 { id: 'envelopes', label: '📈 ADSR ENVS' },
                 { id: 'lfo-mod', label: '🔀 LFO & MOD (8)' },
+                { id: 'slice', label: '✂️ SLICE ENV' },
               ] as const
             ).map((st) => (
               <button
@@ -1422,7 +1670,98 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
             </div>
           </div>
         )}
+
+        {/* SUB-TAB 4: PER-SLICE A / D / G ENVELOPE */}
+        {proSubTab === 'slice' && (
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-0.5">
+            {!activeSlice || activeSliceIdx === null ? (
+              <div className="rounded-lg bg-black/30 border border-white/5 p-5 text-center font-studio-mono text-[10.5px] text-gray-400">
+                No slices on this track yet. Use <span className="text-amber-300 font-bold">4 / 8 / 16</span> or <span className="text-amber-300 font-bold">TRANSIENT AUTO-SLICE</span> on the left to slice the sample, then tap a slice to shape its Attack, Decay &amp; Gain.
+              </div>
+            ) : (
+              <>
+                <div className="rounded-lg bg-black/30 border border-white/5 p-2.5 flex items-center justify-between gap-2 font-studio-mono text-[10px]">
+                  <span className="font-bold text-emerald-300">
+                    SELECTED SLICE: S{activeSliceIdx + 1} (
+                    {((activeSlice.endSec - activeSlice.startSec) * 1000).toFixed(0)}ms)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateActiveSlice({ attackMs: 0, decayMs: 0, gain: 1 })
+                    }
+                    className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200 font-bold cursor-pointer"
+                  >
+                    RESET S{activeSliceIdx + 1}
+                  </button>
+                </div>
+
+                <div className="rounded-lg bg-black/30 border border-white/5 p-3 flex items-center justify-around gap-2">
+                  <RotaryKnob
+                    label="SLICE ATK"
+                    value={activeSlice.attackMs ?? 0}
+                    min={0}
+                    max={250}
+                    step={2}
+                    defaultValue={0}
+                    size="md"
+                    accentColor="#34D399"
+                    formatValue={(v) => `${Math.round(v)}ms`}
+                    onChange={(v) => updateActiveSlice({ attackMs: Math.round(v) })}
+                  />
+                  <RotaryKnob
+                    label="SLICE DEC"
+                    value={activeSlice.decayMs ?? 0}
+                    min={0}
+                    max={2000}
+                    step={10}
+                    defaultValue={0}
+                    size="md"
+                    accentColor="#38BDF8"
+                    formatValue={(v) => (v === 0 ? 'FULL' : `${Math.round(v)}ms`)}
+                    onChange={(v) => updateActiveSlice({ decayMs: Math.round(v) })}
+                  />
+                  <RotaryKnob
+                    label="SLICE GAIN"
+                    value={activeSlice.gain ?? 1}
+                    min={0.1}
+                    max={2}
+                    step={0.02}
+                    defaultValue={1}
+                    size="md"
+                    accentColor="#FACC15"
+                    formatValue={(v) => `${Math.round(v * 100)}%`}
+                    onChange={(v) =>
+                      updateActiveSlice({ gain: Number(v.toFixed(2)) })
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-1 font-studio-mono text-[9.5px]">
+                  {cfg.slices.map((_, sIdx) => (
+                    <button
+                      key={sIdx}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSliceIndex(sIdx);
+                        onAuditionHit(track.index, sIdx);
+                      }}
+                      className={`h-6 px-2 rounded border font-bold cursor-pointer ${
+                        activeSliceIdx === sIdx
+                          ? 'bg-emerald-400 text-black border-emerald-300'
+                          : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/15'
+                      }`}
+                    >
+                      S{sIdx + 1}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
+      {saveSoundModal}
     </div>
   );
 };

@@ -151,6 +151,9 @@ export interface SampleSlice {
   name?: string;
   startSec: number; // Non-destructive pointer into AudioBuffer
   endSec: number;
+  attackMs?: number;
+  decayMs?: number;
+  gain?: number;
 }
 
 export type SampleModSource =

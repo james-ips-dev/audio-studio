@@ -14,6 +14,7 @@ import type {
   SampleStorageMetrics,
   StoredSampleBlobRecord,
   StoredSampleKitRecord,
+  StoredSamplePresetRecord,
 } from '../../../core/sampleStorage';
 import type { StoredPatchRecord } from '../../../core/types';
 import { STARTER_PROJECT_SPECS } from '../presets/factoryProjects';
@@ -34,6 +35,7 @@ export interface LibraryProjectDrawerProps {
   savedProjects: StoredPatchRecord<SamplerGrooveboxProject>[];
   sampleBlobs: StoredSampleBlobRecord[];
   sampleKits: StoredSampleKitRecord<SampleEngineConfig>[];
+  userSamplePresets: StoredSamplePresetRecord<SampleEngineConfig>[];
   storageMetrics: SampleStorageMetrics;
   onClose: () => void;
   onRenameProject: (nextName: string) => void;
@@ -44,6 +46,12 @@ export interface LibraryProjectDrawerProps {
   onLoadKit: (kit: StoredSampleKitRecord<SampleEngineConfig>) => void;
   onSaveCurrentAsKit: (kitName: string) => void;
   onDeleteUserKit: (kitId: string) => void;
+  onLoadUserSamplePreset: (
+    trackIndex: number,
+    preset: StoredSamplePresetRecord<SampleEngineConfig>
+  ) => void;
+  onRenameUserSamplePreset: (presetId: string, nextName: string) => void;
+  onDeleteUserSamplePreset: (presetId: string) => void;
   onAuditionSample: (sampleId: string) => void;
   onAssignSampleToTrack: (trackIndex: number, sampleId: string) => void;
   onImportFiles: (files: FileList | File[]) => void;
@@ -76,6 +84,7 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
   savedProjects,
   sampleBlobs,
   sampleKits,
+  userSamplePresets,
   storageMetrics,
   onClose,
   onRenameProject,
@@ -86,6 +95,9 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
   onLoadKit,
   onSaveCurrentAsKit,
   onDeleteUserKit,
+  onLoadUserSamplePreset,
+  onRenameUserSamplePreset,
+  onDeleteUserSamplePreset,
   onAuditionSample,
   onAssignSampleToTrack,
   onImportFiles,
@@ -97,10 +109,13 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
   onCleanUnusedSamples,
 }) => {
   const [tab, setTab] = useState<LibraryDrawerTab>(initialTab);
-  const [kitSubView, setKitSubView] = useState<'kits' | 'samples' | 'cc0'>('kits');
+  const [projectSubView, setProjectSubView] = useState<'my' | 'presets'>('my');
+  const [kitSubView, setKitSubView] = useState<'kits' | 'samples' | 'mySounds' | 'cc0'>('kits');
   const [selectedTag, setSelectedTag] = useState<'All' | SampleCategoryTag>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [newKitName, setNewKitName] = useState(() => `${project.name} Kit`);
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  const [editingPresetName, setEditingPresetName] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
 
   const filteredSamples = useMemo(() => {
@@ -155,7 +170,7 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
               {(
                 [
                   { id: 'projects', label: '📁 PROJECTS' },
-                  { id: 'kits', label: '🥁 KITS & SAMPLES' },
+                  { id: 'kits', label: '🥁 KITS & SOUNDS' },
                   { id: 'import', label: '📦 IMPORT / EXPORT & STORAGE' },
                 ] as const
               ).map((t) => (
@@ -185,46 +200,117 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
         </div>
 
         {/* ===================================================================
-            TAB 1: PROJECTS (Starter Songs + User Saved Projects)
+            TAB 1: PROJECTS (My Projects vs Preset Projects)
             =================================================================== */}
         {tab === 'projects' && (
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-4">
-            {/* Active Project Save Bar */}
-            <div className="rounded-xl bg-[#191E2C] border border-white/10 p-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-1 min-w-[200px]">
-                <span className="font-studio-mono text-[10px] text-gray-400 font-bold">
-                  PROJECT NAME:
-                </span>
-                <input
-                  type="text"
-                  value={project.name}
-                  onChange={(e) => onRenameProject(e.target.value)}
-                  className="h-8 flex-1 rounded-lg bg-black/50 border border-white/15 px-2.5 font-studio-mono text-xs text-white"
-                />
-              </div>
-              <div className="flex items-center gap-2 font-studio-mono text-[10.5px]">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3">
+            {/* Segmented Sub-Switch: My Projects | Preset Projects */}
+            <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1 bg-black/45 p-1 rounded-lg border border-white/10 font-studio-mono text-[10px]">
                 <button
                   type="button"
-                  onClick={() => onSaveProject(false)}
-                  className="h-8 px-3.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-black font-bold cursor-pointer"
+                  onClick={() => setProjectSubView('my')}
+                  className={`h-7 px-3 rounded font-bold cursor-pointer transition-all ${
+                    projectSubView === 'my'
+                      ? 'bg-sky-400 text-black'
+                      : 'text-gray-300 hover:text-white'
+                  }`}
                 >
-                  💾 SAVE PROJECT
+                  👤 MY PROJECTS ({savedProjects.length})
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSaveProject(true)}
-                  className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold cursor-pointer"
+                  onClick={() => setProjectSubView('presets')}
+                  className={`h-7 px-3 rounded font-bold cursor-pointer transition-all ${
+                    projectSubView === 'presets'
+                      ? 'bg-emerald-400 text-black'
+                      : 'text-gray-300 hover:text-white'
+                  }`}
                 >
-                  ➕ SAVE AS COPY
+                  ★ PRESET PROJECTS ({STARTER_PROJECT_SPECS.length})
                 </button>
               </div>
             </div>
 
-            {/* Starter Beat Projects */}
-            <div>
-              <h4 className="font-studio-mono text-[10.5px] font-bold text-emerald-300 uppercase tracking-wider mb-2">
-                ★ Factory Starter Projects (Instant Load)
-              </h4>
+            {projectSubView === 'my' && (
+              <>
+                {/* Active Project Save Bar */}
+                <div className="rounded-xl bg-[#191E2C] border border-white/10 p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                    <span className="font-studio-mono text-[10px] text-gray-400 font-bold">
+                      PROJECT NAME:
+                    </span>
+                    <input
+                      type="text"
+                      value={project.name}
+                      onChange={(e) => onRenameProject(e.target.value)}
+                      className="h-8 flex-1 rounded-lg bg-black/50 border border-white/15 px-2.5 font-studio-mono text-xs text-white"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 font-studio-mono text-[10.5px]">
+                    <button
+                      type="button"
+                      onClick={() => onSaveProject(false)}
+                      className="h-8 px-3.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-black font-bold cursor-pointer"
+                    >
+                      💾 SAVE PROJECT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSaveProject(true)}
+                      className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold cursor-pointer"
+                    >
+                      ➕ SAVE AS COPY
+                    </button>
+                  </div>
+                </div>
+
+                {savedProjects.length === 0 ? (
+                  <div className="rounded-xl bg-black/30 border border-white/5 p-6 text-center font-studio-mono text-xs text-gray-400">
+                    No user projects saved yet. Click "SAVE PROJECT" above to snapshot your song.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {savedProjects.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className="rounded-xl bg-[#161A26] border border-white/10 px-3 py-2.5 flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="font-studio-mono text-xs font-bold text-white">
+                            {rec.name}
+                          </div>
+                          <div className="font-studio-mono text-[10px] text-gray-400">
+                            Updated {new Date(rec.updatedAt).toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 font-studio-mono text-[10px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onLoadSavedProject(rec);
+                              onClose();
+                            }}
+                            className="h-8 px-3 rounded-lg bg-sky-400 text-black font-bold cursor-pointer"
+                          >
+                            LOAD
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSavedProject(rec.id)}
+                            className="h-8 px-2.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 font-bold cursor-pointer"
+                          >
+                            DELETE
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
+            {projectSubView === 'presets' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {STARTER_PROJECT_SPECS.map((sp) => (
                   <div
@@ -253,56 +339,7 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
                   </div>
                 ))}
               </div>
-            </div>
-
-            {/* User Saved Projects */}
-            <div>
-              <h4 className="font-studio-mono text-[10.5px] font-bold text-sky-300 uppercase tracking-wider mb-2">
-                👤 Saved Browser Projects ({savedProjects.length})
-              </h4>
-              {savedProjects.length === 0 ? (
-                <div className="rounded-xl bg-black/30 border border-white/5 p-5 text-center font-studio-mono text-xs text-gray-400">
-                  No user projects saved yet. Click "SAVE PROJECT" above to snapshot your song.
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {savedProjects.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="rounded-xl bg-[#161A26] border border-white/10 px-3 py-2.5 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="font-studio-mono text-xs font-bold text-white">
-                          {rec.name}
-                        </div>
-                        <div className="font-studio-mono text-[10px] text-gray-400">
-                          Updated {new Date(rec.updatedAt).toLocaleString()}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 font-studio-mono text-[10px]">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onLoadSavedProject(rec);
-                            onClose();
-                          }}
-                          className="h-8 px-3 rounded-lg bg-sky-400 text-black font-bold cursor-pointer"
-                        >
-                          LOAD
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteSavedProject(rec.id)}
-                          className="h-8 px-2.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 font-bold cursor-pointer"
-                        >
-                          DELETE
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
           </div>
         )}
 
@@ -318,6 +355,7 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
                   [
                     { id: 'kits', label: `🥁 8-TRACK KITS (${sampleKits.length})` },
                     { id: 'samples', label: `🔊 SINGLE SAMPLES (${sampleBlobs.length})` },
+                    { id: 'mySounds', label: `💾 MY SOUNDS (${userSamplePresets.length})` },
                     { id: 'cc0', label: '🌐 CC0 ONLINE PACKS' },
                   ] as const
                 ).map((sv) => (
@@ -483,6 +521,139 @@ export const LibraryProjectDrawer: React.FC<LibraryProjectDrawerProps> = ({
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* User-Saved My Sounds (Sample + Slice/FX Settings) */}
+            {kitSubView === 'mySounds' && (
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                {userSamplePresets.length === 0 ? (
+                  <div className="rounded-xl bg-black/30 border border-white/5 p-6 text-center font-studio-mono text-xs text-gray-400">
+                    No custom sounds saved yet. Click <span className="text-emerald-300 font-bold">💾 SAVE</span> in the Sample tab to save any track&apos;s sample &amp; slice/filter settings here!
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 content-start">
+                    {userSamplePresets
+                      .filter((p) => {
+                        if (
+                          selectedTag !== 'All' &&
+                          selectedTag !== 'Factory' &&
+                          selectedTag !== 'User' &&
+                          !p.tags.includes(selectedTag)
+                        ) {
+                          return false;
+                        }
+                        const q = searchQuery.trim().toLowerCase();
+                        if (q && !p.name.toLowerCase().includes(q)) return false;
+                        return true;
+                      })
+                      .map((p) => (
+                        <div
+                          key={p.presetId}
+                          className="rounded-xl bg-[#161A26] border border-white/10 p-2.5 flex items-center justify-between gap-2 hover:border-sky-400/40"
+                        >
+                          <div className="min-w-0 flex-1">
+                            {editingPresetId === p.presetId ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editingPresetName}
+                                  onChange={(e) => setEditingPresetName(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && editingPresetName.trim()) {
+                                      onRenameUserSamplePreset(
+                                        p.presetId,
+                                        editingPresetName.trim()
+                                      );
+                                      setEditingPresetId(null);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingPresetId(null);
+                                    }
+                                  }}
+                                  className="h-7 flex-1 min-w-0 rounded bg-black/60 border border-sky-400/50 px-2 font-studio-mono text-xs text-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (editingPresetName.trim()) {
+                                      onRenameUserSamplePreset(
+                                        p.presetId,
+                                        editingPresetName.trim()
+                                      );
+                                    }
+                                    setEditingPresetId(null);
+                                  }}
+                                  className="h-7 px-2 rounded bg-sky-400 text-black font-studio-mono text-[10px] font-bold cursor-pointer"
+                                >
+                                  OK
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="font-studio-mono text-xs font-bold text-white truncate flex items-center gap-1.5">
+                                  <span className="truncate">{p.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingPresetId(p.presetId);
+                                      setEditingPresetName(p.name);
+                                    }}
+                                    className="text-[10px] text-gray-400 hover:text-sky-300 cursor-pointer shrink-0"
+                                    title="Rename sound"
+                                  >
+                                    ✎
+                                  </button>
+                                </div>
+                                <div className="font-studio-mono text-[9.5px] text-gray-400 flex items-center gap-1.5 mt-0.5">
+                                  <span className="text-sky-300 font-bold">
+                                    {p.tags.slice(0, 2).join(', ') || 'User'}
+                                  </span>
+                                  <span>•</span>
+                                  <span className="truncate">
+                                    {p.config.playbackMode}
+                                  </span>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0 font-studio-mono text-[10px]">
+                            {p.sampleId && (
+                              <button
+                                type="button"
+                                onClick={() => onAuditionSample(p.sampleId!)}
+                                className="h-8 w-7 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold cursor-pointer"
+                                title="Audition sample"
+                              >
+                                ▶
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onLoadUserSamplePreset(focusedTrackIndex, p);
+                                onClose();
+                              }}
+                              style={{
+                                borderColor: `${focusedTrack?.color ?? '#10B981'}88`,
+                              }}
+                              className="h-8 px-2 rounded-lg bg-sky-500/20 hover:bg-sky-400 hover:text-black border text-sky-200 font-bold cursor-pointer transition-all"
+                            >
+                              → TRK {focusedTrackIndex + 1}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteUserSamplePreset(p.presetId)}
+                              className="h-8 px-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 font-bold cursor-pointer"
+                              title="Delete saved sound"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
               </div>
             )}
 

@@ -365,6 +365,230 @@ export const STARTER_PROJECT_SPECS: StarterProjectSpec[] = [
     scaleName: 'Natural Minor',
     tagline: '909 groove, hypnotic sub roller & dub delay chords',
   },
+  // --- Hip Hop & Boom Bap ---
+  {
+    id: 'boom-bap-93',
+    name: '93 Boom Bap',
+    kitId: 'factory-kit-lofi-breaks',
+    bpm: 91,
+    grooveTemplate: 'mpc-60',
+    swing: 0.36,
+    rootNote: 5, // F
+    scaleName: 'Natural Minor',
+    tagline: 'Hard MPC60 swing, crack snare & dusty Rhodes chops',
+  },
+  {
+    id: 'g-funk-west',
+    name: 'West Coast G-Funk',
+    kitId: 'factory-kit-808-classic',
+    bpm: 96,
+    grooveTemplate: 'mpc-60',
+    swing: 0.3,
+    rootNote: 7, // G
+    scaleName: 'Minor Pentatonic',
+    tagline: 'Laid-back 808 bounce, cowbell pocket & gliding sub',
+  },
+  {
+    id: 'trap-808-anthem',
+    name: 'Trap 808 Anthem',
+    kitId: 'factory-kit-808-classic',
+    bpm: 140,
+    grooveTemplate: 'straight',
+    swing: 0,
+    rootNote: 1, // C#
+    scaleName: 'Natural Minor',
+    tagline: 'Half-time clap, ratcheting hi-hat rolls & 808 glides',
+  },
+  {
+    id: 'jazz-hop-rhodes',
+    name: 'Jazz-Hop Rhodes',
+    kitId: 'factory-kit-lofi-breaks',
+    bpm: 86,
+    grooveTemplate: 'mpc-60',
+    swing: 0.38,
+    rootNote: 2, // D
+    scaleName: 'Dorian',
+    tagline: 'Dusty swung drums, walking sub & warm Rhodes voicings',
+  },
+  {
+    id: 'nyc-subway-cypher',
+    name: 'NYC Subway Cypher',
+    kitId: 'factory-kit-lofi-breaks',
+    bpm: 94,
+    grooveTemplate: 'mpc-54',
+    swing: 0.28,
+    rootNote: 9, // A
+    scaleName: 'Minor Pentatonic',
+    tagline: 'Gritty sliced breakbeat & heavy boom-bap low end',
+  },
+  // --- Funk & Neo-Soul ---
+  {
+    id: 'parliament-p-funk',
+    name: 'P-Funk Mothership',
+    kitId: 'factory-kit-808-classic',
+    bpm: 108,
+    grooveTemplate: 'mpc-54',
+    swing: 0.22,
+    rootNote: 4, // E
+    scaleName: 'Mixolydian',
+    tagline: 'On-the-one kick, cowbell pocket & rubbery synth bass',
+  },
+  {
+    id: 'slap-funk-pocket',
+    name: '70s Funk Pocket',
+    kitId: 'factory-kit-lofi-breaks',
+    bpm: 104,
+    grooveTemplate: 'mpc-60',
+    swing: 0.26,
+    rootNote: 7, // G
+    scaleName: 'Dorian',
+    tagline: 'Syncopated breakbeat pocket, ghost snares & funk stabs',
+  },
+  {
+    id: 'neo-soul-pocket',
+    name: 'Neo-Soul Dilla Swing',
+    kitId: 'factory-kit-lofi-breaks',
+    bpm: 82,
+    grooveTemplate: 'mpc-60',
+    swing: 0.42,
+    rootNote: 3, // Eb
+    scaleName: 'Major',
+    tagline: 'Deep behind-the-beat swing, lush Rhodes & warm sub',
+  },
+  {
+    id: 'electro-boogie-83',
+    name: "Electro Boogie '83",
+    kitId: 'factory-kit-808-classic',
+    bpm: 114,
+    grooveTemplate: 'mpc-54',
+    swing: 0.18,
+    rootNote: 10, // Bb
+    scaleName: 'Minor Pentatonic',
+    tagline: 'Crisp 808 claps, syncopated cowbell & boogie bassline',
+  },
+  // --- Dub & Reggae ---
+  {
+    id: 'roots-one-drop',
+    name: 'Roots One-Drop',
+    kitId: 'factory-kit-dub-chord-lab',
+    bpm: 74,
+    grooveTemplate: 'mpc-60',
+    swing: 0.28,
+    rootNote: 9, // A
+    scaleName: 'Natural Minor',
+    tagline: 'Classic reggae One-Drop on 3 with offbeat skank chords',
+  },
+  {
+    id: 'king-tubby-steppers',
+    name: 'King Tubby Steppers',
+    kitId: 'factory-kit-dub-chord-lab',
+    bpm: 136,
+    grooveTemplate: 'mpc-54',
+    swing: 0.16,
+    rootNote: 7, // G
+    scaleName: 'Natural Minor',
+    tagline: 'Driving four-on-the-floor steppers, rim echoes & siren',
+  },
+  {
+    id: 'rockers-dub-plate',
+    name: 'Rockers Dub Plate',
+    kitId: 'factory-kit-dub-chord-lab',
+    bpm: 78,
+    grooveTemplate: 'mpc-60',
+    swing: 0.24,
+    rootNote: 2, // D
+    scaleName: 'Natural Minor',
+    tagline: 'Syncopated rockers groove, deep sub drop & dub skank',
+  },
+  {
+    id: 'dancehall-riddim',
+    name: '90s Dancehall Riddim',
+    kitId: 'factory-kit-808-classic',
+    bpm: 98,
+    grooveTemplate: 'mpc-54',
+    swing: 0.2,
+    rootNote: 0, // C
+    scaleName: 'Natural Minor',
+    tagline: 'Dembow-style 808 bounce, cowbell & sub bassline',
+  },
+  {
+    id: 'uk-dub-sound-system',
+    name: 'UK Sound System Dub',
+    kitId: 'factory-kit-dub-chord-lab',
+    bpm: 140,
+    grooveTemplate: 'straight',
+    swing: 0,
+    rootNote: 5, // F
+    scaleName: 'Natural Minor',
+    tagline: 'Heavyweight half-time dub sub, rim echoes & min9 stabs',
+  },
+  // --- Breakbeat, UKG, House & Electronic ---
+  {
+    id: 'uk-garage-2step',
+    name: 'UK Garage 2-Step',
+    kitId: 'factory-kit-ukg-jungle',
+    bpm: 132,
+    grooveTemplate: 'mpc-60',
+    swing: 0.32,
+    rootNote: 0, // C
+    scaleName: 'Natural Minor',
+    tagline: 'Skippy 2-step shuffle, chopped hits & Reese bass',
+  },
+  {
+    id: 'afrobeat-lagos',
+    name: 'Lagos Afrobeat',
+    kitId: 'factory-kit-dub-chord-lab',
+    bpm: 112,
+    grooveTemplate: 'mpc-54',
+    swing: 0.18,
+    rootNote: 4, // E
+    scaleName: 'Dorian',
+    tagline: 'Polyrhythmic rimshot pocket, deep bass & chord stabs',
+  },
+  {
+    id: 'detroit-deep-house',
+    name: 'Detroit Deep House',
+    kitId: 'factory-kit-dub-chord-lab',
+    bpm: 122,
+    grooveTemplate: 'mpc-54',
+    swing: 0.16,
+    rootNote: 6, // F#
+    scaleName: 'Natural Minor',
+    tagline: '909 four-on-the-floor, offbeat hats & warm min9 chords',
+  },
+  {
+    id: 'miami-bass-808',
+    name: 'Miami Bass 808',
+    kitId: 'factory-kit-808-classic',
+    bpm: 130,
+    grooveTemplate: 'straight',
+    swing: 0,
+    rootNote: 2, // D
+    scaleName: 'Minor Pentatonic',
+    tagline: 'Fast 808 electro-bass, cowbell syncopation & booms',
+  },
+  {
+    id: 'breakbeat-bboy',
+    name: 'B-Boy Breakbeat',
+    kitId: 'factory-kit-ukg-jungle',
+    bpm: 116,
+    grooveTemplate: 'mpc-54',
+    swing: 0.18,
+    rootNote: 9, // A
+    scaleName: 'Minor Pentatonic',
+    tagline: 'Chopped funk/amen slices, laser zap & punchy bass',
+  },
+  {
+    id: 'ambient-dub-mist',
+    name: 'Ambient Dub Mist',
+    kitId: 'factory-kit-dub-chord-lab',
+    bpm: 105,
+    grooveTemplate: 'mpc-54',
+    swing: 0.12,
+    rootNote: 0, // C
+    scaleName: 'Dorian',
+    tagline: 'Spacious dub percussion, sub swells & atmospheric chords',
+  },
 ];
 
 function populateStarterPattern(
@@ -483,7 +707,7 @@ function populateStarterPattern(
       } else if (meta.index === 7 && (isVarC || isVarD)) {
         activate(0, 60, 0.74);
       }
-    } else {
+    } else if (specId === '808-electro-bounce') {
       // 808-electro-bounce
       if (meta.index === 0 && !isVarB) {
         (isVarD ? [0, 4, 8, 12] : [0, 3, 6, 10]).forEach((s, i) =>
@@ -517,6 +741,122 @@ function populateStarterPattern(
       } else if (meta.index === 7) {
         activate(0, 60, 0.82, 2);
         if (isAlt || isVarD) activate(14, 67, 0.78, 2);
+      }
+    } else {
+      // Data-driven genre pattern generator for the 20 expanded factory presets
+      const isDub =
+        specId === 'roots-one-drop' ||
+        specId === 'king-tubby-steppers' ||
+        specId === 'rockers-dub-plate' ||
+        specId === 'uk-dub-sound-system' ||
+        specId === 'ambient-dub-mist';
+      const isOneDrop = specId === 'roots-one-drop' || specId === 'rockers-dub-plate';
+      const isTrapOrHalf =
+        specId === 'trap-808-anthem' || specId === 'uk-dub-sound-system';
+      const isFourOnFloor =
+        specId === 'king-tubby-steppers' ||
+        specId === 'detroit-deep-house' ||
+        specId === 'afrobeat-lagos';
+      const isFunk =
+        specId === 'parliament-p-funk' ||
+        specId === 'slap-funk-pocket' ||
+        specId === 'electro-boogie-83' ||
+        specId === 'miami-bass-808';
+      const isBreak =
+        specId === 'uk-garage-2step' || specId === 'breakbeat-bboy';
+
+      if (meta.index === 0 && !isVarB) {
+        const kicks = isOneDrop
+          ? specId === 'roots-one-drop'
+            ? [8]
+            : [0, 6, 8, 14]
+          : isFourOnFloor
+            ? [0, 4, 8, 12]
+            : isTrapOrHalf
+              ? [0, 3, 10]
+              : isFunk
+                ? [0, 6, 10, 14]
+                : isBreak
+                  ? [0, 3, 10, 14]
+                  : [0, 7, 10]; // Boom bap / Hip hop / Neo-soul
+        kicks.forEach((s, i) => activate(s, 60, i === 0 ? 0.96 : 0.84));
+        if (isFillPat) activate(15, 60, 0.72);
+      } else if (meta.index === 1 && !isVarB) {
+        if (isTrapOrHalf) {
+          activate(8, 60, 0.95);
+          if (isAlt) activate(14, 60, 0.68);
+        } else if (isOneDrop) {
+          activate(8, 60, 0.88);
+        } else if (specId === 'dancehall-riddim') {
+          [3, 6, 11, 14].forEach((s) => activate(s, 60, 0.86));
+        } else {
+          [4, 12].forEach((s) => activate(s, 60, 0.92));
+          if (isFunk && isAlt) activate(7, 60, 0.62);
+        }
+      } else if (meta.index === 2) {
+        for (let s = 0; s < 16; s++) {
+          if (isTrapOrHalf && (s === 10 || s === 11 || (isAlt && s === 14))) {
+            steps[s] = {
+              ...createEmptyStep(60),
+              active: true,
+              velocity: 0.78,
+              ratchet: 3,
+              ratchetCurve: 'fade-out',
+            };
+          } else if (s % 2 === 0 || isVarC || (isBreak && s % 3 === 0)) {
+            activate(s, 60, s % 4 === 0 ? 0.82 : 0.54);
+          }
+        }
+      } else if (meta.index === 3) {
+        if (isFourOnFloor) {
+          [2, 6, 10, 14].forEach((s) => activate(s, 60, 0.72));
+        } else if (isAlt || isVarC) {
+          activate(14, 60, 0.7);
+        }
+      } else if (meta.index === 4) {
+        if (isDub) {
+          activate(isOneDrop ? 8 : 4, 60, 0.84);
+          if (isAlt) activate(12, 60, 0.76);
+        } else if (isFunk || specId === 'dancehall-riddim') {
+          [4, 12, 14].forEach((s) => activate(s, 60, 0.78));
+        }
+      } else if (meta.index === 5) {
+        if (isDub) {
+          [0, 6, 10].forEach((s, i) =>
+            activate(s, i === 1 ? 63 : 60, 0.9, 3)
+          );
+        } else if (isFunk) {
+          [0, 3, 6, 10, 12].forEach((s, i) =>
+            activate(s, i % 2 === 0 ? 60 : 63, 0.86, 2)
+          );
+        } else {
+          activate(0, 60, 0.9, 3);
+          activate(7, 63, 0.82, 2);
+          activate(10, isFillPat ? 67 : 65, 0.86, 2);
+        }
+      } else if (meta.index === 6) {
+        if (isDub) {
+          // Classic offbeat reggae/dub skank chords on 2, 6, 10, 14
+          [2, 6, 10, 14].forEach((s) =>
+            activate(s, isVarB ? 63 : 60, 0.84, 2)
+          );
+        } else {
+          activate(0, 60, 0.84, 4);
+          activate(6, isVarB ? 63 : 65, 0.78, 3);
+          if (isVarC || isAlt) activate(11, 67, 0.76, 3);
+        }
+      } else if (meta.index === 7) {
+        if (isBreak) {
+          const seq8 = [0, 2, 4, 6, 8, 10, 12, 14];
+          seq8.forEach((s, i) => {
+            const sliceIdx = (i * 2 + (isAlt ? 1 : 0)) % 16;
+            activate(s, 48 + sliceIdx, 0.86, 2, { sliceIndex: sliceIdx });
+          });
+        } else if (isDub && (isAlt || isVarD)) {
+          activate(0, 60, 0.75, 2);
+        } else if (isAlt) {
+          activate(12, 60, 0.72, 2);
+        }
       }
     }
 

@@ -392,6 +392,7 @@ export class SampleVoiceEngine {
         : bufDur;
 
     const lockedSliceIdx = pLocks?.sliceIndex;
+    let activeSlice: { attackMs?: number; decayMs?: number; gain?: number } | null = null;
     if (
       (config.keyMappingMode === 'slice' || lockedSliceIdx !== undefined) &&
       config.slices.length > 0
@@ -409,6 +410,7 @@ export class SampleVoiceEngine {
       );
       const sl = config.slices[clampedIdx];
       if (sl) {
+        activeSlice = sl;
         regionStart = Math.max(0, Math.min(bufDur - 0.004, sl.startSec));
         regionEnd = Math.max(regionStart + 0.004, Math.min(bufDur, sl.endSec));
       }
@@ -569,12 +571,18 @@ export class SampleVoiceEngine {
     // 7. Voice Amplitude Envelope (`oneshot` vs `gate` / `loop`)
     const ampGain = audioCtx.createGain();
     const linearTrim = Math.pow(10, config.gainDb / 20);
+    const sliceGain = Math.max(0, Math.min(2.0, activeSlice?.gain ?? 1));
     const peakGain = Math.max(
       0.001,
-      Math.min(2.0, velNorm * linearTrim * (1 + modLevel))
+      Math.min(2.5, velNorm * linearTrim * sliceGain * (1 + modLevel))
     );
 
-    const attack = Math.max(0.0015, config.ampEnv.attack + modAttack);
+    const sliceAttackSec = Math.max(0, (activeSlice?.attackMs ?? 0) / 1000);
+    const sliceDecaySec =
+      activeSlice?.decayMs && activeSlice.decayMs > 0
+        ? activeSlice.decayMs / 1000
+        : null;
+    const attack = Math.max(0.0015, config.ampEnv.attack + sliceAttackSec + modAttack);
     const decay = Math.max(
       0.015,
       (pLocks?.ampDecay ??
@@ -590,7 +598,8 @@ export class SampleVoiceEngine {
 
     if (config.playbackMode === 'oneshot' && !isLoopMode) {
       // One-Shot plays up to the trimmed/sliced sample duration, shaped by attack + tail decay
-      const naturalDur = Math.min(acousticPlayDur, Math.max(0.04, attack + decay * 2.2));
+      const envMaxDur = sliceDecaySec !== null ? attack + sliceDecaySec : attack + decay * 2.2;
+      const naturalDur = Math.min(acousticPlayDur, Math.max(0.04, envMaxDur));
       stopAtTime = when + naturalDur;
       ampGain.gain.setValueAtTime(0.0001, when);
       ampGain.gain.linearRampToValueAtTime(peakGain, when + Math.min(attack, naturalDur * 0.4));

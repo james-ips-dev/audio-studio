@@ -265,6 +265,43 @@ export const WaveformSlicerCanvas: React.FC<WaveformSlicerCanvasProps> = ({
           ctx.fillRect(sx, 0, pillW, 15);
           ctx.fillStyle = '#000000';
           ctx.fillText(label, sx + 4, 11.5);
+
+          // Selected Slice A/D/G Envelope Curve Overlay
+          if (isSelected) {
+            const sx2 = secToX(sl.endSec);
+            const sliceW = Math.max(4, sx2 - sx);
+            const sliceDurMs = Math.max(10, (sl.endSec - sl.startSec) * 1000);
+            const atkRatio = Math.min(0.45, Math.max(0, (sl.attackMs ?? 0) / sliceDurMs));
+            const decRatio =
+              sl.decayMs && sl.decayMs > 0
+                ? Math.min(1 - atkRatio, Math.max(0.05, sl.decayMs / sliceDurMs))
+                : 1 - atkRatio;
+            const gainNorm = Math.max(0.05, Math.min(1.5, sl.gain ?? 1));
+            const topY = Math.max(16, h - h * 0.72 * Math.min(1, gainNorm));
+            const atkX = sx + sliceW * atkRatio;
+            const decEndX = sx + sliceW * Math.min(1, atkRatio + decRatio);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(sx, h);
+            ctx.lineTo(atkX, topY);
+            if (decEndX > atkX) {
+              ctx.lineTo(decEndX, h);
+            }
+            ctx.lineTo(sx2, h);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(sx, h);
+            ctx.lineTo(atkX, topY);
+            ctx.lineTo(decEndX, h);
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 1.75;
+            ctx.stroke();
+            ctx.restore();
+          }
         });
       }
 

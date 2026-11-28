@@ -1,8 +1,22 @@
+/**
+ * src/instruments/groovebox/components/tabs/MixerFxTab.tsx
+ *
+ * 8-Channel Studio Mixer updated to match Sampler Groovebox's right-panel layout 1:1:
+ * - Left 8 Cols: 8 Vertical Hardware Channel Strips (`VerticalFader`, Peak VU, `BipolarPanSlider`, M/S).
+ * - Right 4 Cols: Identical Per-Track 11 Insert FX Rack (split `short` + `ON/○` pills + parameter sliders)
+ *   above the Global Bus & Master section (`DLY` division selector + 5 `RotaryKnob`s).
+ */
+
 import React, { useEffect, useRef, useState } from 'react';
 import { BipolarPanSlider } from '../../../../shared-ui/BipolarPanSlider';
 import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
 import type { GrooveboxAudioEngine } from '../../audio/GrooveboxAudioEngine';
-import type { GrooveboxProject, InsertFxType, TrackConfig } from '../../types';
+import type {
+  GrooveboxProject,
+  InsertFxType,
+  Subdivision,
+  TrackConfig,
+} from '../../types';
 
 export interface MixerFxTabProps {
   project: GrooveboxProject;
@@ -26,106 +40,26 @@ export interface MixerFxTabProps {
   ) => void;
 }
 
-const INSERT_FX_LABELS: {
+const INSERT_FX_LIST: {
   type: InsertFxType;
-  label: string;
   short: string;
   color: string;
+  defaults: Record<string, number>;
 }[] = [
-  { type: 'drive', label: '1. ANALOG DRIVE', short: 'DRIVE / TONE', color: '#F43F5E' },
-  { type: 'transientShaper', label: '2. TRANSIENT SHAPER', short: 'TRANSIENT', color: '#F59E0B' },
-  { type: 'bitcrusher', label: '3. LO-FI CRUSHER', short: 'BITCRUSH', color: '#EC4899' },
-  { type: 'chorusTape', label: '4. CHORUS / TAPE', short: 'TAPE CHORUS', color: '#A855F7' },
-  { type: 'eq4', label: '5. 4-BAND EQ', short: '4-BAND EQ', color: '#38BDF8' },
-  { type: 'sidechainComp', label: '6. SC DUCKER', short: 'SIDECHAIN', color: '#34D399' },
-  { type: 'phaser', label: '7. 4-STAGE PHASER', short: 'PHASER', color: '#22D3EE' },
-  { type: 'flanger', label: '8. JET FLANGER', short: 'FLANGER', color: '#818CF8' },
-  { type: 'multimodeFilter', label: '9. MULTIMODE FILTER', short: 'MM FILTER', color: '#FB923C' },
-  { type: 'tapeEcho', label: '10. DUB TAPE ECHO', short: 'TAPE ECHO', color: '#FBBF24' },
-  { type: 'pingPongDelay', label: '11. PING-PONG DELAY', short: 'PING-PONG', color: '#2DD4BF' },
+  { type: 'drive', short: 'DRIVE', color: '#F43F5E', defaults: { drive: 0.3, tone: 8500, mix: 0.6 } },
+  { type: 'transientShaper', short: 'TRANSIENT', color: '#F59E0B', defaults: { attack: 0.35, sustain: 0 } },
+  { type: 'bitcrusher', short: 'BITCRUSH', color: '#EC4899', defaults: { bits: 12, downsample: 2, tone: 7500, mix: 0.5 } },
+  { type: 'chorusTape', short: 'CHORUS', color: '#A855F7', defaults: { rate: 0.8, depth: 0.35, wow: 0.15, mix: 0.35 } },
+  { type: 'eq4', short: 'TONE EQ', color: '#38BDF8', defaults: { low: 0, high: 0 } },
+  { type: 'sidechainComp', short: 'SC DUCK', color: '#34D399', defaults: { depth: 0.55, release: 0.18 } },
+  { type: 'phaser', short: 'PHASER', color: '#22D3EE', defaults: { rate: 0.6, depth: 0.5, feedback: 0.35, mix: 0.4 } },
+  { type: 'flanger', short: 'FLANGER', color: '#818CF8', defaults: { rate: 0.45, depth: 0.5, feedback: 0.4, mix: 0.35 } },
+  { type: 'multimodeFilter', short: 'MM FILT', color: '#FB923C', defaults: { cutoff: 10000, resonance: 1.2, lfoDepth: 0, mode: 0 } },
+  { type: 'tapeEcho', short: 'TAPE ECHO', color: '#FBBF24', defaults: { time: 0.32, feedback: 0.42, tone: 3400, wow: 0.15, mix: 0.3 } },
+  { type: 'pingPongDelay', short: 'PING-PONG', color: '#2DD4BF', defaults: { time: 0.25, feedback: 0.38, tone: 5200, mix: 0.28 } },
 ];
 
-interface FxKnobDef {
-  key: string;
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  defaultValue: number;
-  bipolar?: boolean;
-  accent: string;
-  format: (v: number) => string;
-}
-
-const INSERT_FX_KNOBS: Record<InsertFxType, FxKnobDef[]> = {
-  drive: [
-    { key: 'drive', label: 'DRIVE', min: 0, max: 1, step: 0.01, defaultValue: 0.3, accent: '#F43F5E', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'tone', label: 'TONE LP', min: 600, max: 18000, step: 100, defaultValue: 8500, accent: '#FB923C', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
-    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.6, accent: '#FB7185', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  transientShaper: [
-    { key: 'attack', label: 'ATTACK', min: -1, max: 1, step: 0.02, defaultValue: 0.35, bipolar: true, accent: '#F59E0B', format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%` },
-    { key: 'sustain', label: 'SUSTAIN', min: -1, max: 1, step: 0.02, defaultValue: 0, bipolar: true, accent: '#FBBF24', format: (v) => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%` },
-  ],
-  bitcrusher: [
-    { key: 'bits', label: 'BIT DEPTH', min: 2, max: 16, step: 1, defaultValue: 12, accent: '#EC4899', format: (v) => `${Math.round(v)}b` },
-    { key: 'downsample', label: 'RATE DIV', min: 1, max: 16, step: 1, defaultValue: 2, accent: '#F472B6', format: (v) => `${Math.round(v)}×` },
-    { key: 'tone', label: 'TONE LP', min: 600, max: 16000, step: 100, defaultValue: 7500, accent: '#38BDF8', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
-    { key: 'mix', label: 'CRUSH MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.5, accent: '#A855F7', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  chorusTape: [
-    { key: 'rate', label: 'LFO RATE', min: 0.1, max: 6, step: 0.05, defaultValue: 0.8, accent: '#A855F7', format: (v) => `${v.toFixed(1)}Hz` },
-    { key: 'depth', label: 'CHORUS', min: 0, max: 1, step: 0.01, defaultValue: 0.35, accent: '#C084FC', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'wow', label: 'TAPE WOW', min: 0, max: 1, step: 0.01, defaultValue: 0.15, accent: '#F59E0B', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.35, accent: '#38BDF8', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  eq4: [
-    { key: 'lowGain', label: 'LOW SHELF', min: -12, max: 12, step: 0.5, defaultValue: 1.5, bipolar: true, accent: '#38BDF8', format: (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}dB` },
-    { key: 'mid1Gain', label: 'LO MID', min: -12, max: 12, step: 0.5, defaultValue: 0, bipolar: true, accent: '#34D399', format: (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}dB` },
-    { key: 'mid2Gain', label: 'HI MID', min: -12, max: 12, step: 0.5, defaultValue: 0, bipolar: true, accent: '#FBBF24', format: (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}dB` },
-    { key: 'highGain', label: 'HI SHELF', min: -12, max: 12, step: 0.5, defaultValue: 1.0, bipolar: true, accent: '#F43F5E', format: (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}dB` },
-  ],
-  sidechainComp: [
-    { key: 'threshold', label: 'THRESH', min: -40, max: 0, step: 1, defaultValue: -22, accent: '#34D399', format: (v) => `${Math.round(v)}dB` },
-    { key: 'ratio', label: 'RATIO', min: 1, max: 16, step: 0.5, defaultValue: 4.5, accent: '#10B981', format: (v) => `${v.toFixed(1)}:1` },
-    { key: 'release', label: 'RELEASE', min: 0.06, max: 0.6, step: 0.01, defaultValue: 0.18, accent: '#38BDF8', format: (v) => `${Math.round(v * 1000)}ms` },
-    { key: 'depth', label: 'DUCK AMT', min: 0, max: 0.92, step: 0.01, defaultValue: 0.55, accent: '#F43F5E', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  phaser: [
-    { key: 'rate', label: 'LFO RATE', min: 0.05, max: 8, step: 0.05, defaultValue: 0.6, accent: '#22D3EE', format: (v) => `${v.toFixed(2)}Hz` },
-    { key: 'depth', label: 'DEPTH', min: 0, max: 1, step: 0.01, defaultValue: 0.65, accent: '#38BDF8', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'centerFreq', label: 'CENTER', min: 200, max: 4000, step: 20, defaultValue: 900, accent: '#A855F7', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
-    { key: 'feedback', label: 'FEEDBACK', min: -0.85, max: 0.85, step: 0.02, defaultValue: 0.45, bipolar: true, accent: '#F59E0B', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.5, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  flanger: [
-    { key: 'rate', label: 'LFO RATE', min: 0.05, max: 6, step: 0.05, defaultValue: 0.45, accent: '#818CF8', format: (v) => `${v.toFixed(2)}Hz` },
-    { key: 'depth', label: 'DEPTH', min: 0, max: 1, step: 0.01, defaultValue: 0.6, accent: '#A78BFA', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'delayMs', label: 'DELAY MS', min: 0.4, max: 12, step: 0.1, defaultValue: 2.8, accent: '#38BDF8', format: (v) => `${v.toFixed(1)}ms` },
-    { key: 'feedback', label: 'JET RESO', min: -0.88, max: 0.88, step: 0.02, defaultValue: 0.55, bipolar: true, accent: '#F43F5E', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.5, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  multimodeFilter: [
-    { key: 'cutoff', label: 'CUTOFF', min: 40, max: 16000, step: 20, defaultValue: 3200, accent: '#FB923C', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}Hz` },
-    { key: 'resonance', label: 'RESO Q', min: 0.5, max: 18, step: 0.1, defaultValue: 3.5, accent: '#F43F5E', format: (v) => `${v.toFixed(1)}Q` },
-    { key: 'lfoRate', label: 'LFO RATE', min: 0.05, max: 12, step: 0.05, defaultValue: 0.8, accent: '#38BDF8', format: (v) => `${v.toFixed(2)}Hz` },
-    { key: 'lfoAmt', label: 'LFO MOD', min: 0, max: 1, step: 0.01, defaultValue: 0, accent: '#A855F7', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  tapeEcho: [
-    { key: 'timeMs', label: 'TIME', min: 40, max: 1400, step: 10, defaultValue: 320, accent: '#FBBF24', format: (v) => `${Math.round(v)}ms` },
-    { key: 'feedback', label: 'FEEDBACK', min: 0, max: 0.88, step: 0.01, defaultValue: 0.48, accent: '#F59E0B', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'tone', label: 'DAMP LP', min: 400, max: 12000, step: 100, defaultValue: 3400, accent: '#FB923C', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
-    { key: 'wow', label: 'TAPE WOW', min: 0, max: 1, step: 0.01, defaultValue: 0.25, accent: '#EC4899', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'mix', label: 'ECHO MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.4, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-  pingPongDelay: [
-    { key: 'leftMs', label: 'LEFT MS', min: 30, max: 1500, step: 5, defaultValue: 250, accent: '#2DD4BF', format: (v) => `${Math.round(v)}ms` },
-    { key: 'rightMs', label: 'RIGHT MS', min: 30, max: 1500, step: 5, defaultValue: 375, accent: '#38BDF8', format: (v) => `${Math.round(v)}ms` },
-    { key: 'feedback', label: 'FEEDBACK', min: 0, max: 0.88, step: 0.01, defaultValue: 0.45, accent: '#A855F7', format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'hiCut', label: 'HI CUT', min: 600, max: 14000, step: 100, defaultValue: 5200, accent: '#FBBF24', format: (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}` },
-    { key: 'mix', label: 'WET MIX', min: 0, max: 1, step: 0.01, defaultValue: 0.4, accent: '#34D399', format: (v) => `${Math.round(v * 100)}%` },
-  ],
-};
+const DELAY_DIVS: Subdivision[] = ['1/4', '1/8', '1/8D', '1/8T', '1/16', '1/16D'];
 
 export interface VerticalFaderProps {
   label: string;
@@ -213,11 +147,10 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
         }}
         onDoubleClick={() => onChange(defaultValue)}
         title={`${label}: ${displayValue} (Drag vertically, Shift+Drag for fine adjust, Double-click to reset)`}
-        className={`relative flex-1 min-h-[54px] rounded-md bg-black/55 border border-white/15 cursor-ns-resize touch-none-control flex flex-col justify-end overflow-hidden ${
+        className={`relative flex-1 min-h-[54px] rounded-md bg-black/55 border border-white/15 cursor-ns-resize touch-none flex flex-col justify-end overflow-hidden ${
           thick ? 'w-6' : 'w-4'
         }`}
       >
-        {/* Filled level bar */}
         <div
           style={{
             height: `${Math.round(value * 100)}%`,
@@ -226,7 +159,6 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
           }}
           className="w-full transition-none pointer-events-none"
         />
-        {/* Hardware fader cap indicator */}
         <div
           style={{
             bottom: `calc(${Math.round(value * 100)}% - 3px)`,
@@ -254,7 +186,6 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
 }) => {
   const [vuLevels, setVuLevels] = useState<number[]>(Array(8).fill(0));
   const [selectedFxType, setSelectedFxType] = useState<InsertFxType>('drive');
-  const [fxBankView, setFxBankView] = useState<'insert' | 'master'>('insert');
 
   useEffect(() => {
     const buf = new Float32Array(8);
@@ -268,20 +199,19 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
     return () => window.clearInterval(interval);
   }, [engine, project.ecoMode]);
 
-  const focusedTrack = project.tracks[focusedTrackIndex];
+  const focusedTrack = project.tracks[focusedTrackIndex] ?? project.tracks[0];
   const isPro = project.mode === 'pro';
-  const showInsertControls = isPro && fxBankView === 'insert';
-
-  const activeInsertUnit = focusedTrack.insertFx.find(
-    (u) => u.type === selectedFxType
-  );
-  const activeInsertMeta =
-    INSERT_FX_LABELS.find((m) => m.type === selectedFxType) ?? INSERT_FX_LABELS[0];
-  const activeInsertKnobs = INSERT_FX_KNOBS[selectedFxType] ?? [];
+  const selectedMeta =
+    INSERT_FX_LIST.find((f) => f.type === selectedFxType) ?? INSERT_FX_LIST[0];
+  const activeFxUnit = focusedTrack.insertFx.find((u) => u.type === selectedFxType);
+  const mergedParams = {
+    ...selectedMeta.defaults,
+    ...(activeFxUnit?.params ?? {}),
+  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full">
-      {/* Left: 8 Thicker Vertical Hardware Channel Strips */}
+      {/* Left 8 Cols: 8 Thicker Vertical Hardware Channel Strips */}
       <div className="studio-module-synth lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full">
         <div className="grid grid-cols-8 gap-1.5 h-full">
           {project.tracks.map((trk, idx) => {
@@ -298,7 +228,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                     : 'bg-black/35 border-white/10 hover:border-white/20'
                 }`}
               >
-                {/* Top: Instrument Title + Full-Width Vertical VU Meter Underneath */}
+                {/* Top: Track Title + Full-Width Vertical Peak VU Meter */}
                 <div
                   className={`w-full flex flex-col gap-1 ${
                     isExpanded ? 'flex-[0.36] min-h-[72px]' : 'shrink-0'
@@ -316,7 +246,6 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                     }`}
                     title={`Track ${idx + 1} Peak VU Meter`}
                   >
-                    {/* Subtle horizontal scale ticks inside vertical meter */}
                     <div className="pointer-events-none absolute inset-x-0 top-1/4 border-t border-white/10" />
                     <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-white/10" />
                     <div className="pointer-events-none absolute inset-x-0 top-3/4 border-t border-white/10" />
@@ -333,7 +262,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                   </div>
                 </div>
 
-                {/* Middle: Vertical Faders (60% height allocation when expanded) */}
+                {/* Middle: Vertical Hardware Faders */}
                 <div
                   className={`w-full flex items-stretch justify-center gap-1.5 px-0.5 ${
                     isExpanded ? 'flex-[0.58] min-h-[110px]' : 'flex-1 min-h-0'
@@ -383,7 +312,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                   )}
                 </div>
 
-                {/* Between Vertical Sliders & Mute/Solo: Horizontal Pan Slider */}
+                {/* Pan Slider */}
                 <div
                   className="w-full shrink-0 pt-1 border-t border-white/10"
                   onClick={(e) => e.stopPropagation()}
@@ -444,279 +373,213 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
         </div>
       </div>
 
-      {/* Right: Per-Channel 6-Unit Insert FX Rack + Context-Switching FX Controls / Master Bus */}
-      <div className="studio-module-fx lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full">
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between border-b border-white/10 pb-1">
-            <span
-              className="font-studio-mono text-[10px] font-bold uppercase truncate"
-              style={{ color: focusedTrack.color }}
-            >
-              {isPro
-                ? `${focusedTrack.name} // 6-UNIT INSERT FX`
-                : 'GLOBAL SPACE & MASTER BUS'}
+      {/* Right 4 Cols: Per-Track 11 Insert FX Rack + Global Master Bus FX (Matches Sampler 1:1) */}
+      <div className="studio-module-fx lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full overflow-y-auto">
+        <div className="rounded-lg bg-black/35 border border-white/8 p-2 flex flex-col gap-2">
+          <div className="flex items-center justify-between font-studio-mono text-[10px]">
+            <span className="font-bold text-white truncate">
+              {focusedTrack.index + 1}.{focusedTrack.name} INSERT FX
             </span>
-            <span className="font-studio-mono text-[9px] text-emerald-400 shrink-0">
-              -0.3 dBFS LIMITER
-            </span>
+            <span className="text-emerald-400 text-[9px] shrink-0">11 UNITS</span>
           </div>
 
-          {isPro && (
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-1 overflow-y-auto studio-thin-scroll pr-0.5">
-              {INSERT_FX_LABELS.map((item) => {
-                const unit = focusedTrack.insertFx.find(
-                  (u) => u.type === item.type
-                );
-                const enabled = Boolean(unit?.enabled);
-                const isSelectedFx =
-                  selectedFxType === item.type && fxBankView === 'insert';
-
-                return (
-                  <div
-                    key={item.type}
-                    onClick={() => {
-                      setSelectedFxType(item.type);
-                      setFxBankView('insert');
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedFxType(item.type);
-                        setFxBankView('insert');
-                      }
-                    }}
-                    style={{
-                      borderColor: isSelectedFx
-                        ? item.color
-                        : enabled
-                          ? `${item.color}66`
-                          : 'rgba(255,255,255,0.1)',
-                    }}
-                    className={`px-2 rounded border font-studio-mono text-[9px] font-bold flex items-center justify-between gap-1 cursor-pointer transition-all ${
-                      isExpanded ? 'py-1.5' : 'py-1'
-                    } ${
-                      isSelectedFx
-                        ? 'bg-white/15 text-white shadow'
-                        : enabled
-                          ? 'bg-black/45 text-gray-200 hover:bg-white/10'
-                          : 'bg-black/35 text-gray-400 hover:text-gray-200'
-                    }`}
-                  >
-                    <span className="truncate">{item.label}</span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleInsertFx(focusedTrackIndex, item.type);
-                        setSelectedFxType(item.type);
-                        setFxBankView('insert');
-                      }}
-                      title={enabled ? 'Bypass effect' : 'Enable effect'}
-                      className={`px-1.5 py-0.5 rounded text-[8px] font-bold shrink-0 cursor-pointer ${
-                        enabled
-                          ? 'bg-emerald-400 text-black'
-                          : 'bg-white/10 text-gray-400 hover:bg-white/20'
-                      }`}
-                    >
-                      {enabled ? 'ON' : 'OFF'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Dynamic Bottom Parameter Bank (Selected Insert FX Parameters OR Master Bus) */}
-        <div className="bg-black/30 rounded-lg p-2 border border-white/10 flex flex-col justify-between flex-1 min-h-0">
-          {isPro && (
-            <div className="flex items-center justify-between gap-1 mb-1.5 pb-1 border-b border-white/10 font-studio-mono text-[9px]">
-              <button
-                type="button"
-                onClick={() => setFxBankView('insert')}
-                className={`flex-1 py-1 rounded font-bold cursor-pointer transition-colors ${
-                  showInsertControls
-                    ? 'bg-sky-400 text-black'
-                    : 'bg-white/5 text-gray-300 hover:bg-white/10'
-                }`}
-              >
-                🎛️ {activeInsertMeta.short} PARAMS
-              </button>
-              <button
-                type="button"
-                onClick={() => setFxBankView('master')}
-                className={`flex-1 py-1 rounded font-bold cursor-pointer transition-colors ${
-                  !showInsertControls
-                    ? 'bg-amber-400 text-black'
-                    : 'bg-white/5 text-gray-300 hover:bg-white/10'
-                }`}
-              >
-                🔊 MASTER BUS FX
-              </button>
-            </div>
-          )}
-
-          {showInsertControls ? (
-            <div className="flex flex-col justify-center flex-1 gap-1.5">
-              <div className="flex items-center justify-between font-studio-mono text-[9px]">
-                <span style={{ color: activeInsertMeta.color }} className="font-bold">
-                  {activeInsertMeta.label} — {focusedTrack.name}
-                </span>
-                {!activeInsertUnit?.enabled && (
+          <div className="flex flex-wrap gap-1 font-studio-mono text-[8.5px]">
+            {INSERT_FX_LIST.map((fx) => {
+              const unit = focusedTrack.insertFx.find((u) => u.type === fx.type);
+              const enabled = Boolean(unit?.enabled);
+              const selected = selectedFxType === fx.type;
+              return (
+                <div
+                  key={fx.type}
+                  style={{
+                    borderColor: selected ? fx.color : 'rgba(255,255,255,0.1)',
+                    backgroundColor: enabled
+                      ? `${fx.color}28`
+                      : 'rgba(255,255,255,0.04)',
+                  }}
+                  className="h-6 px-1.5 rounded border flex items-center gap-1.5"
+                >
                   <button
                     type="button"
-                    onClick={() => onToggleInsertFx(focusedTrackIndex, selectedFxType)}
-                    className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 font-bold cursor-pointer"
+                    onClick={() => onToggleInsertFx(focusedTrack.index, fx.type)}
+                    title={enabled ? 'Disable effect' : 'Enable effect'}
+                    className="w-3.5 h-3.5 flex items-center justify-center shrink-0 cursor-pointer"
                   >
-                    ENABLE FX
-                  </button>
-                )}
-              </div>
-
-              {selectedFxType === 'multimodeFilter' && (
-                <div className="flex items-center gap-1 font-studio-mono text-[9px]">
-                  <span className="text-gray-400 font-bold mr-1">MODE:</span>
-                  {['LP', 'BP', 'HP', 'NOTCH'].map((mLabel, mIdx) => {
-                    const curMode = Math.round(activeInsertUnit?.params.mode ?? 0);
-                    return (
-                      <button
-                        key={mLabel}
-                        type="button"
-                        onClick={() => {
-                          if (!activeInsertUnit?.enabled) {
-                            onToggleInsertFx(focusedTrackIndex, 'multimodeFilter');
-                          }
-                          onUpdateInsertFxParam?.(
-                            focusedTrackIndex,
-                            'multimodeFilter',
-                            'mode',
-                            mIdx
-                          );
-                        }}
-                        className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
-                          curMode === mIdx
-                            ? 'bg-orange-400 text-black'
-                            : 'bg-white/5 text-gray-300 hover:bg-white/15'
-                        }`}
-                      >
-                        {mLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div
-                className={`grid gap-2 place-items-center my-auto ${
-                  activeInsertKnobs.length === 2
-                    ? 'grid-cols-2'
-                    : activeInsertKnobs.length === 3
-                      ? 'grid-cols-3'
-                      : activeInsertKnobs.length === 5
-                        ? 'grid-cols-5'
-                        : 'grid-cols-4'
-                }`}
-              >
-                {activeInsertKnobs.map((kDef) => {
-                  const val =
-                    activeInsertUnit?.params[kDef.key] ?? kDef.defaultValue;
-                  return (
-                    <RotaryKnob
-                      key={`${selectedFxType}-${kDef.key}`}
-                      label={kDef.label}
-                      size={isExpanded ? 'md' : 'sm'}
-                      value={val}
-                      min={kDef.min}
-                      max={kDef.max}
-                      step={kDef.step}
-                      defaultValue={kDef.defaultValue}
-                      bipolar={kDef.bipolar}
-                      accentColor={kDef.accent}
-                      formatValue={kDef.format}
-                      onChange={(nextV) => {
-                        if (!activeInsertUnit?.enabled) {
-                          onToggleInsertFx(focusedTrackIndex, selectedFxType);
-                        }
-                        onUpdateInsertFxParam?.(
-                          focusedTrackIndex,
-                          selectedFxType,
-                          kDef.key,
-                          nextV
-                        );
-                      }}
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full border border-black/50 transition-colors ${
+                        enabled
+                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]'
+                          : 'bg-rose-500'
+                      }`}
                     />
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-4 gap-2 place-items-center my-auto py-1">
-              <RotaryKnob
-                label="SPACE REV"
-                size={isExpanded ? 'md' : 'sm'}
-                value={project.globalFx.reverbReturn}
-                min={0}
-                max={1}
-                step={0.01}
-                defaultValue={0.28}
-                accentColor="#A855F7"
-                formatValue={(v) => `${Math.round(v * 100)}%`}
-                onChange={(reverbReturn) =>
-                  onUpdateGlobalFx((prev) => ({ ...prev, reverbReturn }))
-                }
-              />
-              <RotaryKnob
-                label="DUB DELAY"
-                size={isExpanded ? 'md' : 'sm'}
-                value={project.globalFx.delayReturn}
-                min={0}
-                max={1}
-                step={0.01}
-                defaultValue={0.24}
-                accentColor="#38BDF8"
-                formatValue={(v) => `${Math.round(v * 100)}%`}
-                onChange={(delayReturn) =>
-                  onUpdateGlobalFx((prev) => ({ ...prev, delayReturn }))
-                }
-              />
-              <RotaryKnob
-                label="GLUE COMP"
-                size={isExpanded ? 'md' : 'sm'}
-                value={project.globalFx.masterCompressorRatio}
-                min={1}
-                max={12}
-                step={0.2}
-                defaultValue={3.2}
-                accentColor="#F59E0B"
-                formatValue={(v) => `${v.toFixed(1)}:1`}
-                onChange={(masterCompressorRatio) =>
-                  onUpdateGlobalFx((prev) => ({
-                    ...prev,
-                    masterCompressorRatio,
-                  }))
-                }
-              />
-              <RotaryKnob
-                label="TILT EQ"
-                size={isExpanded ? 'md' : 'sm'}
-                value={project.globalFx.masterTiltEq}
-                min={-1}
-                max={1}
-                step={0.05}
-                defaultValue={0.1}
-                bipolar
-                accentColor="#34D399"
-                formatValue={(v) =>
-                  `${v >= 0 ? '+' : ''}${Math.round(v * 6)}dB`
-                }
-                onChange={(masterTiltEq) =>
-                  onUpdateGlobalFx((prev) => ({ ...prev, masterTiltEq }))
-                }
-              />
-            </div>
-          )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFxType(fx.type)}
+                    onDoubleClick={() =>
+                      onToggleInsertFx(focusedTrack.index, fx.type)
+                    }
+                    className={`h-full font-bold cursor-pointer ${
+                      enabled ? 'text-white' : 'text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    {fx.short}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/10 font-studio-mono text-[9px]">
+            {Object.entries(mergedParams).map(([pKey, pVal]) => {
+              const max =
+                pKey === 'tone' || pKey === 'cutoff'
+                  ? 18000
+                  : pKey === 'bits' || pKey === 'downsample'
+                    ? 16
+                    : pKey === 'resonance'
+                      ? 12
+                      : pKey === 'rate'
+                        ? 6
+                        : pKey === 'low' || pKey === 'high'
+                          ? 12
+                          : 1;
+              const min =
+                pKey === 'tone' || pKey === 'cutoff'
+                  ? 200
+                  : pKey === 'bits'
+                    ? 2
+                    : pKey === 'downsample'
+                      ? 1
+                      : pKey === 'low' || pKey === 'high'
+                        ? -12
+                        : pKey === 'attack' || pKey === 'sustain'
+                          ? -1
+                          : 0;
+              return (
+                <label key={pKey} className="flex flex-col gap-0.5">
+                  <span className="text-gray-300 uppercase">
+                    {pKey}: {Number(pVal).toFixed(pVal >= 10 ? 0 : 2)}
+                  </span>
+                  <input
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={(max - min) / 100}
+                    value={pVal}
+                    onChange={(e) =>
+                      onUpdateInsertFxParam?.(
+                        focusedTrack.index,
+                        selectedFxType,
+                        pKey,
+                        Number(e.target.value)
+                      )
+                    }
+                    className="w-full accent-emerald-400 cursor-pointer"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Global Space & Master Bus */}
+        <div className="rounded-lg bg-black/35 border border-white/8 p-2">
+          <div className="flex items-center justify-between mb-1.5 font-studio-mono text-[9.5px]">
+            <span className="font-bold text-white">GLOBAL BUS & MASTER</span>
+            <select
+              value={project.globalFx.delayDiv}
+              onChange={(e) =>
+                onUpdateGlobalFx((g) => ({
+                  ...g,
+                  delayDiv: e.target.value as Subdivision,
+                }))
+              }
+              className="h-5 rounded border border-white/15 px-1 cursor-pointer"
+            >
+              {DELAY_DIVS.map((d) => (
+                <option key={d} value={d}>
+                  DLY {d}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-5 gap-1 justify-items-center">
+            <RotaryKnob
+              label="REV RET"
+              value={project.globalFx.reverbReturn}
+              min={0}
+              max={1}
+              step={0.02}
+              defaultValue={0.28}
+              size="sm"
+              accentColor="#38BDF8"
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) =>
+                onUpdateGlobalFx((g) => ({ ...g, reverbReturn: v }))
+              }
+            />
+            <RotaryKnob
+              label="DLY FB"
+              value={project.globalFx.delayFeedback}
+              min={0}
+              max={0.88}
+              step={0.02}
+              defaultValue={0.38}
+              size="sm"
+              accentColor="#FBBF24"
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) =>
+                onUpdateGlobalFx((g) => ({ ...g, delayFeedback: v }))
+              }
+            />
+            <RotaryKnob
+              label="DLY RET"
+              value={project.globalFx.delayReturn}
+              min={0}
+              max={1}
+              step={0.02}
+              defaultValue={0.24}
+              size="sm"
+              accentColor="#F59E0B"
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) =>
+                onUpdateGlobalFx((g) => ({ ...g, delayReturn: v }))
+              }
+            />
+            <RotaryKnob
+              label="DJ FILT"
+              value={project.globalFx.masterFilterCutoff}
+              min={80}
+              max={19500}
+              step={50}
+              defaultValue={19000}
+              size="sm"
+              accentColor="#10B981"
+              formatValue={(v) =>
+                v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`
+              }
+              onChange={(v) =>
+                onUpdateGlobalFx((g) => ({ ...g, masterFilterCutoff: v }))
+              }
+            />
+            <RotaryKnob
+              label="TILT EQ"
+              value={project.globalFx.masterTiltEq}
+              min={-1}
+              max={1}
+              step={0.05}
+              defaultValue={0}
+              bipolar
+              size="sm"
+              accentColor="#A78BFA"
+              formatValue={(v) => `${v >= 0 ? '+' : ''}${Math.round(v * 6)}dB`}
+              onChange={(v) =>
+                onUpdateGlobalFx((g) => ({ ...g, masterTiltEq: v }))
+              }
+            />
+          </div>
         </div>
       </div>
     </div>

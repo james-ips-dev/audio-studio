@@ -51,12 +51,83 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   const seq = activePattern.tracks[focusedTrack.index];
   const barOffset = visibleBar * 16;
 
-  // Piano Roll Drag-Extend Tie & Paint State
-  const dragTieOriginRef = useRef<{
-    stepIdx: number;
+  // Piano Roll Live Gesture Preview (commits only on pointer release)
+  interface PianoRollGesture {
+    trackIndex: number;
+    originStep: number;
+    currentStep: number;
     midi: number;
-  } | null>(null);
-  const paintNoteIntentRef = useRef<boolean | null>(null);
+    paintState: boolean;
+    mode: 'tie' | 'paint';
+    colNotes: Record<number, number>;
+  }
+  const [prGesture, setPrGesture] = useState<PianoRollGesture | null>(null);
+  const prGestureRef = useRef<PianoRollGesture | null>(null);
+  const updateCbRef = useRef(onUpdateStepData);
+  useEffect(() => {
+    updateCbRef.current = onUpdateStepData;
+  }, [onUpdateStepData]);
+
+  useEffect(() => {
+    const commitPrGesture = () => {
+      const g = prGestureRef.current;
+      if (!g) return;
+      prGestureRef.current = null;
+      setPrGesture(null);
+
+      const update = updateCbRef.current;
+      if (g.mode === 'tie') {
+        if (g.paintState) {
+          const dur = Math.min(16, Math.max(1, g.currentStep - g.originStep + 1));
+          update(g.trackIndex, g.originStep, (prev) => ({
+            ...prev,
+            active: true,
+            notes: [
+              {
+                midiNote: g.midi,
+                velocity: prev.velocity || 0.85,
+                durationSteps: dur,
+                glide: false,
+              },
+            ],
+          }));
+        } else {
+          update(g.trackIndex, g.originStep, (prev) => ({
+            ...prev,
+            active: false,
+            notes: prev.notes.map((n) => ({ ...n, durationSteps: 1 })),
+          }));
+        }
+      } else {
+        const lo = Math.min(g.originStep, g.currentStep);
+        const hi = Math.max(g.originStep, g.currentStep);
+        for (let s = lo; s <= hi; s++) {
+          const targetMidi = g.colNotes[s] ?? g.midi;
+          update(g.trackIndex, s, (prev) => ({
+            ...prev,
+            active: g.paintState,
+            notes: g.paintState
+              ? [
+                  {
+                    midiNote: targetMidi,
+                    velocity: prev.velocity || 0.85,
+                    durationSteps: 1,
+                    glide: false,
+                  },
+                ]
+              : prev.notes,
+          }));
+        }
+      }
+    };
+
+    window.addEventListener('pointerup', commitPrGesture);
+    window.addEventListener('pointercancel', commitPrGesture);
+    return () => {
+      window.removeEventListener('pointerup', commitPrGesture);
+      window.removeEventListener('pointercancel', commitPrGesture);
+    };
+  }, []);
 
   // Velocity Bar Drag-Paint Wave & Fine Control State
   const velDragRef = useRef<{
@@ -133,17 +204,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   };
 
   return (
-    <div
-      className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full overflow-y-auto"
-      onPointerUp={() => {
-        dragTieOriginRef.current = null;
-        paintNoteIntentRef.current = null;
-      }}
-      onPointerLeave={() => {
-        dragTieOriginRef.current = null;
-        paintNoteIntentRef.current = null;
-      }}
-    >
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full overflow-y-auto">
       {/* Full-Width Folded Scale Piano Roll + Docked Visual Velocity Lane (Columns pixel-aligned with Sequencer Grid above) */}
       <div className="studio-module-synth lg:col-span-12 rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2.5 flex flex-col justify-between h-full min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1 px-1">
@@ -303,14 +364,14 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                         : seq.lengthSteps;
                     const stepIdx = (barOffset + cIdx) % polyLen;
                     const step = seq?.steps[stepIdx];
-                    const hasNote =
+                    const rawHasNote =
                       Boolean(step?.active) &&
                       Boolean(step?.notes.some((n) => n.midiNote === midi));
 
                     // Check if covered by an earlier active step's multi-beat tie on this pitch row
                     let tieSourceStepIdx: number | null = null;
                     let isTieEnd = false;
-                    if (!hasNote && seq) {
+                    if (!rawHasNote && seq) {
                       for (
                         let prevIdx = stepIdx - 1;
                         prevIdx >= Math.max(0, stepIdx - 15);
@@ -333,10 +394,43 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                       }
                     }
 
-                    const isTiedContinuation = tieSourceStepIdx !== null;
-                    const noteDuration =
+                    let hasNote = rawHasNote;
+                    let isTiedContinuation = tieSourceStepIdx !== null;
+                    let noteDuration =
                       step?.notes.find((n) => n.midiNote === midi)
                         ?.durationSteps ?? 1;
+
+                    if (prGesture && prGesture.trackIndex === focusedTrack.index) {
+                      if (prGesture.mode === 'paint') {
+                        const lo = Math.min(prGesture.originStep, prGesture.currentStep);
+                        const hi = Math.max(prGesture.originStep, prGesture.currentStep);
+                        if (stepIdx >= lo && stepIdx <= hi) {
+                          const targetMidi = prGesture.colNotes[stepIdx] ?? prGesture.midi;
+                          if (prGesture.paintState) {
+                            hasNote = targetMidi === midi;
+                            isTiedContinuation = false;
+                            noteDuration = 1;
+                          } else {
+                            hasNote = false;
+                            isTiedContinuation = false;
+                          }
+                        }
+                      } else if (prGesture.midi === midi) {
+                        if (prGesture.paintState) {
+                          const hi = Math.max(prGesture.originStep, prGesture.currentStep);
+                          if (stepIdx === prGesture.originStep) {
+                            hasNote = true;
+                            noteDuration = Math.min(16, hi - prGesture.originStep + 1);
+                          } else if (stepIdx > prGesture.originStep && stepIdx <= hi) {
+                            isTiedContinuation = true;
+                            isTieEnd = stepIdx === hi;
+                          }
+                        } else if (stepIdx === prGesture.originStep) {
+                          hasNote = false;
+                        }
+                      }
+                    }
+
                     const isPlayhead =
                       isPlaying && currentGlobalStep % polyLen === stepIdx;
 
@@ -393,119 +487,41 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                             return;
                           }
 
-                          const nextActive = !hasNote;
+                          const nextActive = !rawHasNote;
                           onPreviewNote?.(
                             focusedTrack.index,
                             midi,
                             step?.velocity || 0.85
                           );
-                          if (dragExtendMode) {
-                            if (nextActive) {
-                              onUpdateStepData(
-                                focusedTrack.index,
-                                stepIdx,
-                                (prev) => ({
-                                  ...prev,
-                                  active: true,
-                                  notes: [
-                                    {
-                                      midiNote: midi,
-                                      velocity: prev.velocity || 0.85,
-                                      durationSteps: 1,
-                                      glide: false,
-                                    },
-                                  ],
-                                })
-                              );
-                              dragTieOriginRef.current = { stepIdx, midi };
-                            } else {
-                              onUpdateStepData(
-                                focusedTrack.index,
-                                stepIdx,
-                                (prev) => ({
-                                  ...prev,
-                                  active: false,
-                                  notes: prev.notes.map((n) => ({
-                                    ...n,
-                                    durationSteps: 1,
-                                  })),
-                                })
-                              );
-                              dragTieOriginRef.current = null;
-                            }
-                          } else {
-                            paintNoteIntentRef.current = nextActive;
-                            onUpdateStepData(
-                              focusedTrack.index,
-                              stepIdx,
-                              (prev) => ({
-                                ...prev,
-                                active: nextActive,
-                                notes: nextActive
-                                  ? [
-                                      {
-                                        midiNote: midi,
-                                        velocity: prev.velocity || 0.85,
-                                        durationSteps: 1,
-                                        glide: false,
-                                      },
-                                    ]
-                                  : prev.notes,
-                              })
-                            );
-                          }
+                          const g: PianoRollGesture = {
+                            trackIndex: focusedTrack.index,
+                            originStep: stepIdx,
+                            currentStep: stepIdx,
+                            midi,
+                            paintState: nextActive,
+                            mode: dragExtendMode ? 'tie' : 'paint',
+                            colNotes: { [stepIdx]: midi },
+                          };
+                          prGestureRef.current = g;
+                          setPrGesture(g);
                         }}
                         onPointerEnter={() => {
-                          if (
-                            dragExtendMode &&
-                            dragTieOriginRef.current &&
-                            dragTieOriginRef.current.midi === midi
-                          ) {
-                            const origIdx = dragTieOriginRef.current.stepIdx;
-                            if (stepIdx >= origIdx) {
-                              const newDur = Math.min(
-                                16,
-                                stepIdx - origIdx + 1
-                              );
-                              onUpdateStepData(
-                                focusedTrack.index,
-                                origIdx,
-                                (prev) => ({
-                                  ...prev,
-                                  active: true,
-                                  notes: prev.notes.map((n) => ({
-                                    ...n,
-                                    durationSteps: newDur,
-                                  })),
-                                })
-                              );
+                          const g = prGestureRef.current;
+                          if (!g || g.trackIndex !== focusedTrack.index) return;
+                          if (g.mode === 'tie') {
+                            if (g.midi === midi && g.currentStep !== stepIdx) {
+                              const next = { ...g, currentStep: stepIdx };
+                              prGestureRef.current = next;
+                              setPrGesture(next);
                             }
-                            return;
-                          }
-
-                          if (
-                            !dragExtendMode &&
-                            paintNoteIntentRef.current !== null
-                          ) {
-                            const shouldPaint = paintNoteIntentRef.current;
-                            onUpdateStepData(
-                              focusedTrack.index,
-                              stepIdx,
-                              (prev) => ({
-                                ...prev,
-                                active: shouldPaint,
-                                notes: shouldPaint
-                                  ? [
-                                      {
-                                        midiNote: midi,
-                                        velocity: prev.velocity || 0.85,
-                                        durationSteps: 1,
-                                        glide: false,
-                                      },
-                                    ]
-                                  : prev.notes,
-                              })
-                            );
+                          } else {
+                            const next: PianoRollGesture = {
+                              ...g,
+                              currentStep: stepIdx,
+                              colNotes: { ...g.colNotes, [stepIdx]: midi },
+                            };
+                            prGestureRef.current = next;
+                            setPrGesture(next);
                           }
                         }}
                         style={{

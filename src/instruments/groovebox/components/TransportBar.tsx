@@ -10,9 +10,9 @@ import {
   PATTERN_BANK_IDS,
   ROOT_NOTE_NAMES,
   SCALE_DEFINITIONS,
-  STARTER_PROJECT_SPECS,
 } from '../presets/factoryPresets';
 import type { AppMode, GrooveboxProject, RecordMode } from '../types';
+import type { GrooveboxLibraryTab } from './GrooveboxLibraryDrawer';
 
 export interface TransportBarProps {
   project: GrooveboxProject;
@@ -56,6 +56,7 @@ export interface TransportBarProps {
   onExportStemsWav: () => void;
   onExportMidi: () => void;
   onOpenCoachMarks: () => void;
+  onOpenLibraryDrawer: (tab?: GrooveboxLibraryTab) => void;
 }
 
 export const TransportBar: React.FC<TransportBarProps> = ({
@@ -69,7 +70,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   canUndo,
   canRedo,
   midiInputs,
-  savedProjects,
+  savedProjects: _savedProjects,
   onConnectMidi,
   onTogglePlay,
   onToggleRecord,
@@ -90,16 +91,17 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onMasterVolumeChange,
   onUndo,
   onRedo,
-  onLoadStarterProject,
-  onSaveProjectToDb,
-  onLoadSavedProject,
-  onDeleteSavedProject,
-  onExportJson,
-  onImportJsonFile,
-  onExportMasterWav,
-  onExportStemsWav,
-  onExportMidi,
+  onLoadStarterProject: _onLoadStarterProject,
+  onSaveProjectToDb: _onSaveProjectToDb,
+  onLoadSavedProject: _onLoadSavedProject,
+  onDeleteSavedProject: _onDeleteSavedProject,
+  onExportJson: _onExportJson,
+  onImportJsonFile: _onImportJsonFile,
+  onExportMasterWav: _onExportMasterWav,
+  onExportStemsWav: _onExportStemsWav,
+  onExportMidi: _onExportMidi,
   onOpenCoachMarks,
+  onOpenLibraryDrawer,
 }) => {
   const { t } = useTranslation();
   const host = useStudioHost();
@@ -109,7 +111,6 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 
   const tapTimesRef = useRef<number[]>([]);
   const safeHoldTimerRef = useRef<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleTapTempo = () => {
     const now = performance.now();
@@ -204,13 +205,13 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className="h-full py-0 px-1.5 bg-transparent font-studio-mono text-[10px] font-bold leading-none text-rose-300 cursor-pointer border-l border-white/10"
           >
             <option value="both" className="bg-[#12151E] text-white">
-              NOTES+MOTION
+              ALL
             </option>
             <option value="notes" className="bg-[#12151E] text-white">
-              NOTES ONLY
+              NOTES
             </option>
             <option value="motion" className="bg-[#12151E] text-white">
-              MOTION ONLY
+              MOTION
             </option>
           </select>
         </div>
@@ -235,9 +236,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           }`}
         >
           🔒 P-LOCK
-          {pLockLatch && selectedStep
-            ? ` [S${selectedStep.stepIndex + 1}]`
-            : ''}
+          {selectedStep ? ` (${selectedStep.stepIndex + 1})` : ''}
         </button>
 
         {/* BPM Steppers & Tap Tempo */}
@@ -421,18 +420,18 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           />
         </div>
 
-        {/* Dual-Mode Switch: PLAY vs STUDIO (to the left of MENU) */}
+        {/* Dual-Mode Switch: EASY vs PRO */}
         <div className="box-border flex items-center bg-black/55 rounded-md border border-white/10 h-7 overflow-hidden">
           <button
             type="button"
             onClick={() => onModeChange('beginner')}
             className={`h-full px-2 font-studio-mono text-[10px] font-bold leading-none transition-all cursor-pointer flex items-center ${
               !isPro
-                ? 'bg-rose-500 text-black shadow'
+                ? 'bg-emerald-400 text-black shadow'
                 : 'text-gray-400 hover:text-white'
             }`}
           >
-            🎮 PLAY
+            EASY
           </button>
           <button
             type="button"
@@ -440,8 +439,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             onClick={() => onModeChange('pro')}
             title={
               project.safeLockEnabled
-                ? 'Locked in Kid-Safe Mode'
-                : 'Switch to Studio Mode'
+                ? 'Locked in Safe Mode'
+                : 'Switch to Pro Mode'
             }
             className={`h-full px-2 font-studio-mono text-[10px] font-bold leading-none transition-all cursor-pointer flex items-center ${
               isPro
@@ -451,11 +450,21 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                   : 'text-gray-400 hover:text-white'
             }`}
           >
-            🎛️ STUDIO
+            PRO
           </button>
         </div>
 
-        {/* Unified Groovebox Menu Modal Trigger */}
+        {/* Library & Presets Drawer Trigger (Projects, Synth Presets, Import/Export) */}
+        <button
+          type="button"
+          onClick={() => onOpenLibraryDrawer('projects')}
+          className="box-border h-7 px-2.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 font-studio-mono text-[10px] font-bold leading-none text-sky-200 cursor-pointer flex items-center gap-1"
+          title="Open Projects, Synth Presets & Import/Export Library"
+        >
+          <span>📁 LIBRARY</span>
+        </button>
+
+        {/* Simplified Groovebox Menu Modal Trigger (Simple Controls Only) */}
         <div className="relative">
           <button
             type="button"
@@ -471,7 +480,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               onClick={() => setProjectMenuOpen(false)}
             >
               <div
-                className="max-w-lg w-full rounded-xl border border-white/15 bg-[#151821] p-4 shadow-2xl text-left space-y-3 max-h-[88dvh] overflow-y-auto studio-thin-scroll"
+                className="max-w-md w-full rounded-xl border border-white/15 bg-[#151821] p-4 shadow-2xl text-left space-y-3"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
@@ -480,7 +489,6 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                       {project.name}
                     </div>
                     <div className="text-[10px] font-studio-mono text-gray-400">
-                      suite_groovebox_db •{' '}
                       {midiInputs.length > 0
                         ? `MIDI: ${midiInputs[0]}`
                         : 'Web Audio 48kHz'}
@@ -500,7 +508,10 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={onOpenCoachMarks}
+                      onClick={() => {
+                        onOpenCoachMarks();
+                        setProjectMenuOpen(false);
+                      }}
                       className="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-studio-mono font-bold text-gray-200 hover:bg-white/20 cursor-pointer"
                     >
                       ? TOUR
@@ -624,238 +635,32 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-3 gap-1.5 font-studio-mono text-[10px]">
+                {/* Kid-Safe / Parent Lock (`🔒 SAFE MODE`) */}
+                <div className="pt-1 border-t border-white/10">
                   <button
                     type="button"
-                    onClick={onExportMasterWav}
-                    className="py-1.5 px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-bold cursor-pointer"
+                    onPointerDown={startSafeHold}
+                    onPointerUp={cancelSafeHold}
+                    onPointerLeave={cancelSafeHold}
+                    className={`w-full py-2 px-3 rounded-lg font-studio-mono text-xs font-bold border relative overflow-hidden cursor-pointer ${
+                      project.safeLockEnabled
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                        : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
+                    }`}
                   >
-                    🔊 MASTER .WAV
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onExportStemsWav}
-                    className="py-1.5 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 font-bold cursor-pointer"
-                  >
-                    🎚️ 8 STEMS
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onExportMidi}
-                    className="py-1.5 px-2 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-200 font-bold cursor-pointer"
-                  >
-                    🎹 MIDI .MID
-                  </button>
-                </div>
-
-              {/* 25 Sample Patches (5 Hip Hop + 10 Play Mode + 10 Studio Pro Mode) */}
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                <div>
-                  <div className="font-studio-mono text-[10px] font-bold uppercase text-amber-400 mb-1">
-                    🎤 5 HIP HOP FACTORY BEATS
-                  </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    {STARTER_PROJECT_SPECS.filter((sp) => sp.id.startsWith('hiphop-')).map((sp) => (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        onClick={() => {
-                          onLoadStarterProject(sp.id);
-                          setProjectMenuOpen(false);
-                        }}
-                        className="p-1.5 rounded bg-white/5 hover:bg-amber-500/20 border border-white/10 hover:border-amber-500/40 text-left transition-colors cursor-pointer"
-                      >
-                        <div className="text-[10px] font-bold text-white truncate">
-                          {sp.name}
-                        </div>
-                        <div className="text-[8px] font-studio-mono text-gray-400 truncate">
-                          {sp.bpm} BPM • {ROOT_NOTE_NAMES[sp.rootNote]} {sp.scaleName}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="font-studio-mono text-[10px] font-bold uppercase text-rose-400 mb-1">
-                    🌱 10 PLAY (BEGINNER) SAMPLE PATCHES
-                  </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    {STARTER_PROJECT_SPECS.filter(
-                      (sp) => sp.modeTag === 'beginner' && !sp.id.startsWith('hiphop-')
-                    ).map((sp) => (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        onClick={() => {
-                          onLoadStarterProject(sp.id);
-                          setProjectMenuOpen(false);
-                        }}
-                        className="p-1.5 rounded bg-white/5 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-left transition-colors cursor-pointer"
-                      >
-                        <div className="text-[10px] font-bold text-white truncate">
-                          {sp.name}
-                        </div>
-                        <div className="text-[8px] font-studio-mono text-gray-400 truncate">
-                          {sp.bpm} BPM • {ROOT_NOTE_NAMES[sp.rootNote]} {sp.scaleName}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="font-studio-mono text-[10px] font-bold uppercase text-sky-400 mb-1">
-                    🎛️ 10 STUDIO (PRO) SAMPLE PATCHES
-                  </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    {STARTER_PROJECT_SPECS.filter(
-                      (sp) => sp.modeTag === 'pro' && !sp.id.startsWith('hiphop-')
-                    ).map((sp) => (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        onClick={() => {
-                          onLoadStarterProject(sp.id);
-                          setProjectMenuOpen(false);
-                        }}
-                        className="p-1.5 rounded bg-white/5 hover:bg-sky-500/20 border border-white/10 hover:border-sky-500/40 text-left transition-colors cursor-pointer"
-                      >
-                        <div className="text-[10px] font-bold text-white truncate">
-                          {sp.name}
-                        </div>
-                        <div className="text-[8px] font-studio-mono text-gray-400 truncate">
-                          {sp.bpm} BPM • {ROOT_NOTE_NAMES[sp.rootNote]} {sp.scaleName}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Multi-Format Exports */}
-              <div>
-                <div className="font-studio-mono text-[10px] font-bold uppercase text-sky-400 mb-1.5">
-                  📦 MULTI-FORMAT STUDIO EXPORTS
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 font-studio-mono text-[11px]">
-                  <button
-                    type="button"
-                    onClick={onSaveProjectToDb}
-                    className="py-1.5 px-2 rounded bg-rose-500 text-black font-bold hover:bg-rose-400 cursor-pointer"
-                  >
-                    💾 SAVE TO DB
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onExportJson}
-                    className="py-1.5 px-2 rounded bg-white/10 hover:bg-white/15 text-white cursor-pointer"
-                  >
-                    ⬇ EXPORT .JSON
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="py-1.5 px-2 rounded bg-white/10 hover:bg-white/15 text-white cursor-pointer"
-                  >
-                    📂 IMPORT .JSON
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onExportMidi}
-                    className="py-1.5 px-2 rounded bg-indigo-500/25 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-500/40 cursor-pointer"
-                  >
-                    🎹 EXPORT .MID
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onExportMasterWav}
-                    className="py-1.5 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 cursor-pointer"
-                  >
-                    🔊 MASTER .WAV
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onExportStemsWav}
-                    className="py-1.5 px-2 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 cursor-pointer"
-                  >
-                    🎚️ 8 STEMS .WAV
+                    {safeHoldProgress > 0 && (
+                      <span
+                        className="absolute inset-y-0 left-0 bg-amber-400/35 transition-all"
+                        style={{ width: `${safeHoldProgress}%` }}
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {project.safeLockEnabled
+                        ? '🔒 KID-SAFE LOCK ON (HOLD 3s TO UNLOCK)'
+                        : '🔓 ENABLE KID-SAFE MODE'}
+                    </span>
                   </button>
                 </div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) {
-                      onImportJsonFile(f);
-                      e.target.value = '';
-                      setProjectMenuOpen(false);
-                    }
-                  }}
-                />
-              </div>
-
-              {/* Saved DB Projects List */}
-              {savedProjects.length > 0 && (
-                <div className="max-h-28 overflow-y-auto rounded bg-black/40 p-1.5 border border-white/5 space-y-1">
-                  {savedProjects.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="flex items-center justify-between text-xs font-studio-mono px-2 py-1 rounded bg-white/5"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onLoadSavedProject(rec);
-                          setProjectMenuOpen(false);
-                        }}
-                        className="text-left text-gray-200 hover:text-rose-300 truncate flex-1 cursor-pointer"
-                      >
-                        {rec.name}
-                      </button>
-                      {!project.safeLockEnabled && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteSavedProject(rec.id)}
-                          className="text-[10px] text-gray-500 hover:text-rose-400 ml-2 cursor-pointer"
-                        >
-                          DEL
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Kid-Safe / Parent Lock (`🔒 SAFE MODE`) */}
-              <div className="pt-1 border-t border-white/10">
-                <button
-                  type="button"
-                  onPointerDown={startSafeHold}
-                  onPointerUp={cancelSafeHold}
-                  onPointerLeave={cancelSafeHold}
-                  className={`w-full py-2 px-3 rounded-lg font-studio-mono text-xs font-bold border relative overflow-hidden cursor-pointer ${
-                    project.safeLockEnabled
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                      : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
-                  }`}
-                >
-                  {safeHoldProgress > 0 && (
-                    <span
-                      className="absolute inset-y-0 left-0 bg-amber-400/35 transition-all"
-                      style={{ width: `${safeHoldProgress}%` }}
-                    />
-                  )}
-                  <span className="relative z-10">
-                    {project.safeLockEnabled
-                      ? '🔒 KID-SAFE LOCK ON (HOLD 3s TO UNLOCK)'
-                      : '🔓 ENABLE KID-SAFE MODE'}
-                  </span>
-                </button>
-              </div>
               </div>
             </div>
           )}

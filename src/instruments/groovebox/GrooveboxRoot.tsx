@@ -8,6 +8,7 @@ import type {
   StoredPatchRecord,
 } from '../../core/types';
 import { ConfirmModal } from '../../shared-ui/ConfirmModal';
+import { useSplitPaneDrag } from '../../shared-ui/useSplitPaneDrag';
 import { LiveStereoWavRecorder } from '../../shared-ui/WavExporter';
 import { GrooveboxAudioEngine } from './audio/GrooveboxAudioEngine';
 import {
@@ -16,6 +17,17 @@ import {
 } from './audio/MidiExporter';
 import { StepSequencerGrid } from './components/StepSequencerGrid';
 import { TransportBar } from './components/TransportBar';
+import {
+  GrooveboxLibraryDrawer,
+  type GrooveboxLibraryTab,
+} from './components/GrooveboxLibraryDrawer';
+import {
+  deleteGrooveboxUserSound,
+  listGrooveboxUserSounds,
+  renameGrooveboxUserSound,
+  saveGrooveboxUserSound,
+  type StoredGrooveboxSound,
+} from './userSoundsStorage';
 import { KaossPadTab } from './components/tabs/KaossPadTab';
 import { MixerFxTab } from './components/tabs/MixerFxTab';
 import { PadsArpTab } from './components/tabs/PadsArpTab';
@@ -25,6 +37,7 @@ import { SongArrangerTab } from './components/tabs/SongArrangerTab';
 import { SynthEngineTab } from './components/tabs/SynthEngineTab';
 import {
   applyAnswerMeCoPlay,
+  applyPresetItemToSynth,
   computeEuclideanSteps,
   createEmptyProject,
   createEmptyStep,
@@ -45,13 +58,13 @@ import type {
 import './groovebox.css';
 
 const MAIN_DECK_TABS: { id: GrooveDeckTab; label: string; icon: string }[] = [
-  { id: 'synth', label: 'SYNTH ENGINE', icon: '🎛️' },
+  { id: 'synth', label: 'SYNTH', icon: '🎛️' },
   { id: 'mixer', label: 'MIXER & FX', icon: '🎚️' },
   { id: 'pads', label: 'PADS & ARP', icon: '🎹' },
   { id: 'kaoss', label: 'KAOSS PAD', icon: '🌀' },
-  { id: 'performance', label: 'PERFORMANCE', icon: '🚀' },
+  { id: 'performance', label: 'LIVE MATRIX', icon: '🚀' },
   { id: 'pianoroll', label: 'PIANO ROLL', icon: '🎼' },
-  { id: 'song', label: 'SONG ARRANGER', icon: '📀' },
+  { id: 'song', label: 'SONG', icon: '🧱' },
 ];
 
 const QWERTY_NOTE_MAP: Record<string, number> = {
@@ -95,8 +108,17 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const [deckSizeMode, setDeckSizeMode] = useState<
     'split' | 'expanded' | 'full-deck' | 'collapsed'
   >('split');
+  const {
+    workspaceRef,
+    customDeckPct,
+    setCustomDeckPct,
+    isDraggingSplit,
+    handleSplitPointerDown,
+  } = useSplitPaneDrag();
   const isDeckExpanded =
-    deckSizeMode === 'expanded' || deckSizeMode === 'full-deck';
+    deckSizeMode === 'expanded' ||
+    deckSizeMode === 'full-deck' ||
+    (customDeckPct !== null && customDeckPct >= 62);
 
   const [visibleBar, setVisibleBar] = useState<number>(0);
   const [autoFollowBar, setAutoFollowBar] = useState<boolean>(true);
@@ -119,6 +141,10 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const [savedProjects, setSavedProjects] = useState<
     StoredPatchRecord<GrooveboxProject>[]
   >([]);
+  const [userSounds, setUserSounds] = useState<StoredGrooveboxSound[]>([]);
+  const [libraryOpen, setLibraryOpen] = useState<boolean>(false);
+  const [libraryInitialTab, setLibraryInitialTab] =
+    useState<GrooveboxLibraryTab>('projects');
   const [coachStep, setCoachStep] = useState<number | null>(null);
   const [modalAlert, setModalAlert] = useState<{
     title: string;
@@ -247,9 +273,13 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
       ) {
         setProject(restored);
       }
-      const saved = await storage.listPatches();
+      const [saved, sounds] = await Promise.all([
+        storage.listPatches(),
+        listGrooveboxUserSounds(),
+      ]);
       if (mounted) {
         setSavedProjects(saved);
+        setUserSounds(sounds);
       }
     })();
     return () => {
@@ -816,27 +846,33 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         onExportStemsWav={() => engine.exportAll8StemsWav()}
         onExportMidi={() => downloadMidiFile(project)}
         onOpenCoachMarks={() => setCoachStep(1)}
+        onOpenLibraryDrawer={(tab = 'projects') => {
+          setLibraryInitialTab(tab);
+          setLibraryOpen(true);
+        }}
       />
 
       {/* Main Workspace Below HUD: Flex-1 wrapper ensures exact 100% height math with zero clipping */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div ref={workspaceRef} className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {/* ====================================================================
             ZONE 2: MIDDLE 8-TRACK EXTENDABLE STEP SEQUENCER
             ==================================================================== */}
         <div
-          className="w-full transition-all duration-200 overflow-hidden"
+          className={`w-full overflow-hidden ${isDraggingSplit ? '' : 'transition-all duration-200'}`}
           style={
-            deckSizeMode === 'collapsed'
-              ? { flex: '1 1 0%', minHeight: 0 }
-              : {
-                  flexShrink: 0,
-                  height:
-                    deckSizeMode === 'expanded'
-                      ? '22%'
-                      : deckSizeMode === 'full-deck'
-                        ? '0px'
-                        : '50%',
-                }
+            customDeckPct !== null
+              ? { flexShrink: 0, height: `${100 - customDeckPct}%` }
+              : deckSizeMode === 'collapsed'
+                ? { flex: '1 1 0%', minHeight: 0 }
+                : {
+                    flexShrink: 0,
+                    height:
+                      deckSizeMode === 'expanded'
+                        ? '22%'
+                        : deckSizeMode === 'full-deck'
+                          ? '0px'
+                          : '50%',
+                  }
           }
         >
         <StepSequencerGrid
@@ -1003,24 +1039,54 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
       </div>
 
       {/* ====================================================================
-          ZONE 3: BOTTOM CONTEXTUAL DECK (50% / 78% / 100% Full / Collapsed Bar)
+          ZONE 3: BOTTOM CONTEXTUAL DECK (50% / 78% / 100% Full / Collapsed Bar / Custom Drag)
           ==================================================================== */}
       <div
-        className="w-full flex flex-col bg-[#0B0D13] overflow-hidden transition-all duration-200"
+        className={`w-full flex flex-col bg-[#0B0D13] overflow-hidden ${isDraggingSplit ? '' : 'transition-all duration-200'}`}
         style={
-          deckSizeMode === 'full-deck'
-            ? { flex: '1 1 0%', minHeight: 0 }
-            : deckSizeMode === 'collapsed'
-              ? { flexShrink: 0, height: 'auto' }
-              : {
-                  flexShrink: 0,
-                  height: deckSizeMode === 'expanded' ? '78%' : '50%',
-                }
+          customDeckPct !== null
+            ? { flexShrink: 0, height: `${customDeckPct}%` }
+            : deckSizeMode === 'full-deck'
+              ? { flex: '1 1 0%', minHeight: 0 }
+              : deckSizeMode === 'collapsed'
+                ? { flexShrink: 0, height: 'auto' }
+                : {
+                    flexShrink: 0,
+                    height: deckSizeMode === 'expanded' ? '78%' : '50%',
+                  }
         }
       >
-        {/* Deck Navigation Bar: Tabs, 4-Way Multi-Button Size Selector, and 8 Double-Width Voice Selectors */}
+        {/* Deck Navigation Bar: Drag Grip, Track Dropdown, View Tabs, and 4-Way Size Selector */}
         <div className="h-9 shrink-0 bg-[#12151E] border-b border-white/10 px-2 flex items-center justify-between gap-1.5 overflow-x-auto">
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onPointerDown={handleSplitPointerDown}
+              title="Drag vertically to resize Sequencer / Deck split"
+              className="h-7 px-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-400 hover:text-white font-studio-mono text-[11px] leading-none cursor-row-resize touch-none shrink-0 flex items-center"
+            >
+              ⋮⋮
+            </button>
+            <select
+              aria-label="Focused Track"
+              value={focusedTrackIndex}
+              onChange={(e) => setFocusedTrackIndex(Number(e.target.value))}
+              style={{
+                borderColor: focusedTrack.color,
+                color: focusedTrack.color,
+              }}
+              className="h-7 rounded-md bg-[#161A24] border px-2 font-studio-mono text-[10px] font-bold cursor-pointer shrink-0"
+            >
+              {project.tracks.map((trk) => (
+                <option
+                  key={trk.index}
+                  value={trk.index}
+                  className="bg-[#12151E] text-white"
+                >
+                  {trk.index + 1}.{trk.name}
+                </option>
+              ))}
+            </select>
             {MAIN_DECK_TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -1029,7 +1095,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   type="button"
                   onClick={() => {
                     setActiveTab(tab.id);
-                    if (deckSizeMode === 'collapsed') {
+                    if (deckSizeMode === 'collapsed' && customDeckPct === null) {
                       setDeckSizeMode('split');
                     }
                   }}
@@ -1048,7 +1114,6 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               );
             })}
 
-            {/* 4-Way Multi-Button Layout Selector (Direct 1-Click Switch) */}
             <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded-md border border-white/15 shrink-0 font-studio-mono text-[9.5px]">
               {(
                 [
@@ -1058,12 +1123,15 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   { id: 'full-deck', label: '100%', title: '100% Full Deck (Hide Sequencer)' },
                 ] as const
               ).map((m) => {
-                const active = deckSizeMode === m.id;
+                const active = customDeckPct === null && deckSizeMode === m.id;
                 return (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setDeckSizeMode(m.id)}
+                    onClick={() => {
+                      setCustomDeckPct(null);
+                      setDeckSizeMode(m.id);
+                    }}
                     title={m.title}
                     className={`h-6 px-2 rounded font-bold cursor-pointer transition-all ${
                       active
@@ -1077,35 +1145,10 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               })}
             </div>
           </div>
-
-          {/* 8 Double-Width Voice Select Buttons */}
-          <div className="flex items-center gap-1 bg-black/45 p-0.5 rounded-md border border-white/10 shrink-0">
-            {project.tracks.map((trk) => {
-              const isFocused = focusedTrackIndex === trk.index;
-              return (
-                <button
-                  key={trk.index}
-                  type="button"
-                  onClick={() => setFocusedTrackIndex(trk.index)}
-                  title={`Focus ${trk.index + 1}: ${trk.name} in active tab`}
-                  style={{
-                    backgroundColor: isFocused ? trk.color : 'transparent',
-                    borderColor: isFocused ? '#FFFFFF' : `${trk.color}44`,
-                    color: isFocused ? '#000000' : trk.color,
-                  }}
-                  className={`h-6 min-w-[68px] px-2.5 rounded font-studio-mono text-[9.5px] font-bold border transition-all cursor-pointer shrink-0 text-center ${
-                    isFocused ? 'shadow' : 'hover:bg-white/10'
-                  }`}
-                >
-                  {trk.index + 1}.{trk.name}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* Active Deck Tab Content (hidden cleanly when collapsed to Sequencer Focus) */}
-        {deckSizeMode !== 'collapsed' && (
+        {(customDeckPct !== null || deckSizeMode !== 'collapsed') && (
         <div className="flex-1 min-h-0 p-2.5 overflow-hidden">
           {activeTab === 'synth' && (
             <SynthEngineTab
@@ -1200,6 +1243,19 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                 const trk = project.tracks[trackIndex];
                 const midi = trk?.isDrum ? 36 : 60 + project.rootNote;
                 handleTriggerLiveAndRecord(trackIndex, [midi], 0.9);
+              }}
+              onSaveUserSound={(trackIndex, name, category) => {
+                const trk = project.tracks[trackIndex];
+                if (!trk) return;
+                void (async () => {
+                  await saveGrooveboxUserSound({
+                    name,
+                    category,
+                    sourceTrackIndex: trackIndex,
+                    synth: trk.synth,
+                  });
+                  setUserSounds(await listGrooveboxUserSounds());
+                })();
               }}
             />
           )}
@@ -1340,15 +1396,29 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               project={project}
               engine={engine}
               isExpanded={isDeckExpanded}
-              onLaunchTrackClip={(trackIndex, patternId) =>
+              onLaunchTrackClip={async (trackIndex, patternId) => {
+                const currentlyPlaying = engine.isEnginePlaying();
+
                 setProject((prev) => {
                   const nextPerf = { ...prev.performance };
+
+                  if (nextPerf.queuedTrackPatterns[trackIndex] === patternId) {
+                    const queuedTrackPatterns = [...nextPerf.queuedTrackPatterns];
+                    queuedTrackPatterns[trackIndex] = null;
+                    const nextProj = {
+                      ...prev,
+                      performance: { ...nextPerf, queuedTrackPatterns },
+                    };
+                    engine.updateProject(nextProj);
+                    return nextProj;
+                  }
+
                   const isAlreadyActive =
                     nextPerf.activeTrackPatterns[trackIndex] === patternId &&
                     !nextPerf.queuedTrackPatterns[trackIndex];
 
-                  if (isAlreadyActive) {
-                    return {
+                  if (isAlreadyActive && currentlyPlaying) {
+                    const nextProj = {
                       ...prev,
                       tracks: prev.tracks.map((t, i) =>
                         i === trackIndex
@@ -1356,6 +1426,8 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                           : t
                       ),
                     };
+                    engine.updateProject(nextProj);
+                    return nextProj;
                   }
 
                   const unmutedTracks = prev.tracks.map((t, i) =>
@@ -1365,28 +1437,46 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   );
 
                   if (
-                    !isPlaying ||
+                    !currentlyPlaying ||
                     nextPerf.launchQuantize === 'immediate'
                   ) {
                     const activeTrackPatterns = [
                       ...nextPerf.activeTrackPatterns,
                     ];
+                    const queuedTrackPatterns = [
+                      ...nextPerf.queuedTrackPatterns,
+                    ];
                     activeTrackPatterns[trackIndex] = patternId;
-                    return {
+                    queuedTrackPatterns[trackIndex] = null;
+                    const nextProj = {
                       ...prev,
                       tracks: unmutedTracks,
-                      performance: { ...nextPerf, activeTrackPatterns },
+                      performance: {
+                        ...nextPerf,
+                        activeTrackPatterns,
+                        queuedTrackPatterns,
+                      },
                     };
+                    engine.updateProject(nextProj);
+                    return nextProj;
                   }
+
                   const queuedTrackPatterns = [...nextPerf.queuedTrackPatterns];
                   queuedTrackPatterns[trackIndex] = patternId;
-                  return {
+                  const nextProj = {
                     ...prev,
                     tracks: unmutedTracks,
                     performance: { ...nextPerf, queuedTrackPatterns },
                   };
-                })
-              }
+                  engine.updateProject(nextProj);
+                  return nextProj;
+                });
+
+                if (!currentlyPlaying) {
+                  await engine.start();
+                  setIsPlaying(true);
+                }
+              }}
               onLaunchMasterScene={async (patternId) => {
                 setProject((prev) => {
                   const next: GrooveboxProject = {
@@ -1568,6 +1658,139 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         )}
       </div>
       </div>
+
+      {/* 3-Tab Library & Project Drawer (Projects, Synth Presets, Import/Export) */}
+      <GrooveboxLibraryDrawer
+        open={libraryOpen}
+        initialTab={libraryInitialTab}
+        project={project}
+        focusedTrackIndex={focusedTrackIndex}
+        savedProjects={savedProjects}
+        userSounds={userSounds}
+        onClose={() => setLibraryOpen(false)}
+        onRenameProject={(name) => setProject((prev) => ({ ...prev, name }))}
+        onLoadStarterProject={(specId) =>
+          commitProjectChange((prev) => {
+            const next = createStarterProject(specId);
+            return {
+              ...next,
+              globalFx: {
+                ...next.globalFx,
+                masterVolume: prev.globalFx.masterVolume,
+              },
+            };
+          })
+        }
+        onSaveProject={(asNewCopy) =>
+          void (async () => {
+            const id = `gb_proj_${Date.now()}`;
+            const saveName = asNewCopy ? `${project.name} Copy` : project.name;
+            await storage.savePatch(
+              id,
+              `${saveName} (${project.bpm} BPM)`,
+              { ...project, name: saveName }
+            );
+            setSavedProjects(await storage.listPatches());
+          })()
+        }
+        onLoadSavedProject={(rec) =>
+          commitProjectChange((prev) => ({
+            ...rec.payload,
+            globalFx: {
+              ...rec.payload.globalFx,
+              masterVolume: prev.globalFx.masterVolume,
+            },
+          }))
+        }
+        onDeleteSavedProject={(id) =>
+          void (async () => {
+            await storage.deletePatch(id);
+            setSavedProjects(await storage.listPatches());
+          })()
+        }
+        onApplyPresetToTrack={(trackIndex, preset) =>
+          commitProjectChange((prev) => ({
+            ...prev,
+            tracks: prev.tracks.map((t, i) =>
+              i === trackIndex
+                ? {
+                    ...t,
+                    name: preset.name,
+                    presetName: preset.name,
+                    synth: applyPresetItemToSynth(t.synth, preset),
+                  }
+                : t
+            ),
+          }))
+        }
+        onApplyUserSoundToTrack={(trackIndex, sound) =>
+          commitProjectChange((prev) => ({
+            ...prev,
+            tracks: prev.tracks.map((t, i) =>
+              i === trackIndex
+                ? {
+                    ...t,
+                    name: sound.name,
+                    presetName: sound.name,
+                    synth: JSON.parse(JSON.stringify(sound.synth)),
+                  }
+                : t
+            ),
+          }))
+        }
+        onRenameUserSound={(id, nextName) => {
+          void (async () => {
+            await renameGrooveboxUserSound(id, nextName);
+            setUserSounds(await listGrooveboxUserSounds());
+          })();
+        }}
+        onDeleteUserSound={(id) => {
+          void (async () => {
+            await deleteGrooveboxUserSound(id);
+            setUserSounds(await listGrooveboxUserSounds());
+          })();
+        }}
+        onAuditionTrack={(trackIndex) => {
+          const baseNote =
+            trackIndex < 4 ? 36 : 48 + (project.rootNote ?? 0);
+          engine.triggerLiveNote(trackIndex, baseNote, 0.85, 0.28);
+        }}
+        onImportJsonFile={(file) =>
+          void (async () => {
+            try {
+              const env = await storage.importPatchFromFile(file);
+              commitProjectChange(() => env.data);
+              setModalAlert({
+                title: 'Groovebox Project Loaded',
+                message: `Successfully imported "${env.data.name || 'Project'}" (${env.schemaVersion}).`,
+                variant: 'info',
+              });
+            } catch (err) {
+              const isIncompat = err instanceof IncompatiblePatchError;
+              setModalAlert({
+                title: isIncompat
+                  ? 'Incompatible Patch File Rejected'
+                  : 'Import Error',
+                message:
+                  err instanceof Error
+                    ? err.message
+                    : 'Failed to import JSON file.',
+                variant: isIncompat ? 'danger' : 'warning',
+              });
+            }
+          })()
+        }
+        onExportJson={() =>
+          storage.exportPatchToJsonFile(
+            `groovebox-${project.name.toLowerCase().replace(/\s+/g, '-')}.json`,
+            project,
+            project.name
+          )
+        }
+        onExportMasterWav={() => engine.exportRenderedPatternWav()}
+        onExportStemsWav={() => engine.exportAll8StemsWav()}
+        onExportMidi={() => downloadMidiFile(project)}
+      />
 
       {/* Interactive 3-Step First-Launch Coach Marks Walkthrough */}
       {coachStep !== null && (

@@ -18,6 +18,7 @@ import type {
   TrackConfig,
   VoiceMode,
 } from '../../types';
+import type { GrooveboxSoundCategory } from '../../userSoundsStorage';
 
 export interface SynthEngineTabProps {
   project: GrooveboxProject;
@@ -33,6 +34,11 @@ export interface SynthEngineTabProps {
   ) => void;
   onWriteStepPLock: (paramKey: string, val: number) => void;
   onAuditionHit: (trackIndex: number) => void;
+  onSaveUserSound: (
+    trackIndex: number,
+    name: string,
+    category: GrooveboxSoundCategory
+  ) => void;
 }
 
 const WAVEFORMS: OscillatorWave[] = [
@@ -231,14 +237,127 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   onUpdateTrackSynth,
   onWriteStepPLock,
   onAuditionHit,
+  onSaveUserSound,
 }) => {
   const [mutatedSparkle, setMutatedSparkle] = useState(false);
   const [abSnapshot, setAbSnapshot] = useState<ProSynthConfig | null>(null);
   const [isComparingB, setIsComparingB] = useState(false);
+  const [saveSoundOpen, setSaveSoundOpen] = useState(false);
+  const [saveSoundName, setSaveSoundName] = useState('');
+  const [saveSoundCategory, setSaveSoundCategory] =
+    useState<GrooveboxSoundCategory>('Custom');
+  const [saveSuccessToast, setSaveSuccessToast] = useState(false);
+
+  const openSaveSoundModal = () => {
+    const defaultCat: GrooveboxSoundCategory =
+      track.index < 4 ? 'Drum' : track.index === 4 ? 'Bass' : 'Lead';
+    setSaveSoundName(track.presetName || track.name);
+    setSaveSoundCategory(defaultCat);
+    setSaveSoundOpen(true);
+  };
+
+  const saveSoundModal = saveSoundOpen ? (
+    <div
+      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+      onClick={() => setSaveSoundOpen(false)}
+    >
+      <div
+        className="w-full max-w-sm rounded-xl border border-white/15 bg-[#151821] p-4 shadow-2xl space-y-3 text-left"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+          <span className="font-studio-mono text-xs font-bold text-emerald-300">
+            💾 SAVE TO MY SOUNDS (TRK {track.index + 1})
+          </span>
+          <button
+            type="button"
+            onClick={() => setSaveSoundOpen(false)}
+            className="text-xs text-gray-400 hover:text-white cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+        <div>
+          <label className="block font-studio-mono text-[10px] text-gray-400 mb-1">
+            SOUND NAME
+          </label>
+          <input
+            type="text"
+            autoFocus
+            value={saveSoundName}
+            onChange={(e) => setSaveSoundName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && saveSoundName.trim()) {
+                onSaveUserSound(track.index, saveSoundName.trim(), saveSoundCategory);
+                setSaveSoundOpen(false);
+                setSaveSuccessToast(true);
+                window.setTimeout(() => setSaveSuccessToast(false), 1800);
+              }
+            }}
+            className="w-full h-8 rounded-lg bg-black/50 border border-white/15 px-2.5 font-studio-mono text-xs text-white"
+            placeholder="e.g. Warm Sub Bass"
+          />
+        </div>
+        <div>
+          <label className="block font-studio-mono text-[10px] text-gray-400 mb-1">
+            CATEGORY TAG
+          </label>
+          <div className="flex flex-wrap gap-1 font-studio-mono text-[10px]">
+            {(
+              ['Drum', 'Bass', 'Lead', 'Pad', 'Chord', 'FX', 'Custom'] as GrooveboxSoundCategory[]
+            ).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSaveSoundCategory(cat)}
+                className={`px-2 py-1 rounded-full border font-bold cursor-pointer ${
+                  saveSoundCategory === cat
+                    ? 'bg-emerald-400 text-black border-emerald-300'
+                    : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-1 font-studio-mono text-[10px]">
+          <button
+            type="button"
+            onClick={() => setSaveSoundOpen(false)}
+            className="h-8 px-3 rounded-lg bg-white/10 text-gray-200 font-bold cursor-pointer"
+          >
+            CANCEL
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onSaveUserSound(
+                track.index,
+                saveSoundName.trim() || track.name,
+                saveSoundCategory
+              );
+              setSaveSoundOpen(false);
+              setSaveSuccessToast(true);
+              window.setTimeout(() => setSaveSuccessToast(false), 1800);
+            }}
+            className="h-8 px-3.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-black font-bold cursor-pointer"
+          >
+            SAVE SOUND
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   const scopeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cutoffMacroRef = useRef<number>(track.synth.beginnerMacros.cutoff);
 
-  // Live Zero-Crossing Oscilloscope Canvas Renderer (re-binds on mode/layout switches for zero-lag response)
+  useEffect(() => {
+    cutoffMacroRef.current = track.synth.beginnerMacros.cutoff;
+  }, [track.synth.beginnerMacros.cutoff]);
+
+  // Live Zero-Crossing Oscilloscope Canvas Renderer (re-binds only on layout/track color changes for zero-lag response)
   useEffect(() => {
     const canvas = scopeCanvasRef.current;
     if (!canvas) return;
@@ -246,7 +365,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
     if (!ctx2d) return;
 
     let rafId = 0;
-    let buf = new Float32Array(2048);
+    let buf = new Float32Array(256);
 
     const render = (ts: number) => {
       rafId = requestAnimationFrame(render);
@@ -273,9 +392,9 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
       }
 
       // Scan backwards from the tail of the buffer for the most recent rising zero-crossing
-      const drawSamples = 220;
+      const drawSamples = Math.min(128, buf.length);
       const tailStart = Math.max(1, buf.length - drawSamples);
-      const searchFloor = Math.max(1, tailStart - 128);
+      const searchFloor = Math.max(1, tailStart - 64);
       let zeroIdx = tailStart;
       for (let i = tailStart; i >= searchFloor; i--) {
         if (buf[i - 1] < 0 && buf[i] >= 0) {
@@ -293,7 +412,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
           ? buf[zeroIdx + i] || 0
           : Math.sin((i / 28) * Math.PI * 2 + ts * 0.005) *
             0.35 *
-            track.synth.beginnerMacros.cutoff;
+            cutoffMacroRef.current;
         const y = h / 2 - sample * (h * 0.42);
         if (i === 0) ctx2d.moveTo(x, y);
         else ctx2d.lineTo(x, y);
@@ -303,7 +422,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [engine, project.mode, isExpanded, track.color, track.synth.beginnerMacros.cutoff]);
+  }, [engine, project.mode, isExpanded, track.color]);
 
   const handleMacroChange = (
     key: keyof ProSynthConfig['beginnerMacros'],
@@ -411,6 +530,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   if (!isPro) {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+        {saveSoundModal}
         {/* Left: Preset Browser, Live Zero-Crossing Oscilloscope & Waveform + ADSR */}
         <div
           className={`studio-module-synth lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
@@ -511,6 +631,14 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                 }`}
               >
                 A/B
+              </button>
+              <button
+                type="button"
+                onClick={openSaveSoundModal}
+                className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 font-studio-mono text-[10px] font-bold text-emerald-300 cursor-pointer"
+                title="Save current track synth patch to My Sounds"
+              >
+                {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
               </button>
             </div>
           </div>
@@ -978,6 +1106,14 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
               className="px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 font-studio-mono text-[10px] font-bold cursor-pointer"
             >
               🎲 MUTATE
+            </button>
+            <button
+              type="button"
+              onClick={openSaveSoundModal}
+              className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-400/40 font-studio-mono text-[10px] font-bold cursor-pointer"
+              title="Save current track synth patch to My Sounds"
+            >
+              {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
             </button>
           </div>
         </div>
@@ -1815,6 +1951,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
           })}
         </div>
       </div>
+      {saveSoundModal}
     </div>
   );
 };

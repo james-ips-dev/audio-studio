@@ -77,6 +77,84 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
   );
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
+  // Long-click (350ms) Duplicate-Drag & Replace/Switch Conflict Prompt
+  const [dupDrag, setDupDrag] = useState<{
+    srcIdx: number;
+    patternId: string;
+    hoverIdx: number | null;
+  } | null>(null);
+  const [conflictPrompt, setConflictPrompt] = useState<{
+    srcIdx: number;
+    dstIdx: number;
+    srcPatId: string;
+    dstPatId: string;
+  } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const suppressNextClickRef = useRef<boolean>(false);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const dupDragRef = useRef<{
+    srcIdx: number;
+    patternId: string;
+    hoverIdx: number | null;
+  } | null>(null);
+  useEffect(() => {
+    dupDragRef.current = dupDrag;
+  }, [dupDrag]);
+
+  useEffect(() => {
+    const cancelTimer = () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const cur = dupDragRef.current;
+      if (!cur) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const cellEl = el?.closest?.('[data-song-cell-idx]') as HTMLElement | null;
+      const nextHover = cellEl
+        ? Number(cellEl.getAttribute('data-song-cell-idx'))
+        : null;
+      if (nextHover !== cur.hoverIdx) {
+        setDupDrag((prev) => (prev ? { ...prev, hoverIdx: nextHover } : null));
+      }
+    };
+
+    const onPointerUp = () => {
+      cancelTimer();
+      const cur = dupDragRef.current;
+      if (!cur) return;
+      setDupDrag(null);
+      if (cur.hoverIdx === null || cur.hoverIdx === cur.srcIdx) return;
+
+      const dstPat = cells[cur.hoverIdx];
+      if (!dstPat) {
+        const nextCells = [...cells];
+        nextCells[cur.hoverIdx] = cur.patternId;
+        onUpdateSongGrid(rows, nextCells);
+      } else {
+        setConflictPrompt({
+          srcIdx: cur.srcIdx,
+          dstIdx: cur.hoverIdx,
+          srcPatId: cur.patternId,
+          dstPatId: dstPat,
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      cancelTimer();
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [cells, onUpdateSongGrid, rows]);
+
   // Measure the pattern bank cell size so arranging matrix cells are the exact same size
   const bankCellSampleRef = useRef<HTMLDivElement | null>(null);
   const [bankCellSize, setBankCellSize] = useState<{
@@ -151,6 +229,10 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
   };
 
   const handleCellClick = (idx: number) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (!cells[idx]) return;
     const nextCells = [...cells];
     nextCells[idx] = null;
@@ -374,32 +456,59 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
           </div>
         </div>
 
-        {/* 8-Column Song Arrangement Matrix (Cells match exact pixel size of Left Pattern Bank cells) */}
-        <div className="flex-1 min-h-0 overflow-auto studio-thin-scroll flex items-start justify-center py-0.5">
+        {/* 8-Column Song Arrangement Matrix (Expands to fill full right container width) */}
+        <div className="flex-1 min-h-0 overflow-auto studio-thin-scroll py-0.5 relative">
           <div
+            ref={gridRef}
             style={
               bankCellSize
-                ? {
-                    gridTemplateColumns: `repeat(${COLS}, ${bankCellSize.w}px)`,
-                    gridAutoRows: `${bankCellSize.h}px`,
-                  }
-                : undefined
+                ? { gridAutoRows: `${Math.max(52, bankCellSize.h)}px` }
+                : { gridAutoRows: '56px' }
             }
-            className={`grid gap-1.5 ${
-              bankCellSize ? '' : 'w-full grid-cols-8'
-            }`}
+            className="grid w-full grid-cols-8 gap-1.5"
           >
             {cells.map((patId, idx) => {
               const meta = patId ? PATTERN_DESCRIPTIONS[patId] : null;
               const isPlayingThisCell = playingCellIdx === idx;
               const isDragTarget = dragOverIdx === idx;
+              const isDupSource = dupDrag?.srcIdx === idx;
+              const isDupHover =
+                dupDrag !== null &&
+                dupDrag.hoverIdx === idx &&
+                dupDrag.srcIdx !== idx;
 
               return (
                 <div
                   key={idx}
-                  draggable={Boolean(patId)}
+                  data-song-cell-idx={idx}
+                  draggable={Boolean(patId) && dupDrag === null}
+                  onPointerDown={() => {
+                    if (!patId) return;
+                    if (longPressTimerRef.current !== null) {
+                      window.clearTimeout(longPressTimerRef.current);
+                    }
+                    longPressTimerRef.current = window.setTimeout(() => {
+                      longPressTimerRef.current = null;
+                      suppressNextClickRef.current = true;
+                      setDupDrag({
+                        srcIdx: idx,
+                        patternId: patId,
+                        hoverIdx: idx,
+                      });
+                    }, 350);
+                  }}
+                  onPointerUp={() => {
+                    if (longPressTimerRef.current !== null) {
+                      window.clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                    }
+                  }}
                   onDragStart={(e) => {
-                    if (!patId) {
+                    if (longPressTimerRef.current !== null) {
+                      window.clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                    }
+                    if (!patId || dupDragRef.current) {
                       e.preventDefault();
                       return;
                     }
@@ -424,61 +533,126 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
                   onDrop={(e) => handleDropOnCell(e, idx)}
                   onClick={() => handleCellClick(idx)}
                   style={{
-                    borderColor: isPlayingThisCell
-                      ? '#FFFFFF'
-                      : isDragTarget
-                        ? '#38BDF8'
+                    borderColor: isDupHover
+                      ? '#34D399'
+                      : isDupSource
+                        ? '#FACC15'
+                        : isPlayingThisCell
+                          ? '#FFFFFF'
+                          : isDragTarget
+                            ? '#38BDF8'
+                            : meta
+                              ? meta.color
+                              : 'rgba(255,255,255,0.12)',
+                    backgroundColor: isDupHover
+                      ? 'rgba(52,211,153,0.24)'
+                      : isPlayingThisCell && meta
+                        ? `${meta.color}55`
                         : meta
-                          ? meta.color
-                          : 'rgba(255,255,255,0.12)',
-                    backgroundColor: isPlayingThisCell && meta
-                      ? `${meta.color}55`
-                      : meta
-                        ? `${meta.color}24`
-                        : isDragTarget
-                          ? 'rgba(56,189,248,0.18)'
-                          : 'rgba(0,0,0,0.28)',
+                          ? `${meta.color}24`
+                          : isDragTarget
+                            ? 'rgba(56,189,248,0.18)'
+                            : 'rgba(0,0,0,0.28)',
                   }}
                   title={
                     patId
-                      ? `Slot ${idx + 1}: ${patId} (${meta?.name ?? ''}) — Click to remove, or drag to move/swap`
+                      ? `Slot ${idx + 1}: ${patId} (${meta?.name ?? ''}) — Click to remove • Drag to move • Long-click to duplicate`
                       : `Slot ${idx + 1} (Empty) — Drop a pattern here`
                   }
                   className={`rounded-lg border p-1.5 flex flex-col justify-between transition-colors select-none overflow-hidden ${
                     patId ? 'cursor-pointer hover:brightness-110' : 'cursor-default'
-                  } ${isPlayingThisCell ? 'song-cell-playing-glow' : ''}`}
+                  } ${isPlayingThisCell ? 'song-cell-playing-glow' : ''} ${
+                    isDupSource ? 'ring-2 ring-amber-400 animate-pulse' : ''
+                  } ${isDupHover ? 'ring-2 ring-emerald-400' : ''}`}
                 >
-                  <div className="flex items-center justify-between font-studio-mono text-[8px]">
-                    <span className="text-gray-400">#{idx + 1}</span>
-                    {isPlayingThisCell && (
-                      <span className="font-bold text-white">▶</span>
-                    )}
-                  </div>
-
                   {patId ? (
-                    <div className="min-w-0">
-                      <div
-                        style={{
-                          color: isPlayingThisCell ? '#FFFFFF' : meta?.color,
-                        }}
-                        className="font-studio-mono text-[11px] font-bold leading-none"
-                      >
-                        {patId}
+                    <>
+                      <div className="flex items-center justify-between gap-1 font-studio-mono">
+                        <span
+                          style={{
+                            color: isPlayingThisCell ? '#FFFFFF' : meta?.color,
+                          }}
+                          className="text-[11px] font-bold leading-none"
+                        >
+                          {patId}
+                        </span>
+                        <span className="text-[8px] text-gray-400">
+                          {isPlayingThisCell ? '▶' : `#${idx + 1}`}
+                        </span>
                       </div>
-                      <div className="font-studio-mono text-[8.5px] font-bold text-gray-200 truncate mt-0.5">
-                        {meta?.name}
+                      <div className="font-studio-mono text-[9px] font-bold text-gray-200 truncate">
+                        {meta?.name ?? patId}
                       </div>
-                    </div>
+                    </>
                   ) : (
-                    <div className="font-studio-mono text-[8px] text-gray-600 text-center my-auto">
-                      EMPTY
-                    </div>
+                    <>
+                      <div className="flex items-center justify-between font-studio-mono text-[8px]">
+                        <span className="text-gray-500">#{idx + 1}</span>
+                      </div>
+                      <div className="font-studio-mono text-[8px] text-gray-600 text-center my-auto">
+                        EMPTY
+                      </div>
+                    </>
                   )}
                 </div>
               );
             })}
           </div>
         </div>
+
+        {/* Occupied Cell Duplicate Conflict Prompt: Replace vs Switch */}
+        {conflictPrompt && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
+            onClick={() => setConflictPrompt(null)}
+          >
+            <div
+              className="w-full max-w-sm rounded-xl border border-white/15 bg-[#12151E] p-4 shadow-2xl font-studio-mono"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="text-xs font-bold text-white mb-1.5">
+                Slot #{conflictPrompt.dstIdx + 1} is already occupied ({conflictPrompt.dstPatId})
+              </div>
+              <p className="text-[11px] text-gray-300 mb-4">
+                Duplicate <strong className="text-emerald-300">{conflictPrompt.srcPatId}</strong> from #{conflictPrompt.srcIdx + 1}: choose whether to replace #{conflictPrompt.dstIdx + 1} or switch both slots.
+              </p>
+              <div className="flex items-center justify-end gap-2 text-[10.5px]">
+                <button
+                  type="button"
+                  onClick={() => setConflictPrompt(null)}
+                  className="px-3 py-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-gray-300 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextCells = [...cells];
+                    nextCells[conflictPrompt.dstIdx] = conflictPrompt.srcPatId;
+                    onUpdateSongGrid(rows, nextCells);
+                    setConflictPrompt(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-bold cursor-pointer"
+                >
+                  REPLACE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextCells = [...cells];
+                    nextCells[conflictPrompt.dstIdx] = conflictPrompt.srcPatId;
+                    nextCells[conflictPrompt.srcIdx] = conflictPrompt.dstPatId;
+                    onUpdateSongGrid(rows, nextCells);
+                    setConflictPrompt(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-black font-bold cursor-pointer"
+                >
+                  SWITCH
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Bottom Bar: Saved Songs Inside Project */}
         {savedSongs.length > 0 && (

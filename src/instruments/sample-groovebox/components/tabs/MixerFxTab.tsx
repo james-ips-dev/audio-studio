@@ -379,34 +379,41 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
               const enabled = Boolean(unit?.enabled);
               const selected = selectedFxType === fx.type;
               return (
-                <div key={fx.type} className="flex items-center">
+                <div
+                  key={fx.type}
+                  style={{
+                    borderColor: selected ? fx.color : 'rgba(255,255,255,0.1)',
+                    backgroundColor: enabled
+                      ? `${fx.color}28`
+                      : 'rgba(255,255,255,0.04)',
+                  }}
+                  className="h-6 px-1.5 rounded border flex items-center gap-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onToggleInsertFx(focusedTrack.index, fx.type)}
+                    title={enabled ? 'Disable effect' : 'Enable effect'}
+                    className="w-3.5 h-3.5 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full border border-black/50 transition-colors ${
+                        enabled
+                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]'
+                          : 'bg-rose-500'
+                      }`}
+                    />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSelectedFxType(fx.type)}
                     onDoubleClick={() =>
                       onToggleInsertFx(focusedTrack.index, fx.type)
                     }
-                    style={{
-                      borderColor: selected ? fx.color : 'rgba(255,255,255,0.1)',
-                      backgroundColor: enabled ? `${fx.color}33` : 'rgba(255,255,255,0.04)',
-                    }}
-                    className={`h-6 px-1.5 rounded-l border font-bold cursor-pointer ${
-                      enabled ? 'text-white' : 'text-gray-400'
+                    className={`h-full font-bold cursor-pointer ${
+                      enabled ? 'text-white' : 'text-gray-400 hover:text-gray-200'
                     }`}
                   >
                     {fx.short}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleInsertFx(focusedTrack.index, fx.type)}
-                    className={`h-6 px-1 rounded-r border-y border-r border-white/10 font-bold cursor-pointer ${
-                      enabled
-                        ? 'bg-emerald-400 text-black'
-                        : 'bg-black/50 text-gray-500'
-                    }`}
-                    title="Enable/Bypass FX"
-                  >
-                    {enabled ? 'ON' : '○'}
                   </button>
                 </div>
               );

@@ -19,7 +19,7 @@ export interface PerformanceTabProps {
   project: GrooveboxProject;
   engine: GrooveboxAudioEngine;
   isExpanded?: boolean;
-  onLaunchTrackClip: (trackIndex: number, patternId: string) => void;
+  onLaunchTrackClip: (trackIndex: number, patternId: string) => void | Promise<void>;
   onLaunchMasterScene: (patternId: string) => void | Promise<void>;
   onUpdatePerformance: (
     updater: (
@@ -232,7 +232,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
     setPerfKaossTargets(next);
   };
 
-  const rawSceneCount = perf.sceneCount ?? (isPro ? 8 : 4);
+  const rawSceneCount = perf.sceneCount ?? 8;
   const effectiveSceneCount: 4 | 8 | 12 | 16 = isPro
     ? rawSceneCount < 8
       ? 8
@@ -346,13 +346,15 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                   <button
                     key={trk.index}
                     type="button"
-                    onClick={() => onLaunchTrackClip(trk.index, patId)}
+                    onClick={() => void onLaunchTrackClip(trk.index, patId)}
                     title={
                       isActive
                         ? trk.mixer.mute
                           ? 'Click active pad to unmute track'
                           : 'Click active pad to mute track'
-                        : `Launch ${trk.name} ${patId}`
+                        : isQueued
+                          ? 'Queued for next bar — click to cancel'
+                          : `Launch ${trk.name} ${patId}`
                     }
                     style={{
                       backgroundColor: isActiveMuted
@@ -360,11 +362,11 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                         : isActive
                           ? trk.color
                           : isQueued
-                            ? `${trk.color}55`
+                            ? `${trk.color}70`
                             : 'rgba(255,255,255,0.05)',
                       borderColor: isActiveMuted
                         ? '#F43F5E'
-                        : isActive
+                        : isActive || isQueued
                           ? '#FFFFFF'
                           : `${trk.color}44`,
                     }}

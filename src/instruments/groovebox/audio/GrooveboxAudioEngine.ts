@@ -602,8 +602,8 @@ export class GrooveboxAudioEngine {
     limiter.release.value = 0.05;
 
     const analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.2;
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0;
 
     comp.connect(tiltLow);
     tiltLow.connect(tiltHigh);

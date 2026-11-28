@@ -7,7 +7,7 @@
  * - Switches automatically between Folded Scale Piano Roll and Named Slice Chop Roll.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getScaleNotes,
   midiToNoteName,
@@ -62,7 +62,140 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   const seq = pat.tracks[focusedTrack.index];
   const barOffset = visibleBar * 16;
 
-  const dragTieRef = useRef<{ stepIdx: number; midi: number } | null>(null);
+  interface PianoRollGesture {
+    trackIndex: number;
+    originStep: number;
+    currentStep: number;
+    midi: number;
+    paintState: boolean;
+    mode: 'tie' | 'paint';
+    colNotes: Record<number, number>;
+    singleNoteRow: boolean;
+  }
+  const [prGesture, setPrGesture] = useState<PianoRollGesture | null>(null);
+  const prGestureRef = useRef<PianoRollGesture | null>(null);
+  const updateCbRef = useRef(onUpdateStepData);
+  useEffect(() => {
+    updateCbRef.current = onUpdateStepData;
+  }, [onUpdateStepData]);
+
+  useEffect(() => {
+    const commitPrGesture = () => {
+      const g = prGestureRef.current;
+      if (!g) return;
+      prGestureRef.current = null;
+      setPrGesture(null);
+
+      const update = updateCbRef.current;
+      if (g.mode === 'tie') {
+        if (g.paintState) {
+          const dur = Math.max(1, g.currentStep - g.originStep + 1);
+          update(g.trackIndex, g.originStep, (prev) => ({
+            ...prev,
+            active: true,
+            notes: g.singleNoteRow
+              ? [
+                  {
+                    midiNote: g.midi,
+                    velocity: prev.velocity,
+                    durationSteps: dur,
+                    glide: false,
+                  },
+                ]
+              : [
+                  ...(prev.active
+                    ? prev.notes.filter((n) => n.midiNote !== g.midi)
+                    : []),
+                  {
+                    midiNote: g.midi,
+                    velocity: prev.velocity,
+                    durationSteps: dur,
+                    glide: false,
+                  },
+                ],
+          }));
+        } else {
+          update(g.trackIndex, g.originStep, (prev) => {
+            const remaining = prev.notes.filter((n) => n.midiNote !== g.midi);
+            return {
+              ...prev,
+              active: remaining.length > 0,
+              notes:
+                remaining.length > 0
+                  ? remaining
+                  : [
+                      {
+                        midiNote: g.midi,
+                        velocity: prev.velocity,
+                        durationSteps: 1,
+                        glide: false,
+                      },
+                    ],
+            };
+          });
+        }
+      } else {
+        const lo = Math.min(g.originStep, g.currentStep);
+        const hi = Math.max(g.originStep, g.currentStep);
+        for (let s = lo; s <= hi; s++) {
+          const targetMidi = g.colNotes[s] ?? g.midi;
+          update(g.trackIndex, s, (prev) => {
+            if (!g.paintState) {
+              const remaining = prev.notes.filter(
+                (n) => n.midiNote !== targetMidi
+              );
+              return {
+                ...prev,
+                active: remaining.length > 0,
+                notes:
+                  remaining.length > 0
+                    ? remaining
+                    : [
+                        {
+                          midiNote: targetMidi,
+                          velocity: prev.velocity,
+                          durationSteps: 1,
+                          glide: false,
+                        },
+                      ],
+              };
+            }
+            return {
+              ...prev,
+              active: true,
+              notes: g.singleNoteRow
+                ? [
+                    {
+                      midiNote: targetMidi,
+                      velocity: prev.velocity,
+                      durationSteps: 1,
+                      glide: false,
+                    },
+                  ]
+                : [
+                    ...(prev.active
+                      ? prev.notes.filter((n) => n.midiNote !== targetMidi)
+                      : []),
+                    {
+                      midiNote: targetMidi,
+                      velocity: prev.velocity,
+                      durationSteps: 1,
+                      glide: false,
+                    },
+                  ],
+            };
+          });
+        }
+      }
+    };
+
+    window.addEventListener('pointerup', commitPrGesture);
+    window.addEventListener('pointercancel', commitPrGesture);
+    return () => {
+      window.removeEventListener('pointerup', commitPrGesture);
+      window.removeEventListener('pointercancel', commitPrGesture);
+    };
+  }, []);
   const velLaneRef = useRef<HTMLDivElement | null>(null);
   const velPaintingRef = useRef<{ active: boolean; lastCol: number }>({
     active: false,
@@ -115,12 +248,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   };
 
   return (
-    <div
-      className="h-full w-full rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2 flex flex-col gap-1.5 overflow-hidden"
-      onPointerUp={() => {
-        dragTieRef.current = null;
-      }}
-    >
+    <div className="h-full w-full rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2 flex flex-col gap-1.5 overflow-hidden">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-1 font-studio-mono text-[9.5px] shrink-0">
         <div className="flex items-center gap-2">
@@ -194,7 +322,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               {Array.from({ length: 16 }, (_, col) => {
                 const stepIdx = barOffset + col;
                 const st = seq.steps[stepIdx];
-                const matchingNote = st?.active
+                const rawMatching = st?.active
                   ? st.notes.find((n) => n.midiNote === row.midi)
                   : undefined;
 
@@ -210,86 +338,79 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                   }
                 }
 
+                let showActive = Boolean(rawMatching);
+                if (prGesture && prGesture.trackIndex === focusedTrack.index) {
+                  if (prGesture.mode === 'paint') {
+                    const lo = Math.min(prGesture.originStep, prGesture.currentStep);
+                    const hi = Math.max(prGesture.originStep, prGesture.currentStep);
+                    if (stepIdx >= lo && stepIdx <= hi) {
+                      const targetMidi = prGesture.colNotes[stepIdx] ?? prGesture.midi;
+                      if (prGesture.paintState) {
+                        if (targetMidi === row.midi) showActive = true;
+                        else if (prGesture.singleNoteRow) showActive = false;
+                      } else if (targetMidi === row.midi) {
+                        showActive = false;
+                        isCoveredTie = false;
+                      }
+                    }
+                  } else if (prGesture.midi === row.midi) {
+                    if (prGesture.paintState) {
+                      const hi = Math.max(prGesture.originStep, prGesture.currentStep);
+                      if (stepIdx === prGesture.originStep) showActive = true;
+                      else if (stepIdx > prGesture.originStep && stepIdx <= hi)
+                        isCoveredTie = true;
+                    } else if (stepIdx === prGesture.originStep) {
+                      showActive = false;
+                    }
+                  }
+                }
+
                 const isHead = isPlaying && playStep === stepIdx;
 
                 return (
                   <button
                     key={col}
                     type="button"
-                    onPointerDown={() => {
-                      if (matchingNote) {
-                        onUpdateStepData(focusedTrack.index, stepIdx, (prev) => {
-                          const remaining = prev.notes.filter(
-                            (n) => n.midiNote !== row.midi
-                          );
-                          return {
-                            ...prev,
-                            active: remaining.length > 0,
-                            notes:
-                              remaining.length > 0
-                                ? remaining
-                                : [
-                                    {
-                                      midiNote: row.midi,
-                                      velocity: prev.velocity,
-                                      durationSteps: 1,
-                                      glide: false,
-                                    },
-                                  ],
-                          };
-                        });
-                      } else {
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      const nextPaint = !rawMatching;
+                      if (nextPaint) {
                         onPreviewNote(focusedTrack.index, row.midi, 0.88);
-                        dragTieRef.current = { stepIdx, midi: row.midi };
-                        onUpdateStepData(focusedTrack.index, stepIdx, (prev) => ({
-                          ...prev,
-                          active: true,
-                          notes: isSliceMode || focusedTrack.isDrum
-                            ? [
-                                {
-                                  midiNote: row.midi,
-                                  velocity: prev.velocity,
-                                  durationSteps: 1,
-                                  glide: false,
-                                },
-                              ]
-                            : [
-                                ...(prev.active ? prev.notes : []),
-                                {
-                                  midiNote: row.midi,
-                                  velocity: prev.velocity,
-                                  durationSteps: 1,
-                                  glide: false,
-                                },
-                              ],
-                        }));
                       }
+                      const g: PianoRollGesture = {
+                        trackIndex: focusedTrack.index,
+                        originStep: stepIdx,
+                        currentStep: stepIdx,
+                        midi: row.midi,
+                        paintState: nextPaint,
+                        mode: dragExtendMode ? 'tie' : 'paint',
+                        colNotes: { [stepIdx]: row.midi },
+                        singleNoteRow: isSliceMode || focusedTrack.isDrum,
+                      };
+                      prGestureRef.current = g;
+                      setPrGesture(g);
                     }}
                     onPointerEnter={() => {
-                      const d = dragTieRef.current;
-                      if (
-                        d &&
-                        dragExtendMode &&
-                        d.midi === row.midi &&
-                        stepIdx >= d.stepIdx
-                      ) {
-                        const dur = Math.max(1, stepIdx - d.stepIdx + 1);
-                        onUpdateStepData(
-                          focusedTrack.index,
-                          d.stepIdx,
-                          (prev) => ({
-                            ...prev,
-                            notes: prev.notes.map((n) =>
-                              n.midiNote === row.midi
-                                ? { ...n, durationSteps: dur }
-                                : n
-                            ),
-                          })
-                        );
+                      const g = prGestureRef.current;
+                      if (!g || g.trackIndex !== focusedTrack.index) return;
+                      if (g.mode === 'tie') {
+                        if (g.midi === row.midi && g.currentStep !== stepIdx) {
+                          const next = { ...g, currentStep: stepIdx };
+                          prGestureRef.current = next;
+                          setPrGesture(next);
+                        }
+                      } else {
+                        const next: PianoRollGesture = {
+                          ...g,
+                          currentStep: stepIdx,
+                          colNotes: { ...g.colNotes, [stepIdx]: row.midi },
+                        };
+                        prGestureRef.current = next;
+                        setPrGesture(next);
                       }
                     }}
                     style={{
-                      backgroundColor: matchingNote
+                      backgroundColor: showActive
                         ? focusedTrack.color
                         : isCoveredTie
                           ? `${focusedTrack.color}66`
@@ -298,7 +419,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                             : '#0F131D',
                       borderColor: isHead ? '#FFFFFF' : 'rgba(255,255,255,0.05)',
                     }}
-                    className="h-full rounded-xs border cursor-pointer"
+                    className="h-full rounded-xs border cursor-pointer touch-none"
                   />
                 );
               })}
