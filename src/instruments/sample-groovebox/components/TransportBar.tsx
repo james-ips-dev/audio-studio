@@ -1,0 +1,499 @@
+/**
+ * src/instruments/sample-groovebox/components/TransportBar.tsx
+ *
+ * Top HUD Transport Bar maintaining 100% visual & ergonomic parity with Groovebox v4,
+ * adding 1-click access to the unified 3-tab `LibraryProjectDrawer` and Live Resampler.
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  GROOVE_TEMPLATES,
+  PATTERN_BANK_IDS,
+  ROOT_NOTE_NAMES,
+  SCALE_DEFINITIONS,
+} from '../presets/factoryProjects';
+import type {
+  AppMode,
+  RecordMode,
+  SamplerGrooveboxProject,
+} from '../types';
+import type { LibraryDrawerTab } from './LibraryProjectDrawer';
+
+export interface TransportBarProps {
+  project: SamplerGrooveboxProject;
+  isPlaying: boolean;
+  isRecording: boolean;
+  recordMode: RecordMode;
+  isWavRecording: boolean;
+  isResamplingToTrack: boolean;
+  pLockLatch: boolean;
+  selectedStep: { trackIndex: number; stepIndex: number } | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  midiInputs: string[];
+  onConnectMidi: () => void;
+  onTogglePlay: () => void;
+  onToggleRecord: () => void;
+  onRecordModeChange: (mode: RecordMode) => void;
+  onNewProject: () => void;
+  onPanic: () => void;
+  onToggleWavRecord: () => void;
+  onToggleResampleToLibrary: () => void;
+  onTogglePLockLatch: () => void;
+  onModeChange: (mode: AppMode) => void;
+  onBpmChange: (bpm: number) => void;
+  onGrooveChange: (template: string, swing: number) => void;
+  onKeyScaleChange: (rootNote: number, scaleName: string) => void;
+  onPatternSelect: (patternId: string) => void;
+  onClonePattern: () => void;
+  onToggleEco: () => void;
+  onToggleSafeLock: () => void;
+  onMasterVolumeChange: (val: number) => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onOpenLibraryDrawer: (tab?: LibraryDrawerTab) => void;
+}
+
+export const TransportBar: React.FC<TransportBarProps> = ({
+  project,
+  isPlaying,
+  isRecording,
+  recordMode,
+  isWavRecording,
+  isResamplingToTrack,
+  pLockLatch,
+  selectedStep,
+  canUndo,
+  canRedo,
+  midiInputs,
+  onConnectMidi,
+  onTogglePlay,
+  onToggleRecord,
+  onRecordModeChange,
+  onNewProject,
+  onPanic,
+  onToggleWavRecord,
+  onToggleResampleToLibrary,
+  onTogglePLockLatch,
+  onModeChange,
+  onBpmChange,
+  onGrooveChange,
+  onKeyScaleChange,
+  onPatternSelect,
+  onClonePattern,
+  onToggleEco,
+  onToggleSafeLock,
+  onMasterVolumeChange,
+  onUndo,
+  onRedo,
+  onOpenLibraryDrawer,
+}) => {
+  const [patternPopoverOpen, setPatternPopoverOpen] = useState(false);
+  const [safeHoldProgress, setSafeHoldProgress] = useState(0);
+  const tapTimesRef = useRef<number[]>([]);
+  const safeHoldTimerRef = useRef<number | null>(null);
+
+  const handleTapTempo = () => {
+    const now = performance.now();
+    const taps = tapTimesRef.current.filter((t) => now - t < 2500);
+    taps.push(now);
+    tapTimesRef.current = taps;
+    if (taps.length >= 2) {
+      let sum = 0;
+      for (let i = 1; i < taps.length; i++) sum += taps[i] - taps[i - 1];
+      const avgMs = sum / (taps.length - 1);
+      onBpmChange(Math.min(240, Math.max(40, Math.round(60000 / avgMs))));
+    }
+  };
+
+  const startSafeHold = () => {
+    if (!project.safeLockEnabled) {
+      onToggleSafeLock();
+      return;
+    }
+    const start = performance.now();
+    safeHoldTimerRef.current = window.setInterval(() => {
+      const elapsed = performance.now() - start;
+      setSafeHoldProgress(Math.min(100, (elapsed / 3000) * 100));
+      if (elapsed >= 3000) {
+        if (safeHoldTimerRef.current !== null) {
+          window.clearInterval(safeHoldTimerRef.current);
+          safeHoldTimerRef.current = null;
+        }
+        setSafeHoldProgress(0);
+        onToggleSafeLock();
+      }
+    }, 50);
+  };
+
+  const cancelSafeHold = () => {
+    if (safeHoldTimerRef.current !== null) {
+      window.clearInterval(safeHoldTimerRef.current);
+      safeHoldTimerRef.current = null;
+    }
+    setSafeHoldProgress(0);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (safeHoldTimerRef.current !== null) {
+        window.clearInterval(safeHoldTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isPro = project.mode === 'pro';
+
+  return (
+    <header className="h-10 shrink-0 border-b border-white/10 bg-[#12151E] px-2.5 flex items-center justify-between gap-1.5 relative z-30 overflow-x-auto">
+      {/* Left Cluster: Transport, Overdub, Panic, P-Lock, BPM, Swing, Key & Pattern */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={onTogglePlay}
+          className={`box-border h-7 px-3 rounded-md font-studio-mono text-[10px] font-bold tracking-wider leading-none transition-all cursor-pointer flex items-center gap-1 ${
+            isPlaying
+              ? 'bg-emerald-400 text-black shadow-[0_0_12px_rgba(52,211,153,0.5)]'
+              : 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+          }`}
+        >
+          <span>{isPlaying ? '■ STOP' : '▶ PLAY'}</span>
+        </button>
+
+        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-7 overflow-hidden">
+          <button
+            type="button"
+            onClick={onToggleRecord}
+            title="Overdub Live Note & Motion Recording (Shortcut: R)"
+            className={`h-full px-2 font-studio-mono text-[10px] font-bold leading-none transition-all cursor-pointer flex items-center ${
+              isRecording
+                ? 'bg-rose-500 text-black shadow-[0_0_12px_rgba(244,63,94,0.6)]'
+                : 'bg-white/5 hover:bg-white/10 text-gray-300'
+            }`}
+          >
+            ● REC
+          </button>
+          <select
+            aria-label="Record Target Mode"
+            value={recordMode}
+            onChange={(e) => onRecordModeChange(e.target.value as RecordMode)}
+            className="h-full px-1 font-studio-mono text-[9.5px] font-bold border-l border-white/10 cursor-pointer"
+          >
+            <option value="both">ALL</option>
+            <option value="notes">NOTES</option>
+            <option value="motion">MOTION</option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={onPanic}
+          title="All Notes & Samples Off (!PANIC)"
+          className="h-7 px-2 rounded-md bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 font-studio-mono text-[9.5px] font-bold cursor-pointer"
+        >
+          !PANIC
+        </button>
+
+        <button
+          type="button"
+          onClick={onTogglePLockLatch}
+          title="Latch Step Parameter Locks (Lock pitch, slice, filter, start offset per step)"
+          className={`h-7 px-2 rounded-md font-studio-mono text-[9.5px] font-bold border transition-all cursor-pointer ${
+            pLockLatch
+              ? 'bg-amber-400 text-black border-amber-300 shadow'
+              : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10'
+          }`}
+        >
+          🔒 P-LOCK{selectedStep ? ` (${selectedStep.stepIndex + 1})` : ''}
+        </button>
+
+        {/* BPM + Tap */}
+        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 px-1.5 gap-1 font-studio-mono text-[10px]">
+          <span className="text-gray-400">BPM</span>
+          <input
+            type="number"
+            min={40}
+            max={240}
+            value={project.bpm}
+            onChange={(e) =>
+              onBpmChange(Math.max(40, Math.min(240, Number(e.target.value) || 120)))
+            }
+            className="w-11 bg-transparent text-emerald-300 font-bold text-center focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={handleTapTempo}
+            className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[9px] font-bold text-gray-200 cursor-pointer"
+          >
+            TAP
+          </button>
+        </div>
+
+        {/* Groove / Swing */}
+        <select
+          aria-label="Groove Swing Template"
+          value={project.grooveTemplate}
+          onChange={(e) => {
+            const tpl = e.target.value;
+            const sw = GROOVE_TEMPLATES[tpl]?.swing ?? 0;
+            onGrooveChange(tpl, sw);
+          }}
+          className="h-7 rounded-md border border-white/10 px-1.5 font-studio-mono text-[9.5px] font-bold cursor-pointer"
+        >
+          {Object.entries(GROOVE_TEMPLATES).map(([id, g]) => (
+            <option key={id} value={id}>
+              {g.label}
+            </option>
+          ))}
+        </select>
+
+        {/* Key & Scale */}
+        <div className="hidden xl:flex items-center bg-black/45 rounded-md border border-white/10 h-7 px-1 gap-1 font-studio-mono text-[9.5px]">
+          <select
+            aria-label="Root Note"
+            value={project.rootNote}
+            onChange={(e) =>
+              onKeyScaleChange(Number(e.target.value), project.scaleName)
+            }
+            className="h-6 rounded px-1 font-bold cursor-pointer"
+          >
+            {ROOT_NOTE_NAMES.map((n, i) => (
+              <option key={n} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Musical Scale"
+            value={project.scaleName}
+            onChange={(e) =>
+              onKeyScaleChange(project.rootNote, e.target.value)
+            }
+            className="h-6 rounded px-1 font-bold cursor-pointer"
+          >
+            {Object.keys(SCALE_DEFINITIONS).map((sc) => (
+              <option key={sc} value={sc}>
+                {sc}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Pattern Selector + Clone */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setPatternPopoverOpen((v) => !v)}
+            className="h-7 px-2.5 rounded-md bg-[#1C202C] hover:bg-[#252B3B] border border-emerald-400/40 font-studio-mono text-[10px] font-bold text-emerald-300 cursor-pointer flex items-center gap-1"
+          >
+            <span>PAT {project.activePatternId}</span>
+            <span className="text-[8px]">▼</span>
+          </button>
+
+          {patternPopoverOpen && (
+            <div className="absolute left-0 top-8 z-40 w-56 rounded-xl border border-white/15 bg-[#151821] p-2.5 shadow-2xl">
+              <div className="flex items-center justify-between mb-1.5 font-studio-mono text-[9.5px]">
+                <span className="text-gray-400 font-bold">16 PATTERNS</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClonePattern();
+                    setPatternPopoverOpen(false);
+                  }}
+                  className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40 font-bold cursor-pointer"
+                >
+                  CLONE → NEXT
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1 font-studio-mono text-[10px]">
+                {PATTERN_BANK_IDS.map((pid) => (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => {
+                      onPatternSelect(pid);
+                      setPatternPopoverOpen(false);
+                    }}
+                    className={`h-7 rounded font-bold cursor-pointer border ${
+                      project.activePatternId === pid
+                        ? 'bg-emerald-400 text-black border-emerald-300'
+                        : 'bg-black/40 text-gray-300 border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    {pid}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Right Cluster: Beginner/Pro, Eco, Safe, Undo/Redo, Resample, Library Drawer & Master Vol */}
+      <div className="flex items-center gap-1.5 shrink-0 font-studio-mono text-[9.5px]">
+        {/* Beginner / Pro Dual-Persona Switch */}
+        <div className="flex items-center bg-black/50 p-0.5 rounded-md border border-white/15">
+          <button
+            type="button"
+            onClick={() => onModeChange('beginner')}
+            className={`h-6 px-2 rounded font-bold cursor-pointer ${
+              !isPro ? 'bg-emerald-400 text-black' : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            EASY
+          </button>
+          <button
+            type="button"
+            onClick={() => onModeChange('pro')}
+            className={`h-6 px-2 rounded font-bold cursor-pointer ${
+              isPro ? 'bg-sky-400 text-black' : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            PRO
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleEco}
+          title="Tablet Eco Mode (Low-CPU Reverb, Polyphony Cap & Relaxed Lookahead)"
+          className={`h-7 px-2 rounded-md border font-bold cursor-pointer ${
+            project.ecoMode
+              ? 'bg-lime-400 text-black border-lime-300'
+              : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
+          }`}
+        >
+          🍃 ECO
+        </button>
+
+        <button
+          type="button"
+          onPointerDown={startSafeHold}
+          onPointerUp={cancelSafeHold}
+          onPointerLeave={cancelSafeHold}
+          title={
+            project.safeLockEnabled
+              ? 'Hold 3 seconds to unlock Safe Mode'
+              : 'Enable Kid/Stage Safe Lock'
+          }
+          className={`relative h-7 px-2 rounded-md border font-bold overflow-hidden cursor-pointer ${
+            project.safeLockEnabled
+              ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+              : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
+          }`}
+        >
+          {safeHoldProgress > 0 && (
+            <span
+              className="absolute inset-y-0 left-0 bg-amber-400/40"
+              style={{ width: `${safeHoldProgress}%` }}
+            />
+          )}
+          <span className="relative z-10">
+            {project.safeLockEnabled ? '🔒 SAFE' : '🔓'}
+          </span>
+        </button>
+
+        {/* Undo / Redo */}
+        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 overflow-hidden">
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={onUndo}
+            title="Undo (Ctrl+Z)"
+            className="h-full px-2 font-bold disabled:opacity-35 hover:bg-white/10 cursor-pointer"
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            disabled={!canRedo}
+            onClick={onRedo}
+            title="Redo (Ctrl+Shift+Z)"
+            className="h-full px-2 border-l border-white/10 font-bold disabled:opacity-35 hover:bg-white/10 cursor-pointer"
+          >
+            ↷
+          </button>
+        </div>
+
+        {/* Resample Master Output -> Library / Focused Track */}
+        <button
+          type="button"
+          onClick={onToggleResampleToLibrary}
+          title="Resample Live Audio directly into Sample Library & Focused Track"
+          className={`h-7 px-2 rounded-md border font-bold cursor-pointer ${
+            isResamplingToTrack
+              ? 'bg-rose-500 text-black border-rose-300 animate-pulse'
+              : 'bg-fuchsia-500/15 hover:bg-fuchsia-500/30 text-fuchsia-200 border-fuchsia-400/35'
+          }`}
+        >
+          {isResamplingToTrack ? '■ SAVE CHOP' : '🎙️ RESAMPLE'}
+        </button>
+
+        {/* Live Session WAV Recorder */}
+        <button
+          type="button"
+          onClick={onToggleWavRecord}
+          title="Record Live Master Stereo WAV Download"
+          className={`h-7 px-2 rounded-md border font-bold cursor-pointer hidden md:flex items-center ${
+            isWavRecording
+              ? 'bg-rose-500 text-black border-rose-300'
+              : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10'
+          }`}
+        >
+          {isWavRecording ? '■ WAV' : '● WAV'}
+        </button>
+
+        {/* MIDI Connect */}
+        <button
+          type="button"
+          onClick={onConnectMidi}
+          title={
+            midiInputs.length > 0
+              ? `Connected MIDI: ${midiInputs.join(', ')}`
+              : 'Connect USB/Bluetooth MIDI Controller'
+          }
+          className={`h-7 px-2 rounded-md border font-bold cursor-pointer hidden lg:flex items-center ${
+            midiInputs.length > 0
+              ? 'bg-sky-500/25 text-sky-200 border-sky-400/50'
+              : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
+          }`}
+        >
+          🎹 MIDI{midiInputs.length > 0 ? ` (${midiInputs.length})` : ''}
+        </button>
+
+        {/* Unified 3-Tab Library & Project Drawer Trigger */}
+        <button
+          type="button"
+          onClick={() => onOpenLibraryDrawer('projects')}
+          className="h-7 px-2.5 rounded-md bg-emerald-500/20 hover:bg-emerald-400 hover:text-black border border-emerald-400/50 text-emerald-200 font-bold cursor-pointer transition-all"
+        >
+          📁 LIBRARY / KITS
+        </button>
+
+        <button
+          type="button"
+          onClick={onNewProject}
+          disabled={project.safeLockEnabled}
+          className="h-7 px-2 rounded-md bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold disabled:opacity-40 cursor-pointer"
+        >
+          NEW
+        </button>
+
+        {/* Perceptual Master Volume */}
+        <div className="flex items-center gap-1 bg-black/45 rounded-md border border-white/10 h-7 px-2">
+          <span className="text-gray-400">VOL</span>
+          <input
+            type="range"
+            aria-label="Master Volume"
+            min={0}
+            max={1}
+            step={0.01}
+            value={project.globalFx.masterVolume}
+            onChange={(e) => onMasterVolumeChange(Number(e.target.value))}
+            className="w-16 accent-emerald-400 cursor-pointer"
+          />
+        </div>
+      </div>
+    </header>
+  );
+};

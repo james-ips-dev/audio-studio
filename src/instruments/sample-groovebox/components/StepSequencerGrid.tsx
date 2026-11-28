@@ -1,0 +1,654 @@
+/**
+ * src/instruments/sample-groovebox/components/StepSequencerGrid.tsx
+ *
+ * 8-Track Touch-Friendly Step Sequencer Grid matching Groovebox v4 geometry:
+ * - 1..4 Bar Pattern Support (up to 64 steps) with Auto-Follow
+ * - Drag-to-Extend Multi-Step Tie Pills (`durationSteps`)
+ * - Polymetric Track Lengths, Euclidean Rhythm Generator & Answer-Me Co-Play
+ * - Inline Pro Step Inspector (Velocity, Micro-timing, Ratchet, Probability, Condition & Slice/Pitch badge)
+ */
+
+import React, { useRef, useState } from 'react';
+import { midiToNoteName } from '../presets/factoryProjects';
+import type {
+  RatchetCurve,
+  SamplerGrooveboxProject,
+  StepData,
+  TrigCondition,
+} from '../types';
+
+export interface StepSequencerGridProps {
+  project: SamplerGrooveboxProject;
+  focusedTrackIndex: number;
+  visibleBar: number;
+  autoFollowBar: boolean;
+  currentGlobalStep: number;
+  isPlaying: boolean;
+  pLockLatch: boolean;
+  dragExtendMode: boolean;
+  selectedStep: { trackIndex: number; stepIndex: number } | null;
+  onToggleDragExtendMode: () => void;
+  onSelectTrack: (trackIndex: number) => void;
+  onSelectBar: (barIndex: number) => void;
+  onToggleAutoFollow: () => void;
+  onSetPatternBars: (bars: 1 | 2 | 3 | 4) => void;
+  onToggleStep: (
+    trackIndex: number,
+    stepIndex: number,
+    forceState?: boolean
+  ) => void;
+  onSelectPLockStep: (trackIndex: number, stepIndex: number) => void;
+  onUpdateStepData: (
+    trackIndex: number,
+    stepIndex: number,
+    updater: (prev: StepData) => StepData
+  ) => void;
+  onSetTrackLength: (trackIndex: number, lengthSteps: number) => void;
+  onApplyEuclidean: (
+    trackIndex: number,
+    steps: number,
+    pulses: number,
+    rotation: number
+  ) => void;
+  onToggleMute: (trackIndex: number) => void;
+  onToggleSolo: (trackIndex: number) => void;
+  onTrackVolumeChange: (trackIndex: number, volume: number) => void;
+  onAnswerMeCoPlay: (trackIndex: number) => void;
+  onDuplicateBar1ToAll: () => void;
+  onClearTrackSteps: (trackIndex: number) => void;
+}
+
+const CONDITIONS: TrigCondition[] = [
+  'ALWAYS',
+  '1:2',
+  '2:2',
+  '1:4',
+  '2:4',
+  '3:4',
+  '4:4',
+  'FILL',
+  'PRE',
+  '!PRE',
+];
+
+const RATCHET_VALUES: (1 | 2 | 3 | 4 | 6)[] = [1, 2, 3, 4, 6];
+const RATCHET_CURVES: RatchetCurve[] = [
+  'flat',
+  'fade-out',
+  'swell',
+  'bouncing-ball',
+];
+
+export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
+  project,
+  focusedTrackIndex,
+  visibleBar,
+  autoFollowBar,
+  currentGlobalStep,
+  isPlaying,
+  pLockLatch,
+  dragExtendMode,
+  selectedStep,
+  onToggleDragExtendMode,
+  onSelectTrack,
+  onSelectBar,
+  onToggleAutoFollow,
+  onSetPatternBars,
+  onToggleStep,
+  onSelectPLockStep,
+  onUpdateStepData,
+  onSetTrackLength,
+  onApplyEuclidean,
+  onToggleMute,
+  onToggleSolo,
+  onTrackVolumeChange,
+  onAnswerMeCoPlay,
+  onDuplicateBar1ToAll,
+  onClearTrackSteps,
+}) => {
+  const [euclidTrack, setEuclidTrack] = useState<number | null>(null);
+  const [euclidPulses, setEuclidPulses] = useState<number>(5);
+  const [euclidRot, setEuclidRot] = useState<number>(0);
+  const [expandedTitleTrack, setExpandedTitleTrack] = useState<number | null>(
+    null
+  );
+
+  const dragOriginRef = useRef<{
+    trackIndex: number;
+    originStep: number;
+    paintState: boolean;
+  } | null>(null);
+
+  const pat =
+    project.patterns[project.activePatternId] ??
+    Object.values(project.patterns)[0];
+  const barOffset = visibleBar * 16;
+  const isPro = project.mode === 'pro';
+
+  const inspectedStepData =
+    selectedStep && pat
+      ? pat.tracks[selectedStep.trackIndex]?.steps[selectedStep.stepIndex]
+      : null;
+
+  return (
+    <div className="h-full w-full flex flex-col bg-[#0E1015] border-b border-white/10 overflow-hidden">
+      {/* Top Sequencer Control Ribbon */}
+      <div className="h-8 shrink-0 px-2.5 bg-[#141822] border-b border-white/8 flex items-center justify-between gap-2 overflow-x-auto font-studio-mono text-[9.5px]">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-gray-400 font-bold">BARS:</span>
+          {([1, 2, 3, 4] as const).map((b) => (
+            <button
+              key={b}
+              type="button"
+              onClick={() => onSetPatternBars(b)}
+              className={`h-5 px-2 rounded font-bold cursor-pointer ${
+                pat.bars === b
+                  ? 'bg-emerald-400 text-black'
+                  : 'bg-white/5 text-gray-400 hover:text-white'
+              }`}
+            >
+              {b}B
+            </button>
+          ))}
+
+          <span className="text-gray-600 mx-0.5">|</span>
+          <span className="text-gray-400 font-bold">VIEW:</span>
+          {Array.from({ length: pat.bars }, (_, bIdx) => (
+            <button
+              key={bIdx}
+              type="button"
+              onClick={() => onSelectBar(bIdx)}
+              className={`h-5 px-2 rounded font-bold cursor-pointer ${
+                visibleBar === bIdx
+                  ? 'bg-sky-400 text-black'
+                  : 'bg-white/5 text-gray-400 hover:text-white'
+              }`}
+            >
+              BAR {bIdx + 1}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={onToggleAutoFollow}
+            className={`h-5 px-2 rounded font-bold cursor-pointer border ${
+              autoFollowBar
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                : 'bg-white/5 text-gray-400 border-white/10'
+            }`}
+          >
+            FOLLOW
+          </button>
+
+          {pat.bars > 1 && (
+            <button
+              type="button"
+              onClick={onDuplicateBar1ToAll}
+              className="h-5 px-2 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold cursor-pointer"
+            >
+              DUP BAR 1→ALL
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleDragExtendMode}
+            title="Toggle between Drag-Extend Sustain Ties vs Drag-Paint Steps"
+            className={`h-5 px-2 rounded border font-bold cursor-pointer ${
+              dragExtendMode
+                ? 'bg-purple-500/25 text-purple-200 border-purple-400/50'
+                : 'bg-white/5 text-gray-400 border-white/10'
+            }`}
+          >
+            {dragExtendMode ? '━ TIE DRAG' : '🖌️ PAINT DRAG'}
+          </button>
+        </div>
+
+        {/* Inline Selected Step Inspector (Pro Mode or P-Lock Latch active) */}
+        {(isPro || pLockLatch) && selectedStep && inspectedStepData && (
+          <div className="flex items-center gap-1.5 shrink-0 bg-black/45 px-2 py-0.5 rounded border border-white/10">
+            <span className="text-amber-300 font-bold">
+              T{selectedStep.trackIndex + 1}•S{selectedStep.stepIndex + 1}
+            </span>
+            <label className="flex items-center gap-1 text-gray-400">
+              VEL
+              <input
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.05}
+                value={inspectedStepData.velocity}
+                onChange={(e) =>
+                  onUpdateStepData(
+                    selectedStep.trackIndex,
+                    selectedStep.stepIndex,
+                    (prev) => ({ ...prev, velocity: Number(e.target.value) })
+                  )
+                }
+                className="w-12 accent-emerald-400 cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center gap-1 text-gray-400">
+              PROB
+              <input
+                type="range"
+                min={0.1}
+                max={1}
+                step={0.1}
+                value={inspectedStepData.probability}
+                onChange={(e) =>
+                  onUpdateStepData(
+                    selectedStep.trackIndex,
+                    selectedStep.stepIndex,
+                    (prev) => ({ ...prev, probability: Number(e.target.value) })
+                  )
+                }
+                className="w-12 accent-sky-400 cursor-pointer"
+              />
+            </label>
+            <select
+              aria-label="Ratchet Sub-Triggers"
+              value={inspectedStepData.ratchet}
+              onChange={(e) =>
+                onUpdateStepData(
+                  selectedStep.trackIndex,
+                  selectedStep.stepIndex,
+                  (prev) => ({
+                    ...prev,
+                    ratchet: Number(e.target.value) as StepData['ratchet'],
+                  })
+                )
+              }
+              className="h-5 rounded border border-white/15 px-1 cursor-pointer"
+            >
+              {RATCHET_VALUES.map((rv) => (
+                <option key={rv} value={rv}>
+                  {rv}× RAT
+                </option>
+              ))}
+            </select>
+            {inspectedStepData.ratchet > 1 && (
+              <select
+                value={inspectedStepData.ratchetCurve}
+                onChange={(e) =>
+                  onUpdateStepData(
+                    selectedStep.trackIndex,
+                    selectedStep.stepIndex,
+                    (prev) => ({
+                      ...prev,
+                      ratchetCurve: e.target.value as RatchetCurve,
+                    })
+                  )
+                }
+                className="h-5 rounded border border-white/15 px-1 cursor-pointer"
+              >
+                {RATCHET_CURVES.map((rc) => (
+                  <option key={rc} value={rc}>
+                    {rc}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              aria-label="Step Condition"
+              value={inspectedStepData.condition}
+              onChange={(e) =>
+                onUpdateStepData(
+                  selectedStep.trackIndex,
+                  selectedStep.stepIndex,
+                  (prev) => ({
+                    ...prev,
+                    condition: e.target.value as TrigCondition,
+                  })
+                )
+              }
+              className="h-5 rounded border border-white/15 px-1 cursor-pointer"
+            >
+              {CONDITIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* 8-Track Step Rows */}
+      <div
+        className="flex-1 min-h-0 overflow-y-auto px-2 py-1 flex flex-col justify-between gap-1"
+        onPointerUp={() => {
+          dragOriginRef.current = null;
+        }}
+      >
+        {project.tracks.map((trk) => {
+          const seq = pat.tracks[trk.index];
+          const isFocused = focusedTrackIndex === trk.index;
+          const trackPlayStep = currentGlobalStep % Math.max(1, seq.lengthSteps);
+          const isSliceMode =
+            trk.sample.keyMappingMode === 'slice' && trk.sample.slices.length > 0;
+
+          // Build covered tie map for current 16-step bar
+          const coveredByTie = new Set<number>();
+          for (let s = 0; s < 16; s++) {
+            const gIdx = barOffset + s;
+            const st = seq.steps[gIdx];
+            if (st?.active) {
+              const dur = Math.max(1, st.notes[0]?.durationSteps ?? 1);
+              for (let k = 1; k < dur && s + k < 16; k++) {
+                coveredByTie.add(s + k);
+              }
+            }
+          }
+
+          return (
+            <div
+              key={trk.index}
+              className={`flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 border transition-all min-h-[34px] flex-1 ${
+                isFocused
+                  ? 'bg-[#181D2A] border-white/20'
+                  : 'bg-[#12151E]/85 border-white/5 hover:border-white/12'
+              }`}
+            >
+              {/* Left Track Header Controls */}
+              <div className="relative w-44 sm:w-52 shrink-0 flex items-center justify-between gap-1 font-studio-mono text-[9.5px]">
+                <div
+                  className="relative min-w-0 flex-1 h-6 flex items-center group/title"
+                  onPointerEnter={() => setExpandedTitleTrack(trk.index)}
+                  onPointerLeave={() =>
+                    setExpandedTitleTrack((cur) =>
+                      cur === trk.index ? null : cur
+                    )
+                  }
+                  onPointerDown={() => setExpandedTitleTrack(trk.index)}
+                  onPointerUp={() =>
+                    setExpandedTitleTrack((cur) =>
+                      cur === trk.index ? null : cur
+                    )
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectTrack(trk.index)}
+                    className="flex items-center gap-1 min-w-0 w-full text-left cursor-pointer"
+                  >
+                    <span
+                      className="w-2 h-5 rounded-xs shrink-0"
+                      style={{ backgroundColor: trk.color }}
+                    />
+                    <span className="font-bold text-white truncate">
+                      {trk.index + 1}.{trk.name}
+                    </span>
+                    {isSliceMode && (
+                      <span className="px-1 rounded bg-amber-400/20 text-amber-300 text-[8px] font-bold shrink-0">
+                        ✂{trk.sample.slices.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Left-to-Right Expanding Full Name Overlay on Hover / Touch */}
+                  <button
+                    type="button"
+                    onClick={() => onSelectTrack(trk.index)}
+                    style={{ borderColor: `${trk.color}88` }}
+                    className={`absolute left-0 top-0 bottom-0 z-30 flex items-center gap-1.5 px-1.5 rounded bg-[#1B2132] border shadow-lg whitespace-nowrap cursor-pointer transition-all duration-150 origin-left ${
+                      expandedTitleTrack === trk.index
+                        ? 'opacity-100 scale-x-100 pointer-events-auto'
+                        : 'opacity-0 scale-x-90 pointer-events-none group-hover/title:opacity-100 group-hover/title:scale-x-100 group-hover/title:pointer-events-auto'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-4 rounded-xs shrink-0"
+                      style={{ backgroundColor: trk.color }}
+                    />
+                    <span className="font-bold text-white">
+                      {trk.index + 1}. {trk.name}
+                    </span>
+                    {isSliceMode && (
+                      <span className="px-1 rounded bg-amber-400/20 text-amber-300 text-[8px] font-bold">
+                        ✂{trk.sample.slices.length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleMute(trk.index)}
+                    title="Mute Track"
+                    className={`w-5 h-5 rounded text-[9px] font-bold cursor-pointer ${
+                      trk.mixer.mute
+                        ? 'bg-rose-500 text-black'
+                        : 'bg-white/8 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    M
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleSolo(trk.index)}
+                    title="Solo Track"
+                    className={`w-5 h-5 rounded text-[9px] font-bold cursor-pointer ${
+                      trk.mixer.solo
+                        ? 'bg-amber-400 text-black'
+                        : 'bg-white/8 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    S
+                  </button>
+                  <input
+                    type="range"
+                    aria-label={`${trk.name} Volume`}
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={trk.mixer.volume}
+                    onChange={(e) =>
+                      onTrackVolumeChange(trk.index, Number(e.target.value))
+                    }
+                    className="w-10 accent-emerald-400 cursor-pointer hidden sm:block"
+                  />
+                  {isPro && (
+                    <select
+                      aria-label="Polymetric Track Step Length"
+                      value={seq.lengthSteps}
+                      onChange={(e) =>
+                        onSetTrackLength(trk.index, Number(e.target.value))
+                      }
+                      className="h-5 rounded border border-white/10 text-[8.5px] px-0.5 cursor-pointer"
+                      title="Polymetric Track Step Length"
+                    >
+                      {[8, 12, 14, 15, 16, 24, 32, 64].map((ln) => (
+                        <option key={ln} value={ln}>
+                          {ln}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEuclidTrack((prev) =>
+                        prev === trk.index ? null : trk.index
+                      )
+                    }
+                    title="Euclidean Rhythm Generator"
+                    className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-gray-300 text-[9px] cursor-pointer"
+                  >
+                    ◎
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAnswerMeCoPlay(trk.index)}
+                    title="Answer-Me Co-Play Groove Generator"
+                    className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-gray-300 text-[9px] cursor-pointer"
+                  >
+                    🤖
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onClearTrackSteps(trk.index)}
+                    title="Clear Track Steps"
+                    className="w-5 h-5 rounded bg-white/5 hover:bg-rose-500/25 text-gray-400 hover:text-rose-300 text-[9px] cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* 16 Step Buttons (Touch-Friendly Targets with Beat-Group Shading) */}
+              <div className="grid grid-cols-16 gap-1 flex-1 h-full items-center">
+                {Array.from({ length: 16 }, (_, col) => {
+                  const stepIdx = barOffset + col;
+                  const st = seq.steps[stepIdx];
+                  const active = Boolean(st?.active);
+                  const isTieContinuation = coveredByTie.has(col);
+                  const isPlayhead = isPlaying && trackPlayStep === stepIdx;
+                  const isSelectedPLock =
+                    selectedStep?.trackIndex === trk.index &&
+                    selectedStep?.stepIndex === stepIdx;
+                  const hasPLocks =
+                    st && Object.keys(st.pLocks).length > 0;
+                  const beyondTrackLen = stepIdx >= seq.lengthSteps;
+
+                  const primaryMidi = st?.notes[0]?.midiNote ?? 60;
+                  const stepLabel = active
+                    ? isSliceMode
+                      ? `S${
+                          (st.pLocks.sliceIndex !== undefined
+                            ? st.pLocks.sliceIndex
+                            : Math.max(0, primaryMidi - 48)) + 1
+                        }`
+                      : !trk.isDrum
+                        ? midiToNoteName(primaryMidi)
+                        : st.ratchet > 1
+                          ? `${st.ratchet}×`
+                          : ''
+                    : '';
+
+                  return (
+                    <button
+                      key={col}
+                      type="button"
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        onSelectTrack(trk.index);
+                        onSelectPLockStep(trk.index, stepIdx);
+                      }}
+                      onPointerDown={(e) => {
+                        if (e.shiftKey || pLockLatch) {
+                          onSelectTrack(trk.index);
+                          onSelectPLockStep(trk.index, stepIdx);
+                          if (!active) onToggleStep(trk.index, stepIdx, true);
+                          return;
+                        }
+                        const nextState = !active;
+                        onToggleStep(trk.index, stepIdx, nextState);
+                        onSelectPLockStep(trk.index, stepIdx);
+                        dragOriginRef.current = {
+                          trackIndex: trk.index,
+                          originStep: stepIdx,
+                          paintState: nextState,
+                        };
+                      }}
+                      onPointerEnter={() => {
+                        const d = dragOriginRef.current;
+                        if (!d || d.trackIndex !== trk.index) return;
+                        if (dragExtendMode && d.paintState && stepIdx >= d.originStep) {
+                          const newDur = Math.max(1, stepIdx - d.originStep + 1);
+                          onUpdateStepData(trk.index, d.originStep, (prev) => ({
+                            ...prev,
+                            active: true,
+                            notes: prev.notes.map((n, idx) =>
+                              idx === 0 ? { ...n, durationSteps: newDur } : n
+                            ),
+                          }));
+                        } else if (!dragExtendMode) {
+                          onToggleStep(trk.index, stepIdx, d.paintState);
+                        }
+                      }}
+                      style={{
+                        backgroundColor: active
+                          ? trk.color
+                          : isTieContinuation
+                            ? `${trk.color}55`
+                            : Math.floor(col / 4) % 2 === 0
+                              ? '#1A1F2E'
+                              : '#131722',
+                        borderColor: isPlayhead
+                          ? '#FFFFFF'
+                          : isSelectedPLock
+                            ? '#FACC15'
+                            : active
+                              ? '#FFFFFF66'
+                              : 'rgba(255,255,255,0.07)',
+                      }}
+                      className={`relative h-full min-h-[28px] rounded-md border font-studio-mono text-[8.5px] font-bold transition-transform cursor-pointer flex items-center justify-center select-none ${
+                        active ? 'text-black shadow-xs' : 'text-gray-500'
+                      } ${beyondTrackLen ? 'opacity-35' : ''} ${
+                        isPlayhead ? 'scale-[1.04] ring-1 ring-white' : ''
+                      }`}
+                    >
+                      <span className="truncate px-0.5">{stepLabel}</span>
+                      {hasPLocks && (
+                        <span
+                          className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-amber-300 border border-black"
+                          title="Parameter Lock Active"
+                        />
+                      )}
+                      {st && st.probability < 1 && active && (
+                        <span className="absolute bottom-0.5 left-0.5 text-[7px] text-black/80">
+                          %
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Inline Euclidean Popover when active for this track */}
+              {euclidTrack === trk.index && (
+                <div className="flex items-center gap-1 bg-[#1D2333] px-2 py-1 rounded border border-emerald-400/40 font-studio-mono text-[9px] shrink-0">
+                  <span>HITS:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={seq.lengthSteps}
+                    value={euclidPulses}
+                    onChange={(e) => setEuclidPulses(Number(e.target.value))}
+                    className="w-8 bg-black/50 rounded px-1 text-white"
+                  />
+                  <span>ROT:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={15}
+                    value={euclidRot}
+                    onChange={(e) => setEuclidRot(Number(e.target.value))}
+                    className="w-8 bg-black/50 rounded px-1 text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyEuclidean(
+                        trk.index,
+                        seq.lengthSteps,
+                        euclidPulses,
+                        euclidRot
+                      );
+                      setEuclidTrack(null);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-emerald-400 text-black font-bold cursor-pointer"
+                  >
+                    APPLY
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

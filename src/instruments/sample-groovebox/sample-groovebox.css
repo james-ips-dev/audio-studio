@@ -1,0 +1,48 @@
+/* ==========================================================================
+   SAMPLER GROOVEBOX v1.0 — SCOPED STYLES (.inst-sample-groovebox)
+   100% Visual & Ergonomic Parity with Groovebox v4 (.inst-groovebox)
+   ========================================================================== */
+
+.inst-sample-groovebox {
+  --sgb-bg-main: #0E1015;
+  --sgb-bg-panel: #151821;
+  --sgb-bg-elevated: #1C202C;
+  --sgb-accent: #10B981;
+  --sgb-border: rgba(255, 255, 255, 0.08);
+  background-color: var(--sgb-bg-main);
+  color: #F3F4F6;
+}
+
+.inst-sample-groovebox select {
+  color: #F9FAFB !important;
+  background-color: #161A24 !important;
+}
+
+.inst-sample-groovebox select option,
+.inst-sample-groovebox select optgroup {
+  color: #F3F4F6 !important;
+  background-color: #1A1F2C !important;
+}
+
+.inst-sample-groovebox select optgroup {
+  color: #34D399 !important;
+  font-weight: bold;
+}
+
+.inst-sample-groovebox ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.inst-sample-groovebox ::-webkit-scrollbar-track {
+  background: #0E1015;
+}
+
+.inst-sample-groovebox ::-webkit-scrollbar-thumb {
+  background: #2A3042;
+  border-radius: 3px;
+}
+
+.inst-sample-groovebox ::-webkit-scrollbar-thumb:hover {
+  background: #10B981;
+}
