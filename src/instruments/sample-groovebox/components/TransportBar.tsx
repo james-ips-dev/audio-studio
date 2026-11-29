@@ -151,9 +151,9 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const isPro = project.mode === 'pro';
 
   return (
-    <header className="h-10 shrink-0 border-b border-white/10 bg-[#12151E] px-2.5 flex items-center justify-between gap-1.5 relative z-30 overflow-x-auto">
+    <header className="min-h-10 h-auto py-1.5 lg:h-10 lg:py-0 shrink-0 border-b border-white/10 bg-[#12151E] px-2 sm:px-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 relative z-30">
       {/* Left Cluster: Transport, Overdub, Panic, P-Lock, BPM, Swing, Key & Pattern */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0">
         <button
           type="button"
           onClick={onTogglePlay}
@@ -244,7 +244,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             const sw = GROOVE_TEMPLATES[tpl]?.swing ?? 0;
             onGrooveChange(tpl, sw);
           }}
-          className="h-7 rounded-md border border-white/10 px-1.5 font-studio-mono text-[9.5px] font-bold cursor-pointer"
+          className="h-7 w-[104px] truncate rounded-md border border-white/10 px-1.5 font-studio-mono text-[9.5px] font-bold cursor-pointer"
         >
           {Object.entries(GROOVE_TEMPLATES).map(([id, g]) => (
             <option key={id} value={id}>
@@ -254,14 +254,14 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </select>
 
         {/* Key & Scale */}
-        <div className="hidden xl:flex items-center bg-black/45 rounded-md border border-white/10 h-7 px-1 gap-1 font-studio-mono text-[9.5px]">
+        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 w-[104px] px-1 gap-0.5 font-studio-mono text-[9.5px]">
           <select
             aria-label="Root Note"
             value={project.rootNote}
             onChange={(e) =>
               onKeyScaleChange(Number(e.target.value), project.scaleName)
             }
-            className="h-6 rounded px-1 font-bold cursor-pointer"
+            className="h-6 w-10 rounded px-0.5 font-bold cursor-pointer"
           >
             {ROOT_NOTE_NAMES.map((n, i) => (
               <option key={n} value={i}>
@@ -275,7 +275,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             onChange={(e) =>
               onKeyScaleChange(project.rootNote, e.target.value)
             }
-            className="h-6 rounded px-1 font-bold cursor-pointer"
+            className="h-6 w-10 rounded px-0.5 font-bold cursor-pointer"
           >
             {Object.keys(SCALE_DEFINITIONS).map((sc) => (
               <option key={sc} value={sc}>
@@ -336,7 +336,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
       </div>
 
       {/* Right Cluster: Undo/Redo, Master Vol, EASY/PRO, Library & Menu (matches Groovebox 1:1) */}
-      <div className="flex items-center gap-1.5 shrink-0 font-studio-mono text-[9.5px]">
+      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 font-studio-mono text-[9.5px]">
         {/* Undo / Redo */}
         <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 overflow-hidden">
           <button

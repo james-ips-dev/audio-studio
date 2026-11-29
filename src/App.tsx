@@ -169,61 +169,45 @@ export const App: React.FC = () => {
               boxShadow: `0 0 8px ${activeInstrument.badge.accentHex}`,
             }}
           />
-          <span className="font-studio-mono text-[10px] font-bold uppercase tracking-widest text-gray-300 truncate">
+          <span className="hidden sm:inline font-studio-mono text-[10px] font-bold uppercase tracking-widest text-gray-300 truncate">
             {t('shell.title', 'STUDIO SUITE // WORKSTATION')}
           </span>
         </div>
 
-        {/* Center Instrument Switcher Tabs */}
+        {/* Center Instrument Switcher Dropdown */}
         <nav
           aria-label="Studio Instrument Switcher"
-          className="flex items-center gap-1 bg-[#0E1017] p-0.5 rounded-md border border-white/[0.07]"
+          className="flex items-center gap-1.5 bg-[#0E1017] px-1.5 py-0.5 rounded-md border border-white/[0.07]"
         >
-          {INSTRUMENT_REGISTRY.map((inst) => {
-            const isActive = inst.id === activeInstrument.id;
-            return (
-              <button
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{
+              backgroundColor: activeInstrument.badge.accentHex,
+              boxShadow: `0 0 6px ${activeInstrument.badge.accentHex}`,
+            }}
+          />
+          <select
+            aria-label="Select Studio Instrument"
+            value={activeInstrument.id}
+            disabled={isSwitching}
+            onChange={(e) => void handleSwitchInstrument(e.target.value)}
+            style={{
+              borderColor: `${activeInstrument.badge.accentHex}66`,
+            }}
+            className={`h-6 rounded bg-[#161A24] border px-2 font-studio-mono text-[11px] font-bold text-white tracking-wider cursor-pointer ${
+              isSwitching ? 'opacity-60 cursor-wait' : ''
+            }`}
+          >
+            {INSTRUMENT_REGISTRY.map((inst) => (
+              <option
                 key={inst.id}
-                type="button"
-                disabled={isSwitching}
-                onClick={() => void handleSwitchInstrument(inst.id)}
-                title={`${inst.name} (${inst.version}) — ${inst.badge.tagline}`}
-                style={{
-                  borderColor: isActive
-                    ? `${inst.badge.accentHex}66`
-                    : 'transparent',
-                }}
-                className={`group relative h-6 px-2.5 rounded flex items-center gap-1.5 font-studio-mono text-[11px] transition-all cursor-pointer border ${
-                  isActive
-                    ? 'bg-[#161A24] text-white font-bold shadow-xs'
-                    : 'text-[#9CA3AF] hover:text-gray-200 hover:bg-white/[0.04]'
-                } ${isSwitching ? 'opacity-60 cursor-wait' : ''}`}
+                value={inst.id}
+                className="bg-[#12151E] text-white"
               >
-                {/* Status dot */}
-                <span
-                  className="w-1.5 h-1.5 rounded-full transition-transform group-hover:scale-110"
-                  style={{
-                    backgroundColor: isActive
-                      ? inst.badge.accentHex
-                      : 'rgba(156,163,175,0.4)',
-                    boxShadow: isActive
-                      ? `0 0 6px ${inst.badge.accentHex}`
-                      : 'none',
-                  }}
-                />
-                <span className="tracking-wider">{inst.name}</span>
-                <span
-                  className={`text-[9px] px-1 py-0.2 rounded ${
-                    isActive
-                      ? 'bg-white/10 text-gray-200'
-                      : 'bg-white/5 text-gray-500'
-                  }`}
-                >
-                  {inst.version}
-                </span>
-              </button>
-            );
-          })}
+                {inst.name} ({inst.version})
+              </option>
+            ))}
+          </select>
         </nav>
 
         {/* Right Utility Slot: Unified Settings Menu */}

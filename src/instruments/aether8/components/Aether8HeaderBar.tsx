@@ -115,9 +115,9 @@ export const Aether8HeaderBar: React.FC<Aether8HeaderBarProps> = ({
   }, [engine, isPlaying, patch.timbreMode, patch.ecoMode]);
 
   return (
-    <header className="h-13 shrink-0 border-b border-sky-500/20 bg-[#0C1018] px-2.5 flex items-center justify-between gap-2 relative z-30">
+    <header className="min-h-13 h-auto py-1.5 lg:h-13 lg:py-0 shrink-0 border-b border-sky-500/20 bg-[#0C1018] px-2 sm:px-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 relative z-30">
       {/* Left: Transport, BPM & Global Harsh / Soft Silk Toggle */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
         <button
           type="button"
           onClick={onTogglePlay}
@@ -271,7 +271,7 @@ export const Aether8HeaderBar: React.FC<Aether8HeaderBarProps> = ({
       </div>
 
       {/* Right: 10-Ch Output Mixer, Mod Matrix, Clear Cables, .WAV Rec & Vault I/O */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={onToggleMixerDrawer}

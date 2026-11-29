@@ -326,7 +326,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               <div
                 key={midi}
                 ref={isTopOfNormalOctave ? normalOctaveTopRowRef : undefined}
-                className={`grid grid-cols-[240px_1fr] sm:grid-cols-[285px_1fr] md:grid-cols-[315px_1fr] gap-2 items-center shrink-0 ${
+                className={`flex items-center gap-1.5 shrink-0 ${
                   isExpanded ? 'h-[21px]' : 'h-[18px]'
                 } ${
                   isNormalOctave ? 'bg-white/[0.02]' : 'opacity-85'
@@ -336,7 +336,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                   onPointerDown={() =>
                     onPreviewNote?.(focusedTrack.index, midi, 0.85)
                   }
-                  className={`font-studio-mono text-[9.5px] font-bold px-2 rounded truncate flex items-center justify-between h-full cursor-pointer ${
+                  className={`w-44 sm:w-52 shrink-0 font-studio-mono text-[9.5px] font-bold px-2 rounded truncate flex items-center justify-between h-full cursor-pointer ${
                     gravity === 'home'
                       ? 'text-emerald-300 bg-emerald-500/15'
                       : gravity === 'color'
@@ -355,7 +355,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                   )}
                 </span>
 
-                <div className="grid grid-cols-16 gap-1 h-full">
+                <div className="grid grid-cols-16 gap-1 flex-1 h-full">
                   {Array.from({ length: 16 }, (_, cIdx) => {
                     const patBars = Math.max(1, activePattern?.bars || 1);
                     const polyLen =
@@ -561,11 +561,11 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
 
         {/* Docked Bottom Per-Note Visual Velocity Lane (Aligned 1:1 with Sequencer Steps above) */}
         <div
-          className={`grid grid-cols-[240px_1fr] sm:grid-cols-[285px_1fr] md:grid-cols-[315px_1fr] gap-2 items-end pt-1 border-t border-white/10 relative shrink-0 ${
+          className={`flex items-end gap-1.5 pt-1 border-t border-white/10 relative shrink-0 ${
             isExpanded ? 'h-28' : 'h-12'
           }`}
         >
-          <div className="flex flex-col justify-between h-full py-0.5 px-2">
+          <div className="w-44 sm:w-52 shrink-0 flex flex-col justify-between h-full py-0.5 px-2">
             <span className="font-studio-mono text-[9px] font-bold text-gray-300">
               STEP VELOCITY LANE
             </span>
@@ -722,7 +722,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               setActiveVelStep(null);
               setVelFineMode(false);
             }}
-            className="grid grid-cols-16 gap-1 h-full items-end cursor-crosshair touch-none-control"
+            className="grid grid-cols-16 gap-1 flex-1 h-full items-end cursor-crosshair touch-none-control"
           >
             {Array.from({ length: 16 }, (_, cIdx) => {
               const patBars = Math.max(1, activePattern?.bars || 1);

@@ -634,11 +634,11 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   // Beginner Mode View
   if (!isPro) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:h-full">
         {saveSoundModal}
         {/* Left: Preset Browser, Live Zero-Crossing Oscilloscope & Waveform + ADSR */}
         <div
-          className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+          className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 overflow-y-auto studio-thin-scroll ${
             isExpanded ? 'p-3' : 'p-2'
           }`}
         >
@@ -857,7 +857,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
         {/* Right: 6 Large Visual Macro Controls + Wave + Pitch + Full ADSR */}
         <div
-          className={`studio-module-filter md:col-span-7 rounded-xl border flex flex-col justify-between transition-all min-h-0 ${
+          className={`studio-module-filter md:col-span-7 rounded-xl border flex flex-col justify-between transition-all min-h-0 overflow-y-auto studio-thin-scroll ${
             isExpanded ? 'p-3' : 'p-2'
           } ${
             mutatedSparkle
@@ -1104,10 +1104,10 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
   // PRO (STUDIO) Mode: Full Multi-Oscillator Synthesizer + Envelopes + 8-Slot Mod Matrix
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 min-h-full">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:h-full">
       {/* Module 1 & 2: Voice/Glide + Oscilloscope/Waveform + Stacked Osc 1 & Osc 2 */}
       <div
-        className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+        className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 overflow-y-auto studio-thin-scroll ${
           isExpanded ? 'p-2.5' : 'p-2'
         }`}
       >
@@ -1586,7 +1586,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
       </div>
 
       {/* Module 3 & 4: Multimode Filter + Drive + AMP/FILTER Envelopes */}
-      <div className="studio-module-filter md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
+      <div className="studio-module-filter md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between min-h-0 overflow-y-auto studio-thin-scroll">
         <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
           <span className="font-studio-mono text-[10px] font-bold uppercase text-sky-400">
             ZDF FILTER &amp; DUAL ENVELOPES
@@ -1766,7 +1766,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
       {/* Module 5 & 6: Dual LFO Generators & 8-Slot Visual Modulation Matrix */}
       <div
-        className={`studio-module-mod md:col-span-3 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+        className={`studio-module-mod md:col-span-3 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 overflow-y-auto studio-thin-scroll ${
           isExpanded ? 'p-2.5 gap-1.5' : 'p-2 gap-1'
         }`}
       >

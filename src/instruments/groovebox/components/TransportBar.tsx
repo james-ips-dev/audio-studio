@@ -169,9 +169,9 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const isPro = project.mode === 'pro';
 
   return (
-    <header className="h-10 shrink-0 border-b border-white/10 bg-[#12151E] px-2.5 flex items-center justify-between gap-1.5 relative z-30">
+    <header className="min-h-10 h-auto py-1.5 lg:h-10 lg:py-0 shrink-0 border-b border-white/10 bg-[#12151E] px-2 sm:px-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 relative z-30">
       {/* Left Group: Transport, Overdub Record, Panic, P-Lock, BPM, Swing, Key & Pattern */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0">
         <button
           type="button"
           onClick={onTogglePlay}
@@ -266,11 +266,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         {/* Swing / Groove Selector (right next to BPM) */}
         <label
           title="Groove / Swing Template"
-          className="box-border hidden lg:flex items-center bg-black/45 rounded-md border border-white/10 px-1.5 h-7 gap-1"
+          className="box-border flex items-center bg-black/45 rounded-md border border-white/10 px-1.5 h-7 w-[104px]"
         >
-          <span className="font-studio-mono text-[10px] font-bold text-amber-300 uppercase leading-none">
-            SWING
-          </span>
           <select
             aria-label="Groove Swing Template"
             value={project.grooveTemplate}
@@ -279,7 +276,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               const swingVal = GROOVE_TEMPLATES[tpl]?.swing ?? 0;
               onGrooveChange(tpl, swingVal);
             }}
-            className="h-full py-0 px-0.5 rounded bg-transparent font-studio-mono text-[10px] font-bold leading-none text-gray-200 cursor-pointer"
+            className="h-full w-full truncate py-0 px-0.5 rounded bg-transparent font-studio-mono text-[10px] font-bold leading-none text-gray-200 cursor-pointer"
           >
             {Object.keys(GROOVE_TEMPLATES).map((k) => (
               <option key={k} value={k} className="bg-[#12151E]">
@@ -290,14 +287,14 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </label>
 
         {/* Global Song Key & Scale Selector */}
-        <div className="box-border hidden md:flex items-center bg-black/45 rounded-md border border-white/10 h-7 px-1.5 gap-1">
+        <div className="box-border hidden md:flex items-center bg-black/45 rounded-md border border-white/10 h-7 w-[104px] px-1 gap-0.5">
           <select
             aria-label="Root Note"
             value={project.rootNote}
             onChange={(e) =>
               onKeyScaleChange(Number(e.target.value), project.scaleName)
             }
-            className="h-full py-0 bg-transparent font-studio-mono text-[10px] font-bold leading-none text-cyan-300 cursor-pointer"
+            className="h-full w-10 py-0 bg-transparent font-studio-mono text-[10px] font-bold leading-none text-cyan-300 cursor-pointer"
           >
             {ROOT_NOTE_NAMES.map((n, idx) => (
               <option key={n} value={idx} className="bg-[#12151E]">
@@ -311,7 +308,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             onChange={(e) =>
               onKeyScaleChange(project.rootNote, e.target.value)
             }
-            className="h-full py-0 bg-transparent font-studio-mono text-[10px] font-bold leading-none text-gray-200 cursor-pointer"
+            className="h-full w-16 truncate py-0 bg-transparent font-studio-mono text-[10px] font-bold leading-none text-gray-200 cursor-pointer"
           >
             {Object.keys(SCALE_DEFINITIONS).map((s) => (
               <option key={s} value={s} className="bg-[#12151E]">
@@ -374,7 +371,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
       </div>
 
       {/* Right Group: Undo/Redo, Master Vol, PLAY/STUDIO & Unified Menu Modal */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
         <button
           type="button"
           disabled={!canUndo}

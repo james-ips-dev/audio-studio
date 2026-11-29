@@ -436,13 +436,13 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
         {saveSoundModal}
         {/* Left Column: Sample Browser Header + Interactive Waveform + Quick Chop */}
         <div
-          className={`md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between gap-2 min-h-0 ${
+          className={`md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between gap-2 min-h-0 overflow-y-auto studio-thin-scroll ${
             isExpanded ? 'p-3' : 'p-2'
           }`}
         >
           {/* Top Sample Selector Bar */}
-          <div className="flex items-center justify-between gap-1.5 shrink-0">
-            <div className="flex items-center gap-1 min-w-0 flex-1">
+          <div className="flex flex-col gap-1 shrink-0">
+            <div className="flex items-center gap-1 min-w-0">
               <button
                 type="button"
                 onClick={() => handleCycleSample(-1)}
@@ -474,7 +474,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex flex-wrap items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={openSaveSoundModal}
@@ -639,7 +639,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
 
         {/* Right Column: 6 Friendly Sampler Macros (2x3 Grid with P-Lock Latch support) */}
         <div
-          className={`md:col-span-7 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-start gap-2 min-h-0 ${
+          className={`md:col-span-7 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-start gap-2 min-h-0 overflow-y-auto studio-thin-scroll ${
             isExpanded ? 'p-3' : 'p-2'
           }`}
         >
@@ -806,14 +806,14 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:h-full">
       {/* Left/Center (7 cols): Source Strip + High-Precision Waveform Slicer + Slice Pads */}
-      <div className="md:col-span-7 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0">
+      <div className="md:col-span-7 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-y-auto studio-thin-scroll">
         {/* Module A: Sample Source, Mode, KeyMapping, Choke & Reverse */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0 font-studio-mono text-[9.5px]">
-          <div className="flex items-center gap-1 min-w-0 flex-1">
+        <div className="flex flex-col gap-1 shrink-0 font-studio-mono text-[9.5px]">
+          <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
               onClick={() => handleCycleSample(-1)}
-              className="h-7 w-6 rounded bg-black/50 hover:bg-white/10 border border-white/10 cursor-pointer"
+              className="h-7 w-6 rounded bg-black/50 hover:bg-white/10 border border-white/10 cursor-pointer shrink-0"
             >
               ◀
             </button>
@@ -821,7 +821,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               aria-label="Pro Sample Select"
               value={cfg.sampleId ?? ''}
               onChange={(e) => onSelectSampleById(track.index, e.target.value)}
-              className="h-7 flex-1 min-w-[120px] rounded bg-[#161A24] border border-white/15 px-2 text-[10px] font-bold truncate cursor-pointer"
+              className="h-7 flex-1 min-w-0 rounded bg-[#161A24] border border-white/15 px-2 text-[10px] font-bold truncate cursor-pointer"
             >
               {availableSamples.map((s) => (
                 <option key={s.sampleId} value={s.sampleId}>
@@ -832,10 +832,12 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
             <button
               type="button"
               onClick={() => handleCycleSample(1)}
-              className="h-7 w-6 rounded bg-black/50 hover:bg-white/10 border border-white/10 cursor-pointer"
+              className="h-7 w-6 rounded bg-black/50 hover:bg-white/10 border border-white/10 cursor-pointer shrink-0"
             >
               ▶
             </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={openSaveSoundModal}
