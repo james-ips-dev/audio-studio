@@ -189,9 +189,9 @@ export const ArpOdysseyPanel: React.FC<SynthModulePanelProps<ArpOdysseyParams>> 
       </div>
 
       {/* 3-Column ARP Odyssey Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. VCOs & Ring Mod */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between border-b border-white/10 pb-1 font-studio-mono text-[9.5px] font-bold text-orange-300">
             <span>VCO 1 &amp; 2 + RING MOD</span>
             <select
@@ -275,7 +275,7 @@ export const ArpOdysseyPanel: React.FC<SynthModulePanelProps<ArpOdysseyParams>> 
         </div>
 
         {/* 2. HPF, VCF & LFO */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-sky-300 border-b border-white/10 pb-1">
             HPF, VCF ({params.filterRev.toUpperCase()}) &amp; LFO
           </div>
@@ -365,7 +365,7 @@ export const ArpOdysseyPanel: React.FC<SynthModulePanelProps<ArpOdysseyParams>> 
         </div>
 
         {/* 3. ADSR & VCO2 Tuning */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-emerald-300 border-b border-white/10 pb-1">
             ADSR ENVELOPE &amp; VCO-2 PITCH
           </div>

@@ -248,9 +248,9 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
   const deckBPct = Math.round(perf.crossfaderPosition * 100);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 h-full">
       {/* Left/Center: Per-Track Clip Launch Matrix + Master Scene Launch Column */}
-      <div className="studio-module-seq lg:col-span-7 xl:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full min-h-0">
+      <div className="studio-module-seq md:col-span-7 xl:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
           <span className="font-studio-mono text-[10px] font-bold uppercase text-rose-400">
             {isPro
@@ -405,7 +405,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
       </div>
 
       {/* Right: 3-Tab Isolated Performance Deck (`FX`, `MIXER`, `KAOSS`) */}
-      <div className="studio-module-fx lg:col-span-5 xl:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
+      <div className="studio-module-fx md:col-span-5 xl:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
         {/* 3-Tab Switcher Header */}
         <div className="flex items-center justify-between gap-1 bg-black/45 p-1 rounded-lg border border-white/10 font-studio-mono text-[9.5px] shrink-0">
           <button

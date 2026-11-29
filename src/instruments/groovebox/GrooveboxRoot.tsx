@@ -1178,7 +1178,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
         {/* Active Deck Tab Content (hidden cleanly when collapsed to Sequencer Focus) */}
         {(customDeckPct !== null || deckSizeMode !== 'collapsed') && (
-        <div className="flex-1 min-h-0 p-2.5 overflow-hidden">
+        <div className="flex-1 min-h-0 p-2.5 overflow-y-auto studio-thin-scroll">
           {activeTab === 'synth' && (
             <SynthEngineTab
               project={project}

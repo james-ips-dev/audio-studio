@@ -176,9 +176,9 @@ export const Dx7Panel: React.FC<SynthModulePanelProps<Dx7Params>> = ({
       </div>
 
       {/* 3-Column DX7 Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. Algorithm & Operator Ratios */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
           <div className="font-studio-mono text-[9.5px] font-bold text-emerald-300 border-b border-white/10 pb-1">
             ALGORITHM &amp; OPERATOR RATIOS
           </div>
@@ -230,7 +230,7 @@ export const Dx7Panel: React.FC<SynthModulePanelProps<Dx7Params>> = ({
         </div>
 
         {/* 2. FM Depth, Feedback & Brilliance */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-cyan-300 border-b border-white/10 pb-1">
             FM MODULATION &amp; BRILLIANCE
           </div>
@@ -317,7 +317,7 @@ export const Dx7Panel: React.FC<SynthModulePanelProps<Dx7Params>> = ({
         </div>
 
         {/* 3. Mod & Amp Envelopes */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-emerald-300 border-b border-white/10 pb-1">
             MOD &amp; AMP ENVELOPES
           </div>

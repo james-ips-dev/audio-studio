@@ -156,9 +156,9 @@ export const Ms2000Panel: React.FC<SynthModulePanelProps<Ms2000Params>> = ({
       </div>
 
       {/* 3-Column MS2000 Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. OSC 1 & OSC 2 */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between border-b border-white/10 pb-1">
             <span className="font-studio-mono text-[9.5px] font-bold text-cyan-300">
               OSC 1 &amp; OSC 2
@@ -280,7 +280,7 @@ export const Ms2000Panel: React.FC<SynthModulePanelProps<Ms2000Params>> = ({
         </div>
 
         {/* 2. Multimode Filter & Mod Delay */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-white/10 pb-1">
             <span className="font-studio-mono text-[9.5px] font-bold text-cyan-300">
               FILTER &amp; MOD DELAY
@@ -397,7 +397,7 @@ export const Ms2000Panel: React.FC<SynthModulePanelProps<Ms2000Params>> = ({
         </div>
 
         {/* 3. EG1 & EG2 Envelopes */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-emerald-300 border-b border-white/10 pb-1">
             EG1 (FILTER) &amp; EG2 (AMP)
           </div>

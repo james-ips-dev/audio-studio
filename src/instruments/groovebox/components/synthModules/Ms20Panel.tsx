@@ -223,9 +223,9 @@ export const Ms20Panel: React.FC<SynthModulePanelProps<Ms20Params>> = ({
       </div>
 
       {/* Main Layout: VCO/Filters/Envelopes (Left 8 cols) + Interactive Patchbay (Right 4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* Left: Oscillators, Dual HPF/LPF, MG & EG2 */}
-        <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2 min-h-0">
+        <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2 min-h-0">
           {/* VCOs & Dual Filters */}
           <div className="rounded-xl border border-white/15 bg-black/45 p-2 flex flex-col justify-between gap-1.5">
             <div className="flex items-center justify-between border-b border-white/10 pb-1">
@@ -431,7 +431,7 @@ export const Ms20Panel: React.FC<SynthModulePanelProps<Ms20Params>> = ({
         {/* Right 4 cols: Interactive SVG Patchbay */}
         <div
           ref={patchbayRef}
-          className="lg:col-span-4 relative rounded-xl border border-amber-400/35 bg-[#121318] p-2.5 flex flex-col justify-between gap-2 overflow-hidden"
+          className="md:col-span-4 relative rounded-xl border border-amber-400/35 bg-[#121318] p-2.5 flex flex-col justify-between gap-2 overflow-hidden"
         >
           <div className="flex items-center justify-between border-b border-white/15 pb-1 z-10">
             <span className="font-studio-mono text-[9.5px] font-extrabold text-amber-300">

@@ -160,9 +160,9 @@ export const ObXaPanel: React.FC<SynthModulePanelProps<ObXaParams>> = ({
       </div>
 
       {/* 3-Column OB-Xa Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. Oscillators & Spread */}
-        <div className="lg:col-span-4 rounded-xl border border-sky-500/20 bg-black/40 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-sky-500/20 bg-black/40 p-2 flex flex-col justify-between gap-1.5">
           <div className="font-studio-mono text-[9.5px] font-bold text-sky-300 border-b border-white/10 pb-1">
             OSC 1 &amp; OSC 2 + SPREAD
           </div>
@@ -251,7 +251,7 @@ export const ObXaPanel: React.FC<SynthModulePanelProps<ObXaParams>> = ({
         </div>
 
         {/* 2. 12dB / 24dB Filter & LFO */}
-        <div className="lg:col-span-4 rounded-xl border border-sky-500/20 bg-black/40 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-sky-500/20 bg-black/40 p-2 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-white/10 pb-1">
             <span className="font-studio-mono text-[9.5px] font-bold text-sky-300">
               FILTER &amp; LFO
@@ -358,7 +358,7 @@ export const ObXaPanel: React.FC<SynthModulePanelProps<ObXaParams>> = ({
         </div>
 
         {/* 3. Filter & Loudness Envelopes */}
-        <div className="lg:col-span-4 rounded-xl border border-sky-500/20 bg-black/40 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-sky-500/20 bg-black/40 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-emerald-300 border-b border-white/10 pb-1">
             FILTER &amp; LOUDNESS ENVELOPES
           </div>

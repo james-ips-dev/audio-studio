@@ -200,9 +200,9 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
   const activeFxUnit = focusedTrack.insertFx.find((u) => u.type === selectedFxType);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 h-full">
       {/* Left 8 Cols: 8 Thicker Vertical Hardware Channel Strips (Matches Groovebox v4 1:1) */}
-      <div className="lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full">
+      <div className="md:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full">
         <div className="grid grid-cols-8 gap-1.5 h-full">
           {project.tracks.map((trk, idx) => {
             const isSelected = focusedTrackIndex === idx;
@@ -364,7 +364,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
       </div>
 
       {/* Right 4 Cols: Per-Track 11 Insert FX Rack + Global Master Bus FX */}
-      <div className="lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full overflow-y-auto">
+      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full overflow-y-auto">
         <div className="rounded-lg bg-black/35 border border-white/8 p-2 flex flex-col gap-2">
           <div className="flex items-center justify-between font-studio-mono text-[10px]">
             <span className="font-bold text-white truncate">

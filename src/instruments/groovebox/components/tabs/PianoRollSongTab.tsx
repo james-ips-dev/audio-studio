@@ -204,9 +204,9 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full overflow-y-auto">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 h-full overflow-y-auto">
       {/* Full-Width Folded Scale Piano Roll + Docked Visual Velocity Lane (Columns pixel-aligned with Sequencer Grid above) */}
-      <div className="studio-module-synth lg:col-span-12 rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2.5 flex flex-col justify-between h-full min-h-0">
+      <div className="studio-module-synth md:col-span-12 rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2.5 flex flex-col justify-between h-full min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1 px-1">
           <div className="flex items-center gap-1.5">
             <span

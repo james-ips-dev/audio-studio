@@ -170,9 +170,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
       {/* Left 8 Cols: Interactive XY Surface */}
-      <div className="lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2 flex flex-col gap-1.5 min-h-0">
+      <div className="md:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2 flex flex-col gap-1.5 min-h-0">
         <div className="flex items-center justify-between font-studio-mono text-[9.5px] shrink-0">
           <div className="flex items-center gap-1 bg-black/45 p-0.5 rounded border border-white/10">
             <button
@@ -253,7 +253,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
       </div>
 
       {/* Right 4 Cols: X/Y Axis Assignments & Multi-Track Routing */}
-      <div className="lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 font-studio-mono text-[10px] overflow-y-auto">
+      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 font-studio-mono text-[10px] overflow-y-auto">
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1">
             <span className="text-emerald-300 font-bold">X-AXIS DESTINATION</span>

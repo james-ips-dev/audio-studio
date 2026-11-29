@@ -170,9 +170,9 @@ export const MinimoogPanel: React.FC<SynthModulePanelProps<MinimoogParams>> = ({
       </div>
 
       {/* Main 3-Column Moog Panel: OSCILLATOR BANK | MIXER & LADDER FILTER | DUAL CONTOURS */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. Oscillator Bank */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between gap-1.5">
           <div className="font-studio-mono text-[9.5px] font-bold text-amber-300 border-b border-white/10 pb-1">
             OSCILLATOR BANK (3× VCO)
           </div>
@@ -284,7 +284,7 @@ export const MinimoogPanel: React.FC<SynthModulePanelProps<MinimoogParams>> = ({
         </div>
 
         {/* 2. Mixer + 24dB Ladder Filter */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-amber-300 border-b border-white/10 pb-1">
             MIXER &amp; 24dB LADDER FILTER
           </div>
@@ -398,7 +398,7 @@ export const MinimoogPanel: React.FC<SynthModulePanelProps<MinimoogParams>> = ({
         </div>
 
         {/* 3. Dual Contours (Filter + Loudness) */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-amber-300 border-b border-white/10 pb-1">
             FILTER &amp; LOUDNESS CONTOURS
           </div>

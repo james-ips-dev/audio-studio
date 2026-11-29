@@ -150,9 +150,9 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 h-full">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 h-full">
       {/* Left: 4x4 Multi-Touch Pad Grid with Functional Note Gravity Coloring */}
-      <div className="studio-module-seq lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
+      <div className="studio-module-seq md:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
           <div className="flex items-center gap-1 bg-black/50 p-0.5 rounded-lg border border-white/10">
             {(['scale', 'chords', 'drums'] as const).map((m) => (
@@ -240,7 +240,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
       </div>
 
       {/* Right: Magic Chord, Voice Leading, Arpeggiator & Live Resampler */}
-      <div className="studio-module-mod lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full">
+      <div className="studio-module-mod md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full">
         {/* Smart Chord Voicing & ✨ MAGIC CHORD */}
         <div className={`bg-black/35 rounded-lg border border-white/10 flex-1 flex flex-col justify-between gap-1.5 ${isExpanded ? 'p-3' : 'p-2'}`}>
           <div className="flex items-center justify-between font-studio-mono text-[10px]">

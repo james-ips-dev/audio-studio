@@ -432,11 +432,11 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   // ===========================================================================
   if (!isPro) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
         {saveSoundModal}
         {/* Left Column: Sample Browser Header + Interactive Waveform + Quick Chop */}
         <div
-          className={`lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between gap-2 min-h-0 ${
+          className={`md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between gap-2 min-h-0 ${
             isExpanded ? 'p-3' : 'p-2'
           }`}
         >
@@ -639,7 +639,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
 
         {/* Right Column: 6 Friendly Sampler Macros (2x3 Grid with P-Lock Latch support) */}
         <div
-          className={`lg:col-span-7 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+          className={`md:col-span-7 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
             isExpanded ? 'p-3' : 'p-2'
           }`}
         >
@@ -804,9 +804,9 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   // PRO WORKSTATION VIEW (Precision Slicer + Filter/ADSR/LFO/8-Slot Mod Matrix)
   // ===========================================================================
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
       {/* Left/Center (7 cols): Source Strip + High-Precision Waveform Slicer + Slice Pads */}
-      <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0">
+      <div className="md:col-span-7 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0">
         {/* Module A: Sample Source, Mode, KeyMapping, Choke & Reverse */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0 font-studio-mono text-[9.5px]">
           <div className="flex items-center gap-1 min-w-0 flex-1">
@@ -1068,7 +1068,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
       </div>
 
       {/* Right (5 cols): Sub-Tabbed Pitch/Filter, ADSR Envelopes & LFO/8-Slot Mod Matrix */}
-      <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col gap-2 min-h-0 overflow-hidden">
+      <div className="md:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col gap-2 min-h-0 overflow-hidden">
         {/* Sub-Tab Selector */}
         <div className="flex items-center justify-between gap-1 shrink-0 font-studio-mono text-[9.5px]">
           <div className="flex items-center gap-1 bg-black/50 p-0.5 rounded-md border border-white/10">

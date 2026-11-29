@@ -174,9 +174,9 @@ export const Juno106Panel: React.FC<SynthModulePanelProps<Juno106Params>> = ({
       </div>
 
       {/* 3-Column Juno-106 Sections: DCO + LFO | HPF & VCF | VCA & ADSR */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. DCO & LFO */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
           <div className="flex items-center justify-between border-b border-white/10 pb-1">
             <span className="font-studio-mono text-[9.5px] font-bold text-rose-300">
               DCO &amp; LFO
@@ -283,7 +283,7 @@ export const Juno106Panel: React.FC<SynthModulePanelProps<Juno106Params>> = ({
         </div>
 
         {/* 2. HPF & 24dB VCF */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-white/10 pb-1">
             <span className="font-studio-mono text-[9.5px] font-bold text-sky-300">
               HPF &amp; 24dB VCF
@@ -382,7 +382,7 @@ export const Juno106Panel: React.FC<SynthModulePanelProps<Juno106Params>> = ({
         </div>
 
         {/* 3. VCA & ADSR */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-white/10 pb-1">
             <span className="font-studio-mono text-[9.5px] font-bold text-emerald-300">
               VCA &amp; ENV

@@ -170,9 +170,9 @@ export const Prophet5Panel: React.FC<SynthModulePanelProps<Prophet5Params>> = ({
       </div>
 
       {/* 3-Column Prophet-5 Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. OSC A & B + Poly-Mod */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between gap-1.5">
           <div className="font-studio-mono text-[9.5px] font-bold text-red-300 border-b border-white/10 pb-1">
             OSC A &amp; B + POLY-MOD
           </div>
@@ -261,7 +261,7 @@ export const Prophet5Panel: React.FC<SynthModulePanelProps<Prophet5Params>> = ({
         </div>
 
         {/* 2. 24dB Filter & LFO */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-sky-300 border-b border-white/10 pb-1">
             24dB CURTIS FILTER &amp; LFO
           </div>
@@ -349,7 +349,7 @@ export const Prophet5Panel: React.FC<SynthModulePanelProps<Prophet5Params>> = ({
         </div>
 
         {/* 3. Filter & Amp ADSR */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/40 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-emerald-300 border-b border-white/10 pb-1">
             FILTER &amp; AMP ENVELOPES
           </div>

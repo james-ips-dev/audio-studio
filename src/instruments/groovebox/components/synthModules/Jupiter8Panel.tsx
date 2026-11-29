@@ -167,9 +167,9 @@ export const Jupiter8Panel: React.FC<SynthModulePanelProps<Jupiter8Params>> = ({
       </div>
 
       {/* 3-Column JP-8 Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* 1. VCO-1, VCO-2 & Cross Mod */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between gap-1.5">
           <div className="font-studio-mono text-[9.5px] font-bold text-orange-300 border-b border-white/10 pb-1">
             VCO-1 &amp; VCO-2 + CROSS MOD
           </div>
@@ -259,7 +259,7 @@ export const Jupiter8Panel: React.FC<SynthModulePanelProps<Jupiter8Params>> = ({
         </div>
 
         {/* 2. HPF & 12dB/24dB VCF */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-white/10 pb-1">
             <span className="font-studio-mono text-[9.5px] font-bold text-sky-300">
               HPF &amp; IR3109 VCF
@@ -366,7 +366,7 @@ export const Jupiter8Panel: React.FC<SynthModulePanelProps<Jupiter8Params>> = ({
         </div>
 
         {/* 3. ENV-1 & ENV-2 */}
-        <div className="lg:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
+        <div className="md:col-span-4 rounded-xl border border-white/15 bg-black/35 p-2 flex flex-col justify-between">
           <div className="font-studio-mono text-[9.5px] font-bold text-emerald-300 border-b border-white/10 pb-1">
             ENV-1 (FILTER) &amp; ENV-2 (VCA)
           </div>

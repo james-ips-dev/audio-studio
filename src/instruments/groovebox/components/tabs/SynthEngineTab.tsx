@@ -582,10 +582,10 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
     });
 
     return (
-      <div className="flex flex-col gap-2 h-full min-h-0 overflow-hidden">
+      <div className="flex flex-col gap-2 min-h-full">
         {saveSoundModal}
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#151821] px-2.5 py-1.5 shrink-0">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-[#151821] px-2.5 py-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span
               className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
               style={{ backgroundColor: track.color }}
@@ -634,16 +634,16 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   // Beginner Mode View
   if (!isPro) {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
         {saveSoundModal}
         {/* Left: Preset Browser, Live Zero-Crossing Oscilloscope & Waveform + ADSR */}
         <div
-          className={`studio-module-synth lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+          className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
             isExpanded ? 'p-3' : 'p-2'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <span
                 className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
                 style={{ backgroundColor: track.color }}
@@ -708,7 +708,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -857,7 +857,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
         {/* Right: 6 Large Visual Macro Controls + Wave + Pitch + Full ADSR */}
         <div
-          className={`studio-module-filter lg:col-span-7 rounded-xl border flex flex-col justify-between transition-all min-h-0 ${
+          className={`studio-module-filter md:col-span-7 rounded-xl border flex flex-col justify-between transition-all min-h-0 ${
             isExpanded ? 'p-3' : 'p-2'
           } ${
             mutatedSparkle
@@ -1104,15 +1104,15 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
   // PRO (STUDIO) Mode: Full Multi-Oscillator Synthesizer + Envelopes + 8-Slot Mod Matrix
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 h-full overflow-y-auto lg:overflow-hidden">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 min-h-full">
       {/* Module 1 & 2: Voice/Glide + Oscilloscope/Waveform + Stacked Osc 1 & Osc 2 */}
       <div
-        className={`studio-module-synth lg:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+        className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
           isExpanded ? 'p-2.5' : 'p-2'
         }`}
       >
-        <div className={`flex items-center justify-between border-b border-white/10 shrink-0 ${isExpanded ? 'pb-1.5' : 'pb-1'}`}>
-          <div className="flex items-center gap-1.5">
+        <div className={`flex flex-col gap-1 border-b border-white/10 shrink-0 ${isExpanded ? 'pb-1.5' : 'pb-1'}`}>
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <span
               className="px-1.5 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
               style={{ backgroundColor: track.color }}
@@ -1366,7 +1366,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-[8.5px] text-gray-400">
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <span className="shrink-0">CRS:{s.osc1.coarse >= 0 ? `+${s.osc1.coarse}` : s.osc1.coarse}</span>
                   <input
                     type="range"
@@ -1385,7 +1385,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                     title={`Osc 1 Pitch: ${s.osc1.coarse} semitones`}
                   />
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <span className="shrink-0">FIN:{s.osc1.fine >= 0 ? `+${s.osc1.fine}` : s.osc1.fine}</span>
                   <input
                     type="range"
@@ -1486,7 +1486,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-[8.5px] text-gray-400">
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <span className="shrink-0">CRS:{s.osc2.coarse >= 0 ? `+${s.osc2.coarse}` : s.osc2.coarse}</span>
                   <input
                     type="range"
@@ -1505,7 +1505,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                     title={`Osc 2 Pitch: ${s.osc2.coarse} semitones`}
                   />
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <span className="shrink-0">FIN:{s.osc2.fine >= 0 ? `+${s.osc2.fine}` : s.osc2.fine}</span>
                   <input
                     type="range"
@@ -1586,7 +1586,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
       </div>
 
       {/* Module 3 & 4: Multimode Filter + Drive + AMP/FILTER Envelopes */}
-      <div className="studio-module-filter lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
+      <div className="studio-module-filter md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between">
         <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
           <span className="font-studio-mono text-[10px] font-bold uppercase text-sky-400">
             ZDF FILTER &amp; DUAL ENVELOPES
@@ -1766,7 +1766,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
 
       {/* Module 5 & 6: Dual LFO Generators & 8-Slot Visual Modulation Matrix */}
       <div
-        className={`studio-module-mod lg:col-span-3 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+        className={`studio-module-mod md:col-span-3 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
           isExpanded ? 'p-2.5 gap-1.5' : 'p-2 gap-1'
         }`}
       >
@@ -1843,7 +1843,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                     ))}
                   </select>
                 ) : (
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <input
                       type="range"
                       min={0.1}
@@ -1927,7 +1927,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
                     ))}
                   </select>
                 ) : (
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <input
                       type="range"
                       min={0.1}

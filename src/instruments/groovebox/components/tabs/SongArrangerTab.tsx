@@ -283,17 +283,9 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
   const savedSongs = project.savedSongs ?? [];
 
   return (
-    <div className="flex flex-col lg:flex-row gap-3 h-full min-h-0">
+    <div className="flex flex-col md:flex-row gap-3 h-full min-h-0">
       {/* LEFT (30% Width): 4×4 Bank of Available Patterns */}
-      <div className="studio-module-seq w-full lg:w-[30%] shrink-0 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
-        <div className="flex items-center justify-between border-b border-white/10 pb-1 shrink-0">
-          <span className="font-studio-mono text-[10px] font-bold uppercase text-rose-400">
-            PATTERN BANK (4×4)
-          </span>
-          <span className="font-studio-mono text-[9px] text-gray-400">
-            CLICK: 1-CYCLE PREVIEW • DRAG: ARRANGE
-          </span>
-        </div>
+      <div className="studio-module-seq w-full md:w-[30%] shrink-0 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
 
         <div className="grid grid-cols-4 grid-rows-4 gap-1.5 flex-1 min-h-0">
           {PATTERN_BANK_IDS.map((patId, idx) => {
@@ -366,10 +358,6 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
               </div>
             );
           })}
-        </div>
-
-        <div className="font-studio-mono text-[8.5px] text-gray-400 shrink-0 text-center">
-          Click bank pattern to audition 1 cycle • Drag into grid • Click grid cell to clear
         </div>
       </div>
 
@@ -460,11 +448,11 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
         <div className="flex-1 min-h-0 overflow-auto studio-thin-scroll py-0.5 relative">
           <div
             ref={gridRef}
-            style={
-              bankCellSize
-                ? { gridAutoRows: `${Math.max(52, bankCellSize.h)}px` }
-                : { gridAutoRows: '56px' }
-            }
+            style={{
+              gridAutoRows: isExpanded
+                ? `${Math.max(52, bankCellSize?.h ?? 56)}px`
+                : `${Math.max(36, Math.round((bankCellSize?.h ?? 48) * 0.68))}px`,
+            }}
             className="grid w-full grid-cols-8 gap-1.5"
           >
             {cells.map((patId, idx) => {
@@ -559,7 +547,9 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
                       ? `Slot ${idx + 1}: ${patId} (${meta?.name ?? ''}) — Click to remove • Drag to move • Long-click to duplicate`
                       : `Slot ${idx + 1} (Empty) — Drop a pattern here`
                   }
-                  className={`rounded-lg border p-1.5 flex flex-col justify-between transition-colors select-none overflow-hidden ${
+                  className={`rounded-lg border flex flex-col justify-between transition-colors select-none overflow-hidden ${
+                    isExpanded ? 'p-1.5' : 'p-1'
+                  } ${
                     patId ? 'cursor-pointer hover:brightness-110' : 'cursor-default'
                   } ${isPlayingThisCell ? 'song-cell-playing-glow' : ''} ${
                     isDupSource ? 'ring-2 ring-amber-400 animate-pulse' : ''

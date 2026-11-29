@@ -2,9 +2,9 @@
  * src/instruments/groovebox/components/tabs/KaossPadTab.tsx
  *
  * Interactive XY Chaos Pad updated to match Sampler Groovebox's layout 1:1:
- * - Left 8 Cols (`lg:col-span-8`): Mode switcher + X/Y readout + `❄️ HOLD` above full-height
+ * - Left 8 Cols (`md:col-span-8`): Mode switcher + X/Y readout + `❄️ HOLD` above full-height
  *   8x8 grid glowing-trail crosshair `<canvas>`.
- * - Right 4 Cols (`lg:col-span-4`): `X-AXIS DESTINATION` + `Y-AXIS DESTINATION` dropdowns
+ * - Right 4 Cols (`md:col-span-4`): `X-AXIS DESTINATION` + `Y-AXIS DESTINATION` dropdowns
  *   above `TARGET TRACKS` 4x2 grid + `MASTER DJ FILTER` checkbox.
  */
 
@@ -161,9 +161,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 h-full">
       {/* Left 8 Cols: Interactive XY Surface */}
-      <div className="lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2 flex flex-col gap-1.5 min-h-0">
+      <div className="md:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2 flex flex-col gap-1.5 min-h-0">
         <div className="flex items-center justify-between font-studio-mono text-[9.5px] shrink-0">
           <div className="flex items-center gap-1 bg-black/45 p-0.5 rounded border border-white/10">
             <button
@@ -216,7 +216,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
           <canvas
             ref={canvasRef}
             width={640}
-            height={280}
+            height={220}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               activeDragRef.current = true;
@@ -244,9 +244,9 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
       </div>
 
       {/* Right 4 Cols: X/Y Axis Assignments & Multi-Track Routing */}
-      <div className="lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 font-studio-mono text-[10px] overflow-y-auto">
-        <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1">
+      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2 flex flex-col justify-between gap-1.5 font-studio-mono text-[10px] overflow-y-auto">
+        <div className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-0.5">
             <span className="text-emerald-300 font-bold">X-AXIS DESTINATION</span>
             <select
               value={xDest}
@@ -256,7 +256,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                   kaossXDest: e.target.value as KaossAxisDest,
                 }))
               }
-              className="h-8 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
+              className="h-7 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
             >
               {KAOSS_DEST_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -266,7 +266,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
+          <label className="flex flex-col gap-0.5">
             <span className="text-sky-300 font-bold">Y-AXIS DESTINATION</span>
             <select
               value={yDest}
@@ -276,7 +276,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                   kaossYDest: e.target.value as KaossAxisDest,
                 }))
               }
-              className="h-8 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
+              className="h-7 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
             >
               {KAOSS_DEST_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -287,7 +287,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
           </label>
         </div>
 
-        <div className="rounded-lg bg-black/35 border border-white/10 p-2 flex flex-col gap-1.5">
+        <div className="rounded-lg bg-black/35 border border-white/10 p-1.5 flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <span className="font-bold text-white">TARGET TRACKS</span>
             <label className="flex items-center gap-1 text-[9.5px] text-gray-300 cursor-pointer">
@@ -314,7 +314,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                     backgroundColor: on ? `${t.color}44` : 'rgba(255,255,255,0.04)',
                     borderColor: on ? t.color : 'rgba(255,255,255,0.1)',
                   }}
-                  className="h-7 rounded border text-[9px] font-bold text-white truncate px-1 cursor-pointer"
+                  className="h-6 rounded border text-[9px] font-bold text-white truncate px-1 cursor-pointer"
                 >
                   {t.index + 1}.{t.name}
                 </button>

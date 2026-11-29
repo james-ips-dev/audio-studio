@@ -1498,7 +1498,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
           {/* Active Deck Content */}
           {(customDeckPct !== null || deckSizeMode !== 'collapsed') && (
-            <div className="flex-1 min-h-0 p-2.5 overflow-hidden">
+            <div className="flex-1 min-h-0 p-2.5 overflow-y-auto studio-thin-scroll">
               {activeTab === 'sample' && (
                 <SampleEngineTab
                   project={project}

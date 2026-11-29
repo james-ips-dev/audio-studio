@@ -118,9 +118,9 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 h-full overflow-hidden">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
       {/* Left 8 Cols: 16 Velocity/Touch MPC Pads */}
-      <div className="lg:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0">
+      <div className="md:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0 font-studio-mono text-[9.5px]">
           <div className="flex items-center gap-1 bg-black/45 p-0.5 rounded-md border border-white/10">
             {(
@@ -230,7 +230,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
       </div>
 
       {/* Right 4 Cols: Tempo-Synced Note/Slice Arpeggiator & Quick Resampler */}
-      <div className="lg:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-y-auto font-studio-mono text-[10px]">
+      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-y-auto font-studio-mono text-[10px]">
         <div className="rounded-lg bg-black/35 border border-white/10 p-2.5 flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <span className="font-bold text-white">NOTE & SLICE ARPEGGIATOR</span>
