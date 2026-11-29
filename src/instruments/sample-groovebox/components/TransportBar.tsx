@@ -7,6 +7,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  useStudioHost,
+  type StudioTheme,
+} from '../../../core/StudioHostContext';
+import {
   GROOVE_TEMPLATES,
   PATTERN_BANK_IDS,
   ROOT_NOTE_NAMES,
@@ -88,7 +92,9 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onRedo,
   onOpenLibraryDrawer,
 }) => {
+  const host = useStudioHost();
   const [patternPopoverOpen, setPatternPopoverOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [safeHoldProgress, setSafeHoldProgress] = useState(0);
   const tapTimesRef = useRef<number[]>([]);
   const safeHoldTimerRef = useRef<number | null>(null);
@@ -329,70 +335,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </div>
       </div>
 
-      {/* Right Cluster: Beginner/Pro, Eco, Safe, Undo/Redo, Resample, Library Drawer & Master Vol */}
+      {/* Right Cluster: Undo/Redo, Master Vol, EASY/PRO, Library & Menu (matches Groovebox 1:1) */}
       <div className="flex items-center gap-1.5 shrink-0 font-studio-mono text-[9.5px]">
-        {/* Beginner / Pro Dual-Persona Switch */}
-        <div className="flex items-center bg-black/50 p-0.5 rounded-md border border-white/15">
-          <button
-            type="button"
-            onClick={() => onModeChange('beginner')}
-            className={`h-6 px-2 rounded font-bold cursor-pointer ${
-              !isPro ? 'bg-emerald-400 text-black' : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            EASY
-          </button>
-          <button
-            type="button"
-            onClick={() => onModeChange('pro')}
-            className={`h-6 px-2 rounded font-bold cursor-pointer ${
-              isPro ? 'bg-sky-400 text-black' : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            PRO
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={onToggleEco}
-          title="Tablet Eco Mode (Low-CPU Reverb, Polyphony Cap & Relaxed Lookahead)"
-          className={`h-7 px-2 rounded-md border font-bold cursor-pointer ${
-            project.ecoMode
-              ? 'bg-lime-400 text-black border-lime-300'
-              : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
-          }`}
-        >
-          🍃 ECO
-        </button>
-
-        <button
-          type="button"
-          onPointerDown={startSafeHold}
-          onPointerUp={cancelSafeHold}
-          onPointerLeave={cancelSafeHold}
-          title={
-            project.safeLockEnabled
-              ? 'Hold 3 seconds to unlock Safe Mode'
-              : 'Enable Kid/Stage Safe Lock'
-          }
-          className={`relative h-7 px-2 rounded-md border font-bold overflow-hidden cursor-pointer ${
-            project.safeLockEnabled
-              ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
-              : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
-          }`}
-        >
-          {safeHoldProgress > 0 && (
-            <span
-              className="absolute inset-y-0 left-0 bg-amber-400/40"
-              style={{ width: `${safeHoldProgress}%` }}
-            />
-          )}
-          <span className="relative z-10">
-            {project.safeLockEnabled ? '🔒 SAFE' : '🔓'}
-          </span>
-        </button>
-
         {/* Undo / Redo */}
         <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 overflow-hidden">
           <button
@@ -415,73 +359,12 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           </button>
         </div>
 
-        {/* Resample Master Output -> Library / Focused Track */}
-        <button
-          type="button"
-          onClick={onToggleResampleToLibrary}
-          title="Resample Live Audio directly into Sample Library & Focused Track"
-          className={`h-7 px-2 rounded-md border font-bold cursor-pointer ${
-            isResamplingToTrack
-              ? 'bg-rose-500 text-black border-rose-300 animate-pulse'
-              : 'bg-fuchsia-500/15 hover:bg-fuchsia-500/30 text-fuchsia-200 border-fuchsia-400/35'
-          }`}
-        >
-          {isResamplingToTrack ? '■ SAVE CHOP' : '🎙️ RESAMPLE'}
-        </button>
-
-        {/* Live Session WAV Recorder */}
-        <button
-          type="button"
-          onClick={onToggleWavRecord}
-          title="Record Live Master Stereo WAV Download"
-          className={`h-7 px-2 rounded-md border font-bold cursor-pointer hidden md:flex items-center ${
-            isWavRecording
-              ? 'bg-rose-500 text-black border-rose-300'
-              : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10'
-          }`}
-        >
-          {isWavRecording ? '■ WAV' : '● WAV'}
-        </button>
-
-        {/* MIDI Connect */}
-        <button
-          type="button"
-          onClick={onConnectMidi}
-          title={
-            midiInputs.length > 0
-              ? `Connected MIDI: ${midiInputs.join(', ')}`
-              : 'Connect USB/Bluetooth MIDI Controller'
-          }
-          className={`h-7 px-2 rounded-md border font-bold cursor-pointer hidden lg:flex items-center ${
-            midiInputs.length > 0
-              ? 'bg-sky-500/25 text-sky-200 border-sky-400/50'
-              : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
-          }`}
-        >
-          🎹 MIDI{midiInputs.length > 0 ? ` (${midiInputs.length})` : ''}
-        </button>
-
-        {/* Unified 3-Tab Library & Project Drawer Trigger */}
-        <button
-          type="button"
-          onClick={() => onOpenLibraryDrawer('projects')}
-          className="h-7 px-2.5 rounded-md bg-emerald-500/20 hover:bg-emerald-400 hover:text-black border border-emerald-400/50 text-emerald-200 font-bold cursor-pointer transition-all"
-        >
-          📁 LIBRARY / KITS
-        </button>
-
-        <button
-          type="button"
-          onClick={onNewProject}
-          disabled={project.safeLockEnabled}
-          className="h-7 px-2 rounded-md bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold disabled:opacity-40 cursor-pointer"
-        >
-          NEW
-        </button>
-
         {/* Perceptual Master Volume */}
-        <div className="flex items-center gap-1 bg-black/45 rounded-md border border-white/10 h-7 px-2">
-          <span className="text-gray-400">VOL</span>
+        <div
+          className="hidden lg:flex items-center gap-1.5 bg-black/45 rounded-md border border-white/10 h-7 px-2"
+          title="Master Output Volume"
+        >
+          <span className="text-gray-400 font-bold">VOL</span>
           <input
             type="range"
             aria-label="Master Volume"
@@ -492,6 +375,206 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             onChange={(e) => onMasterVolumeChange(Number(e.target.value))}
             className="w-16 accent-emerald-400 cursor-pointer"
           />
+        </div>
+
+        {/* Beginner / Pro Dual-Persona Switch */}
+        <div className="flex items-center bg-black/50 p-0.5 rounded-md border border-white/15">
+          <button
+            type="button"
+            onClick={() => onModeChange('beginner')}
+            className={`h-6 px-2 rounded font-bold cursor-pointer ${
+              !isPro ? 'bg-emerald-400 text-black' : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            EASY
+          </button>
+          <button
+            type="button"
+            onClick={() => onModeChange('pro')}
+            disabled={project.safeLockEnabled}
+            className={`h-6 px-2 rounded font-bold cursor-pointer ${
+              isPro
+                ? 'bg-sky-400 text-black'
+                : project.safeLockEnabled
+                  ? 'text-gray-600 cursor-not-allowed'
+                  : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            PRO
+          </button>
+        </div>
+
+        {/* Unified 3-Tab Library & Project Drawer Trigger */}
+        <button
+          type="button"
+          onClick={() => onOpenLibraryDrawer('projects')}
+          className="h-7 px-2.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 font-bold cursor-pointer transition-all"
+        >
+          📁 LIBRARY
+        </button>
+
+        {/* Menu Modal Trigger (holds Resample, WAV, MIDI, Eco, Safe Lock & New) */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="h-7 px-2.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-bold cursor-pointer flex items-center gap-1"
+          >
+            <span>☰ MENU</span>
+          </button>
+
+          {menuOpen && (
+            <div
+              className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+              onClick={() => setMenuOpen(false)}
+            >
+              <div
+                className="max-w-md w-full rounded-xl border border-white/15 bg-[#151821] p-4 shadow-2xl text-left space-y-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <div>
+                    <div className="text-xs font-bold text-white">{project.name}</div>
+                    <div className="text-[10px] font-studio-mono text-gray-400">
+                      {midiInputs.length > 0
+                        ? `MIDI: ${midiInputs[0]}`
+                        : 'Web Audio 48kHz'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNewProject();
+                        setMenuOpen(false);
+                      }}
+                      disabled={project.safeLockEnabled}
+                      className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-500/40 text-[10px] font-studio-mono font-bold text-emerald-200 hover:bg-emerald-500/40 disabled:opacity-40 cursor-pointer"
+                      title="Initialize a blank project"
+                    >
+                      📄 NEW EMPTY
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMenuOpen(false)}
+                      className="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-studio-mono font-bold text-gray-200 hover:bg-white/20 cursor-pointer"
+                    >
+                      ? TOUR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onConnectMidi}
+                      className="px-2 py-0.5 rounded bg-indigo-500/25 border border-indigo-500/40 text-[10px] font-studio-mono text-indigo-200 hover:bg-indigo-500/40 cursor-pointer"
+                      title="Request Web MIDI API access on demand"
+                    >
+                      {midiInputs.length > 0 ? '✓ MIDI ON' : 'MIDI'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMenuOpen(false)}
+                      className="text-xs text-gray-400 hover:text-white px-1.5 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                {/* Host Settings (Theme, Language, Fullscreen) matching Groovebox */}
+                {host && (
+                  <div className="grid grid-cols-3 gap-1.5 font-studio-mono text-[10px] bg-black/35 p-2 rounded-lg border border-white/10">
+                    <select
+                      aria-label="Color Theme"
+                      value={host.theme}
+                      onChange={(e) => host.setTheme(e.target.value as StudioTheme)}
+                      className="py-1 px-1.5 rounded bg-[#12151E] border border-white/15 text-amber-300 font-bold cursor-pointer"
+                    >
+                      <option value="light">☀️ LIGHT</option>
+                      <option value="soft-light">🌤️ SOFT LIGHT</option>
+                      <option value="soft-dark">🌆 SOFT DARK</option>
+                      <option value="dark">🌙 DARK</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={host.toggleLanguage}
+                      className="py-1 px-2 rounded bg-[#12151E] border border-white/15 text-sky-300 font-bold cursor-pointer"
+                    >
+                      🌐 {host.language === 'en' ? 'EN / 日本語' : '日本語 / EN'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={host.toggleFullscreen}
+                      className="py-1 px-2 rounded bg-[#12151E] border border-white/15 text-gray-200 font-bold cursor-pointer"
+                    >
+                      ⛶ {host.isFullscreen ? 'EXIT FULL' : 'FULLSCREEN'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-1.5 font-studio-mono text-[10px]">
+                  <button
+                    type="button"
+                    onClick={onToggleResampleToLibrary}
+                    className={`py-1.5 px-2 rounded-lg font-bold border cursor-pointer ${
+                      isResamplingToTrack
+                        ? 'bg-rose-500 text-black border-rose-300 animate-pulse'
+                        : 'bg-fuchsia-500/15 hover:bg-fuchsia-500/30 text-fuchsia-200 border-fuchsia-400/35'
+                    }`}
+                  >
+                    {isResamplingToTrack ? '■ SAVE CHOP' : '🎙️ RESAMPLE'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleWavRecord}
+                    className={`py-1.5 px-2 rounded-lg font-bold border cursor-pointer ${
+                      isWavRecording
+                        ? 'bg-red-600 text-white border-red-400 animate-pulse'
+                        : 'bg-white/5 hover:bg-white/10 text-gray-200 border-white/15'
+                    }`}
+                  >
+                    {isWavRecording ? '■ STOP WAV' : '● REC WAV'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleEco}
+                    className={`py-1.5 px-2 rounded-lg font-bold border cursor-pointer ${
+                      project.ecoMode
+                        ? 'bg-lime-400 text-black border-lime-300'
+                        : 'bg-white/5 hover:bg-white/10 text-gray-200 border-white/15'
+                    }`}
+                  >
+                    🍃 ECO {project.ecoMode ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                {/* Row 4: Kid / Safe Lock (matches Groovebox) */}
+                <div className="pt-1 border-t border-white/10">
+                  <button
+                    type="button"
+                    onPointerDown={startSafeHold}
+                    onPointerUp={cancelSafeHold}
+                    onPointerLeave={cancelSafeHold}
+                    className={`relative w-full py-2 px-3 rounded-lg font-studio-mono text-xs font-bold border overflow-hidden cursor-pointer ${
+                      project.safeLockEnabled
+                        ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+                        : 'bg-white/5 hover:bg-white/10 text-gray-200 border-white/15'
+                    }`}
+                  >
+                    {safeHoldProgress > 0 && (
+                      <span
+                        className="absolute inset-y-0 left-0 bg-amber-400/40"
+                        style={{ width: `${safeHoldProgress}%` }}
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {project.safeLockEnabled ? '🔒 HOLD 3s TO UNLOCK' : '🔓 SAFE LOCK'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>

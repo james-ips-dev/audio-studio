@@ -558,20 +558,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                   </div>
                 )}
 
-                {/* Synth Mode, Groove, WAV & ECO inside Menu */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-studio-mono text-[10px]">
-                  <button
-                    type="button"
-                    disabled={project.safeLockEnabled}
-                    onClick={() => onModeChange(isPro ? 'beginner' : 'pro')}
-                    className={`py-1.5 px-2 rounded-lg border font-bold cursor-pointer ${
-                      isPro
-                        ? 'bg-sky-400/20 border-sky-400/50 text-sky-200'
-                        : 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                    }`}
-                  >
-                    {isPro ? '🎛️ STUDIO' : '🎮 PLAY'}
-                  </button>
+                {/* WAV & ECO inside Menu */}
+                <div className="grid grid-cols-2 gap-1.5 font-studio-mono text-[10px]">
                   <button
                     type="button"
                     onClick={onToggleWavRecord}
@@ -594,22 +582,6 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                   >
                     {project.ecoMode ? '🌿 ECO ON' : '🌿 ECO OFF'}
                   </button>
-                  <select
-                    aria-label="Groove Template"
-                    value={project.grooveTemplate}
-                    onChange={(e) => {
-                      const tpl = e.target.value;
-                      const swingVal = GROOVE_TEMPLATES[tpl]?.swing ?? 0;
-                      onGrooveChange(tpl, swingVal);
-                    }}
-                    className="py-1.5 px-1.5 rounded-lg bg-[#12151E] border border-white/15 text-amber-300 font-bold cursor-pointer truncate"
-                  >
-                    {Object.keys(GROOVE_TEMPLATES).map((k) => (
-                      <option key={k} value={k} className="bg-[#12151E]">
-                        {GROOVE_TEMPLATES[k].label}
-                      </option>
-                    ))}
-                  </select>
                 </div>
 
                 {isPro && (
