@@ -364,8 +364,8 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
       </div>
 
       {/* Right 4 Cols: Per-Track 11 Insert FX Rack + Global Master Bus FX */}
-      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full overflow-y-auto">
-        <div className="rounded-lg bg-black/35 border border-white/8 p-2 flex flex-col gap-2">
+      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2 flex flex-col justify-between gap-1.5 h-full overflow-y-auto">
+        <div className="rounded-lg bg-black/35 border border-white/8 p-1.5 flex flex-col gap-1.5">
           <div className="flex items-center justify-between font-studio-mono text-[10px]">
             <span className="font-bold text-white truncate">
               {focusedTrack.index + 1}.{focusedTrack.name} INSERT FX
@@ -387,7 +387,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                       ? `${fx.color}28`
                       : 'rgba(255,255,255,0.04)',
                   }}
-                  className="h-6 px-1.5 rounded border flex items-center gap-1.5"
+                  className="h-5 px-1 rounded border flex items-center gap-1"
                 >
                   <button
                     type="button"
@@ -421,7 +421,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
           </div>
 
           {activeFxUnit && (
-            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/10 font-studio-mono text-[9px]">
+            <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-white/10 font-studio-mono text-[9px]">
               {Object.entries(activeFxUnit.params).map(([pKey, pVal]) => {
                 const max =
                   pKey === 'tone' || pKey === 'cutoff'
@@ -476,8 +476,8 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
         </div>
 
         {/* Global Space & Master Bus */}
-        <div className="rounded-lg bg-black/35 border border-white/8 p-2">
-          <div className="flex items-center justify-between mb-1.5 font-studio-mono text-[9.5px]">
+        <div className="rounded-lg bg-black/35 border border-white/8 p-1.5">
+          <div className="flex items-center justify-between mb-1 font-studio-mono text-[9.5px]">
             <span className="font-bold text-white">GLOBAL BUS & MASTER</span>
             <select
               value={project.globalFx.delayDiv}

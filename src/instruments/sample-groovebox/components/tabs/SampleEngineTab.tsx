@@ -432,7 +432,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   // ===========================================================================
   if (!isPro) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:h-full">
         {saveSoundModal}
         {/* Left Column: Sample Browser Header + Interactive Waveform + Quick Chop */}
         <div
@@ -639,7 +639,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
 
         {/* Right Column: 6 Friendly Sampler Macros (2x3 Grid with P-Lock Latch support) */}
         <div
-          className={`md:col-span-7 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 ${
+          className={`md:col-span-7 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-start gap-2 min-h-0 ${
             isExpanded ? 'p-3' : 'p-2'
           }`}
         >
@@ -662,7 +662,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-3 gap-2 flex-1 items-center justify-items-center overflow-y-auto">
+          <div className="grid grid-cols-3 gap-2 flex-1 content-center justify-items-center overflow-y-auto">
             <RotaryKnob
               label="PITCH"
               subtitle="Tune 🎵"
@@ -804,7 +804,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   // PRO WORKSTATION VIEW (Precision Slicer + Filter/ADSR/LFO/8-Slot Mod Matrix)
   // ===========================================================================
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 min-h-full">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:h-full">
       {/* Left/Center (7 cols): Source Strip + High-Precision Waveform Slicer + Slice Pads */}
       <div className="md:col-span-7 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0">
         {/* Module A: Sample Source, Mode, KeyMapping, Choke & Reverse */}
@@ -1068,23 +1068,23 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
       </div>
 
       {/* Right (5 cols): Sub-Tabbed Pitch/Filter, ADSR Envelopes & LFO/8-Slot Mod Matrix */}
-      <div className="md:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col gap-2 min-h-0 overflow-hidden">
+      <div className="md:col-span-5 rounded-xl border border-white/10 bg-[#151821] p-2 flex flex-col gap-1.5 min-h-0 overflow-hidden">
         {/* Sub-Tab Selector */}
-        <div className="flex items-center justify-between gap-1 shrink-0 font-studio-mono text-[9.5px]">
-          <div className="flex items-center gap-1 bg-black/50 p-0.5 rounded-md border border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-1 shrink-0 font-studio-mono text-[8.5px]">
+          <div className="flex flex-wrap items-center gap-0.5 bg-black/50 p-0.5 rounded-md border border-white/10">
             {(
               [
-                { id: 'shaping', label: '🎛️ PITCH & FILTER' },
-                { id: 'envelopes', label: '📈 ADSR ENVS' },
-                { id: 'lfo-mod', label: '🔀 LFO & MOD (8)' },
-                { id: 'slice', label: '✂️ SLICE ENV' },
+                { id: 'shaping', label: '🎛️ PITCH/FILT' },
+                { id: 'envelopes', label: '📈 ADSR' },
+                { id: 'lfo-mod', label: '🔀 LFO/MOD' },
+                { id: 'slice', label: '✂️ SLICE' },
               ] as const
             ).map((st) => (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => setProSubTab(st.id)}
-                className={`h-6 px-2 rounded font-bold cursor-pointer transition-all ${
+                className={`h-5 px-1.5 text-[8.5px] rounded font-bold cursor-pointer transition-all ${
                   proSubTab === st.id
                     ? 'bg-emerald-400 text-black'
                     : 'text-gray-400 hover:text-white'
@@ -1119,9 +1119,9 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
 
         {/* SUB-TAB 1: PITCH, GAIN & MULTI-MODE FILTER */}
         {proSubTab === 'shaping' && (
-          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-between gap-2">
-            <div className="rounded-lg bg-black/30 border border-white/5 p-2">
-              <div className="flex items-center justify-between mb-1.5 font-studio-mono text-[9.5px] text-gray-400">
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-start gap-1">
+            <div className="rounded-lg bg-black/30 border border-white/5 p-1.5">
+              <div className="flex items-center justify-between mb-1 font-studio-mono text-[9.5px] text-gray-400">
                 <span className="font-bold text-white">PITCH, GLIDE & GAIN</span>
                 <label className="flex items-center gap-1 cursor-pointer">
                   <input
@@ -1215,8 +1215,8 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg bg-black/30 border border-white/5 p-2">
-              <div className="flex items-center justify-between mb-1.5 font-studio-mono text-[9.5px]">
+            <div className="rounded-lg bg-black/30 border border-white/5 p-1.5">
+              <div className="flex items-center justify-between mb-1 font-studio-mono text-[9.5px]">
                 <span className="font-bold text-white">MULTI-MODE FILTER & DRIVE</span>
                 <div className="flex items-center gap-1">
                   {FILTER_TYPES.map((ft) => (
@@ -1328,9 +1328,9 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
 
         {/* SUB-TAB 2: AMP & FILTER ADSR ENVELOPES */}
         {proSubTab === 'envelopes' && (
-          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-between gap-2">
-            <div className="rounded-lg bg-black/30 border border-white/5 p-2">
-              <div className="font-studio-mono text-[9.5px] font-bold text-white mb-1.5">
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-start gap-1">
+            <div className="rounded-lg bg-black/30 border border-white/5 p-1.5">
+              <div className="font-studio-mono text-[9.5px] font-bold text-white mb-1">
                 AMP ENVELOPE (ADSR)
               </div>
               <div className="grid grid-cols-4 gap-1.5 justify-items-center">
@@ -1405,8 +1405,8 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg bg-black/30 border border-white/5 p-2">
-              <div className="flex items-center justify-between font-studio-mono text-[9.5px] mb-1.5">
+            <div className="rounded-lg bg-black/30 border border-white/5 p-1.5">
+              <div className="flex items-center justify-between font-studio-mono text-[9.5px] mb-1">
                 <span className="font-bold text-white">FILTER & PUNCH ENVELOPE</span>
                 <span className="text-amber-300">
                   PITCH ZAP: {cfg.pitch.pitchEnvSemis}st

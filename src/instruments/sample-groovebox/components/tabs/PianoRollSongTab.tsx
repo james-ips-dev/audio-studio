@@ -49,6 +49,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   visibleBar,
   currentGlobalStep,
   isPlaying,
+  isExpanded = false,
   dragExtendMode,
   onToggleDragExtendMode,
   onUpdateStepData,
@@ -429,7 +430,11 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
       </div>
 
       {/* Bottom 16-Step Paintable Wave Velocity Lane (Pixel-Aligned with Sequencer Steps) */}
-      <div className="h-12 shrink-0 flex items-center gap-1.5 pt-0.5">
+      <div
+        className={`${
+          isExpanded ? 'h-28' : 'h-12'
+        } shrink-0 flex items-center gap-1.5 pt-0.5`}
+      >
         <div className="w-44 sm:w-52 shrink-0 px-2 font-studio-mono text-[9px] text-gray-400 font-bold flex items-center justify-between">
           <span>VELOCITY WAVE</span>
           {activeVelStep !== null && (
