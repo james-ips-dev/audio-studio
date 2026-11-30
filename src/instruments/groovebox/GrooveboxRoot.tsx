@@ -799,6 +799,7 @@ export const GrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             globalFx: { ...prev.globalFx, masterVolume },
           }))
         }
+        getMasterAnalyser={() => engine.getMasterAnalyser()}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onLoadStarterProject={(specId) =>

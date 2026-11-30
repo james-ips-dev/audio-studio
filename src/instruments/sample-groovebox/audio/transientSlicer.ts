@@ -106,6 +106,47 @@ export function snapTimeToZeroCrossing(
 }
 
 /**
+ * Slices `[regionStartSec, regionEndSec]` along exact BPM beat-grid divisions (`1/8` or `1/16`),
+ * up to 32 slices, with optional zero-crossing snapping.
+ */
+export function createBeatGridSlices(
+  buffer: AudioBuffer | null,
+  regionStartSec: number,
+  regionEndSec: number,
+  bpm: number,
+  division: '1/8' | '1/16' = '1/8',
+  zeroCrossSnap: boolean = true
+): SampleSlice[] {
+  const maxDur = buffer ? buffer.duration : Math.max(0.1, regionEndSec);
+  const start = Math.max(0, Math.min(maxDur - 0.01, regionStartSec));
+  const end = Math.max(start + 0.01, Math.min(maxDur, regionEndSec || maxDur));
+  const stepSec = 60 / Math.max(40, bpm) / (division === '1/16' ? 4 : 2);
+  const slices: SampleSlice[] = [];
+
+  let cursor = start;
+  let idx = 0;
+  while (cursor < end - 0.01 && idx < 32) {
+    const rawNext = Math.min(end, cursor + stepSec);
+    const snappedEnd =
+      rawNext < end && buffer && zeroCrossSnap
+        ? snapTimeToZeroCrossing(buffer, rawNext, 4)
+        : rawNext;
+    const finalEnd = Math.max(cursor + 0.008, Math.min(end, snappedEnd));
+    slices.push({
+      id: idx,
+      startSec: Number(cursor.toFixed(4)),
+      endSec: Number(finalEnd.toFixed(4)),
+      gain: 1,
+      attackMs: 0,
+      decayMs: 0,
+    });
+    cursor = finalEnd;
+    idx++;
+  }
+  return slices;
+}
+
+/**
  * Divides `[regionStartSec, regionEndSec]` into `count` equal non-destructive slices.
  */
 export function createEqualSlices(

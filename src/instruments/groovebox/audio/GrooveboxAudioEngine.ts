@@ -611,9 +611,9 @@ export class GrooveboxAudioEngine {
     comp.connect(tiltLow);
     tiltLow.connect(tiltHigh);
     tiltHigh.connect(djFilter);
-    djFilter.connect(analyser);
     djFilter.connect(limiter);
     limiter.connect(masterGain);
+    masterGain.connect(analyser);
 
     this.masterCompressor = comp;
     this.masterTiltLow = tiltLow;

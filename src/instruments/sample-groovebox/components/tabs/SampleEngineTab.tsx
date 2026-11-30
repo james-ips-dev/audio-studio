@@ -12,6 +12,7 @@ import React, { useState } from 'react';
 import type { StoredSampleBlobRecord } from '../../../../core/sampleStorage';
 import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
 import {
+  createBeatGridSlices,
   createEqualSlices,
   detectTransientSlices,
 } from '../../audio/transientSlicer';
@@ -362,6 +363,23 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
       cfg.trimEndSec > cfg.trimStartSec + 0.01 ? cfg.trimEndSec : duration,
       transientSensitivity,
       16,
+      cfg.zeroCrossSnap
+    );
+    onUpdateTrackSample(track.index, (prev) => ({
+      ...prev,
+      keyMappingMode: 'slice',
+      slices,
+    }));
+    setSelectedSliceIndex(0);
+  };
+
+  const handleBeatGridSlice = (division: '1/8' | '1/16' = '1/8') => {
+    const slices = createBeatGridSlices(
+      audioBuffer,
+      cfg.trimStartSec,
+      cfg.trimEndSec > cfg.trimStartSec + 0.01 ? cfg.trimEndSec : duration,
+      project.bpm,
+      division,
       cfg.zeroCrossSnap
     );
     onUpdateTrackSample(track.index, (prev) => ({
@@ -1030,6 +1048,14 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                 className="h-6 px-2 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-300 font-bold cursor-pointer"
               >
                 ⚡ TRANSIENT AUTO-SLICE
+              </button>
+              <button
+                type="button"
+                onClick={() => handleBeatGridSlice('1/8')}
+                title={`Slice on 1/8 beat grid at ${project.bpm} BPM`}
+                className="h-6 px-2 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold cursor-pointer"
+              >
+                BPM GRID
               </button>
               <span className="text-gray-400">SENS:</span>
               <input

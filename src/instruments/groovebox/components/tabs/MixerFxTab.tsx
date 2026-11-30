@@ -367,6 +367,35 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                     S
                   </button>
                 </div>
+
+                {/* Quick Low-Cut HPF Toggle (uses track TONE EQ lowGain) */}
+                {(() => {
+                  const eqUnit = trk.insertFx.find((u) => u.type === 'eq4');
+                  const hpfOn = Boolean(eqUnit?.enabled && (eqUnit.params.lowGain ?? 0) <= -6);
+                  return (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!hpfOn) {
+                          if (!eqUnit?.enabled) onToggleInsertFx(idx, 'eq4');
+                          onUpdateInsertFxParam?.(idx, 'eq4', 'lowGain', -12);
+                        } else {
+                          onUpdateInsertFxParam?.(idx, 'eq4', 'lowGain', 0);
+                          if (eqUnit?.enabled) onToggleInsertFx(idx, 'eq4');
+                        }
+                      }}
+                      title="Toggle Low-Cut HPF (-12dB Low Shelf) to clean up mud"
+                      className={`w-full h-5 rounded text-[8.5px] font-studio-mono font-bold cursor-pointer border transition-colors shrink-0 ${
+                        hpfOn
+                          ? 'bg-sky-400 text-black border-sky-300'
+                          : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
+                      }`}
+                    >
+                      HPF
+                    </button>
+                  );
+                })()}
               </div>
             );
           })}

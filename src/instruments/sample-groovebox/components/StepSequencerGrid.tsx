@@ -734,7 +734,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                                 ? '#FFFFFF66'
                                 : 'rgba(255,255,255,0.07)',
                         }}
-                        className={`relative w-full h-full min-h-[28px] rounded-md border font-studio-mono text-[8.5px] font-bold transition-transform cursor-pointer flex items-center justify-center select-none ${
+                        className={`relative w-full h-full min-h-[28px] rounded-md border font-studio-mono text-[8.5px] font-bold cursor-pointer flex items-center justify-center select-none ${
                           active ? 'text-black shadow-xs' : 'text-gray-500'
                         } ${beyondTrackLen ? 'opacity-35' : ''} ${
                           isPlayhead ? 'scale-[1.04] ring-1 ring-white' : ''
@@ -1014,6 +1014,79 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                   }}
                   className="w-full h-3 appearance-none rounded-full bg-white/15 border border-white/20 accent-emerald-400 cursor-pointer studio-thick-slider"
                 />
+              </div>
+
+              {/* Quick Reverse & Pitch Nudge P-Locks */}
+              <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateStepData(
+                      quickEditStep.trackIndex,
+                      quickEditStep.stepIndex,
+                      (prev) => {
+                        const nextRev = (prev.pLocks.reverse ?? 0) >= 0.5 ? 0 : 1;
+                        return {
+                          ...prev,
+                          pLocks: { ...prev.pLocks, reverse: nextRev },
+                        };
+                      }
+                    )
+                  }
+                  className={`px-2 py-0.5 rounded border text-[8.5px] font-bold cursor-pointer ${
+                    (qStep.pLocks.reverse ?? 0) >= 0.5
+                      ? 'bg-rose-500 text-black border-rose-400'
+                      : 'bg-white/10 text-gray-300 border-white/15 hover:bg-white/20'
+                  }`}
+                >
+                  ↺ REV
+                </button>
+                <div className="flex items-center gap-1 text-[8.5px]">
+                  <span className="text-gray-400">PITCH:</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateStepData(
+                        quickEditStep.trackIndex,
+                        quickEditStep.stepIndex,
+                        (prev) => ({
+                          ...prev,
+                          pLocks: {
+                            ...prev.pLocks,
+                            pitch: Math.max(-24, (prev.pLocks.pitch ?? 0) - 1),
+                          },
+                        })
+                      )
+                    }
+                    className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-bold cursor-pointer"
+                  >
+                    -1
+                  </button>
+                  <span className="w-6 text-center text-sky-300 font-bold">
+                    {(qStep.pLocks.pitch ?? 0) > 0
+                      ? `+${qStep.pLocks.pitch}`
+                      : (qStep.pLocks.pitch ?? 0)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateStepData(
+                        quickEditStep.trackIndex,
+                        quickEditStep.stepIndex,
+                        (prev) => ({
+                          ...prev,
+                          pLocks: {
+                            ...prev.pLocks,
+                            pitch: Math.min(24, (prev.pLocks.pitch ?? 0) + 1),
+                          },
+                        })
+                      )
+                    }
+                    className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-bold cursor-pointer"
+                  >
+                    +1
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-white/10">

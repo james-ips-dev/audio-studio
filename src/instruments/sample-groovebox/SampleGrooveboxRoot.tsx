@@ -1195,6 +1195,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             globalFx: { ...p.globalFx, masterVolume },
           }))
         }
+        getMasterAnalyser={() => engine.getMasterAnalyser()}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onOpenLibraryDrawer={(tab = 'projects') => {

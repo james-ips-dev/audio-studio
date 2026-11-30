@@ -130,6 +130,13 @@ export class SampleGrooveboxEngine {
 
   private schedulerTimer: number | null = null;
   private playheadTimeouts: Set<number> = new Set();
+  private playheadRafId: number | null = null;
+  private scheduledPlayheads: Array<{
+    time: number;
+    globalStep: number;
+    trackSteps: number[];
+  }> = [];
+  private lastNotifiedGlobalStep: number = -1;
   private beatRepeatRate: '1/8' | '1/16' | '1/32' = '1/16';
   private nextStepTime: number = 0;
   private currentGlobalStep: number = 0;
@@ -487,9 +494,9 @@ export class SampleGrooveboxEngine {
     comp.connect(tiltLow);
     tiltLow.connect(tiltHigh);
     tiltHigh.connect(djFilter);
-    djFilter.connect(analyser);
     djFilter.connect(limiter);
     limiter.connect(masterGain);
+    masterGain.connect(analyser);
 
     this.masterCompressor = comp;
     this.masterTiltLow = tiltLow;
@@ -689,12 +696,56 @@ export class SampleGrooveboxEngine {
     this.loopCycleCount = 0;
     this.prevStepTriggeredByTrack = Array(this.numTracks).fill(false);
     this.sustainedStepsRemaining = Array(this.numTracks).fill(0);
-    this.nextStepTime = ctx.currentTime + 0.04;
+    this.scheduledPlayheads = [];
+    this.lastNotifiedGlobalStep = -1;
+    this.nextStepTime = ctx.currentTime + 0.06;
+
+    this.schedulerTick();
+    this.startPlayheadLoop();
 
     const intervalMs = this.projectRef.ecoMode ? 40 : 25;
     this.schedulerTimer = window.setInterval(() => {
       this.schedulerTick();
     }, intervalMs);
+  }
+
+  private startPlayheadLoop(): void {
+    if (this.playheadRafId !== null) {
+      window.cancelAnimationFrame(this.playheadRafId);
+      this.playheadRafId = null;
+    }
+
+    const tick = () => {
+      if (!this.isPlaying || !this.audioCtx) {
+        this.playheadRafId = null;
+        return;
+      }
+
+      // Sync directly to AudioContext clock (+8ms half-frame bias so the highlight
+      // commits on the frame the step sounds rather than trailing by 1-3 steps).
+      const now = this.audioCtx.currentTime + 0.008;
+      let latest: {
+        time: number;
+        globalStep: number;
+        trackSteps: number[];
+      } | null = null;
+
+      while (
+        this.scheduledPlayheads.length > 0 &&
+        this.scheduledPlayheads[0].time <= now
+      ) {
+        latest = this.scheduledPlayheads.shift()!;
+      }
+
+      if (latest && latest.globalStep !== this.lastNotifiedGlobalStep) {
+        this.lastNotifiedGlobalStep = latest.globalStep;
+        this.notifyPlayhead(latest.globalStep, latest.trackSteps);
+      }
+
+      this.playheadRafId = window.requestAnimationFrame(tick);
+    };
+
+    this.playheadRafId = window.requestAnimationFrame(tick);
   }
 
   public stop(): void {
@@ -707,6 +758,12 @@ export class SampleGrooveboxEngine {
       window.clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
     }
+    if (this.playheadRafId !== null) {
+      window.cancelAnimationFrame(this.playheadRafId);
+      this.playheadRafId = null;
+    }
+    this.scheduledPlayheads = [];
+    this.lastNotifiedGlobalStep = -1;
     for (const tid of this.playheadTimeouts) {
       window.clearTimeout(tid);
     }
@@ -791,6 +848,11 @@ export class SampleGrooveboxEngine {
   private schedulerTick(): void {
     if (!this.isPlaying || !this.audioCtx) return;
     const lookaheadSec = this.projectRef.ecoMode ? 0.24 : 0.15;
+
+    // Catch-up guard if tab was backgrounded or stalled
+    if (this.nextStepTime < this.audioCtx.currentTime - 0.1) {
+      this.nextStepTime = this.audioCtx.currentTime + 0.02;
+    }
 
     while (this.nextStepTime < this.audioCtx.currentTime + lookaheadSec) {
       const scheduledStepTime = this.nextStepTime;
@@ -1064,14 +1126,11 @@ export class SampleGrooveboxEngine {
       }
     }
 
-    const delayMs = Math.max(0, (stepTime - ctx.currentTime) * 1000);
-    const tid = window.setTimeout(() => {
-      this.playheadTimeouts.delete(tid);
-      if (this.isPlaying) {
-        this.notifyPlayhead(globalStep, trackStepPositions);
-      }
-    }, delayMs);
-    this.playheadTimeouts.add(tid);
+    this.scheduledPlayheads.push({
+      time: stepTime,
+      globalStep,
+      trackSteps: trackStepPositions,
+    });
   }
 
   private triggerSidechainDuck(when: number): void {

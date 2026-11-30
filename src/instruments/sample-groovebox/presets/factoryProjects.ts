@@ -595,268 +595,584 @@ function populateStarterPattern(
   specId: string,
   patternId: string
 ): Pattern {
-  const isVarB = patternId.startsWith('B');
-  const isVarC = patternId.startsWith('C');
-  const isVarD = patternId.startsWith('D');
-  const isAlt = patternId.endsWith('2') || patternId.endsWith('4');
-  const isFillPat = patternId.endsWith('3') || patternId.endsWith('4');
+  const spec =
+    STARTER_PROJECT_SPECS.find((s) => s.id === specId) ??
+    STARTER_PROJECT_SPECS[0];
+  const is808Kit = spec.kitId === 'factory-kit-808-classic';
+  const isLofiKit = spec.kitId === 'factory-kit-lofi-breaks';
+  const isUkgKit = spec.kitId === 'factory-kit-ukg-jungle';
+  const isDubKit = spec.kitId === 'factory-kit-dub-chord-lab';
+
+  // Relative scale intervals centered near MIDI 60 (each factory sample's rootNote is 60)
+  const rawIntervals =
+    SCALE_DEFINITIONS[spec.scaleName] ?? SCALE_DEFINITIONS['Natural Minor'];
+  const degMidi = (deg: number, octOffset: number = 0): number => {
+    const len = rawIntervals.length;
+    const oct = Math.floor(deg / len);
+    const idx = ((deg % len) + len) % len;
+    return Math.max(36, Math.min(84, 60 + rawIntervals[idx] + (oct + octOffset) * 12));
+  };
+
+  const bank = patternId[0] as 'A' | 'B' | 'C' | 'D';
+  const slot = Number(patternId[1] ?? '1') as 1 | 2 | 3 | 4;
+  const twoBarPatterns = new Set(['A1', 'A2', 'B1', 'C1', 'D1', 'D2', 'D4']);
+  const patBars: 1 | 2 = twoBarPatterns.has(patternId) ? 2 : 1;
+
+  const isDubGenre =
+    specId === 'dub-chord-echoes' ||
+    specId === 'roots-one-drop' ||
+    specId === 'king-tubby-steppers' ||
+    specId === 'rockers-dub-plate' ||
+    specId === 'uk-dub-sound-system' ||
+    specId === 'ambient-dub-mist';
+  const isOneDrop = specId === 'roots-one-drop' || specId === 'rockers-dub-plate';
+  const isTrapOrHalf =
+    specId === 'trap-808-anthem' || specId === 'uk-dub-sound-system';
+  const isFourOnFloor =
+    specId === 'dub-chord-echoes' ||
+    specId === 'king-tubby-steppers' ||
+    specId === 'detroit-deep-house' ||
+    specId === 'afrobeat-lagos';
+  const isFunk =
+    specId === '808-electro-bounce' ||
+    specId === 'parliament-p-funk' ||
+    specId === 'slap-funk-pocket' ||
+    specId === 'electro-boogie-83' ||
+    specId === 'miami-bass-808';
+  const isBreak =
+    specId === 'jungle-amen-roller' ||
+    specId === 'uk-garage-2step' ||
+    specId === 'breakbeat-bboy';
+
+  // Song-specific A1 core groove
+  const coreKicks =
+    specId === 'lofi-chop-session'
+      ? [0, 7, 10]
+      : specId === 'jungle-amen-roller'
+        ? [0, 10]
+        : specId === '808-electro-bounce'
+          ? [0, 3, 6, 10]
+          : isOneDrop
+            ? specId === 'roots-one-drop'
+              ? [8]
+              : [0, 6, 8, 14]
+            : isFourOnFloor
+              ? [0, 4, 8, 12]
+              : isTrapOrHalf
+                ? [0, 3, 10]
+                : isFunk
+                  ? [0, 6, 10, 14]
+                  : isBreak
+                    ? [0, 3, 10, 14]
+                    : [0, 7, 10];
+
+  const coreSnares = isTrapOrHalf
+    ? [8]
+    : isOneDrop
+      ? [8]
+      : specId === 'dancehall-riddim'
+        ? [3, 6, 11, 14]
+        : [4, 12];
+
+  const uniq = (arr: number[]) =>
+    Array.from(new Set(arr.map((s) => ((s % 16) + 16) % 16))).sort((a, b) => a - b);
 
   const tracks: PatternTrackSequence[] = TRACK_IDENTITIES.map((meta) => {
     const steps = Array.from({ length: 64 }, () =>
       createEmptyStep(meta.defaultMidi)
     );
 
-    const activate = (
+    const activateBar = (
+      bar: number,
       stepIdx: number,
       midi: number = meta.defaultMidi,
       vel: number = 0.88,
       dur: number = 1,
-      pLocks: Record<string, number> = {}
+      pLocks: Record<string, number> = {},
+      ratchet: 1 | 2 | 3 | 4 | 6 = 1
+    ) => {
+      const idx = bar * 16 + stepIdx;
+      if (idx < 0 || idx >= 64) return;
+      steps[idx] = {
+        ...steps[idx],
+        active: true,
+        velocity: vel,
+        ratchet,
+        ratchetCurve: ratchet > 1 ? 'fade-out' : 'flat',
+        notes: [{ midiNote: midi, velocity: vel, durationSteps: dur, glide: false }],
+        pLocks: { ...pLocks },
+      };
+    };
+
+    const activateAllBars = (
+      stepIdx: number,
+      midi: number = meta.defaultMidi,
+      vel: number = 0.88,
+      dur: number = 1,
+      pLocks: Record<string, number> = {},
+      ratchet: 1 | 2 | 3 | 4 | 6 = 1
     ) => {
       for (let bar = 0; bar < 4; bar++) {
-        const idx = bar * 16 + stepIdx;
-        if (idx >= 64) continue;
-        steps[idx] = {
-          ...steps[idx],
-          active: true,
-          velocity: vel,
-          notes: [{ midiNote: midi, velocity: vel, durationSteps: dur, glide: false }],
-          pLocks: { ...pLocks },
-        };
+        activateBar(bar, stepIdx, midi, vel, dur, pLocks, ratchet);
       }
     };
 
-    if (specId === 'lofi-chop-session') {
-      if (meta.index === 0 && !isVarB) {
-        const kSteps = isVarD ? [0, 3, 8, 11] : isFillPat ? [0, 6, 10, 15] : [0, 7, 10];
-        kSteps.forEach((s, i) => activate(s, 60, i === 1 ? 0.76 : 0.95));
-        if (isAlt) activate(14, 60, 0.72);
-      } else if (meta.index === 1 && !isVarB) {
-        [4, 12].forEach((s) => activate(s, 60, 0.92));
-        if (patternId.endsWith('4')) activate(15, 60, 0.74);
-      } else if (meta.index === 2) {
-        const stepStride = isVarC ? 1 : 2;
-        for (let s = 0; s < 16; s += stepStride) {
-          activate(s, 60, s % 4 === 0 ? 0.78 : 0.52);
-        }
-      } else if (meta.index === 3 && (isAlt || isVarC)) {
-        activate(14, 60, 0.74);
-        if (isFillPat) activate(6, 60, 0.68);
-      } else if (meta.index === 4 && (isVarC || isVarD || isFillPat)) {
-        [3, 11].forEach((s) => activate(s, 60, 0.75));
-      } else if (meta.index === 5) {
-        activate(0, isVarD ? 58 : 60, 0.9, 3);
-        activate(7, 63, 0.82, 2);
-        activate(10, isFillPat ? 67 : 65, 0.86, 3);
-      } else if (meta.index === 6) {
-        activate(0, 60, 0.82, 4);
-        activate(6, isVarB ? 63 : 65, 0.76, 3);
-        if (isVarC || isVarD || isAlt) activate(11, 67, 0.78, 3);
-      } else if (meta.index === 7) {
-        // Slice mode! C3 (48) .. G3 (55) trigger slices 0..7!
-        for (let s = 0; s < 16; s += 2) {
-          const base = s / 2;
-          const sliceNum = isVarD
-            ? (base * 3) % 8
-            : isAlt
-              ? (7 - base) % 8
-              : (base + (isFillPat ? 2 : 0)) % 8;
-          activate(s, 48 + sliceNum, 0.85, 2);
-        }
-      }
-    } else if (specId === 'jungle-amen-roller') {
-      if (meta.index === 0 && !isVarB) {
-        (isFillPat ? [0, 6, 10] : [0, 10]).forEach((s) => activate(s, 60, 0.94));
-      } else if (meta.index === 1 && !isVarB) {
-        [4, 12].forEach((s) => activate(s, 60, 0.92));
-      } else if (meta.index === 2) {
-        for (let s = 0; s < 16; s += isVarC ? 1 : 2) activate(s, 60, 0.68);
-      } else if (meta.index === 4 && (isVarC || isVarD)) {
-        activate(0, 60, 0.82);
-      } else if (meta.index === 5) {
-        activate(0, 62, 0.92, 6);
-        activate(10, isAlt ? 60 : 65, 0.88, 6);
-      } else if (meta.index === 6) {
-        activate(0, isVarD ? 65 : 62, 0.75, 8);
-      } else if (meta.index === 7) {
-        const order = isVarD
-          ? [0, 0, 4, 4, 8, 9, 12, 12, 0, 2, 4, 6, 12, 13, 14, 15]
-          : isAlt
-            ? [0, 1, 4, 5, 0, 0, 12, 13, 8, 9, 10, 11, 4, 4, 14, 15]
-            : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-        for (let s = 0; s < 16; s++) {
-          activate(s, 48 + order[s], s % 4 === 0 ? 0.92 : 0.8);
-        }
-      }
-    } else if (specId === 'dub-chord-echoes') {
-      if (meta.index === 0 && !isVarB) {
-        [0, 4, 8, 12].forEach((s) => activate(s, 60, 0.95));
-      } else if (meta.index === 1 && (isVarC || isVarD)) {
-        [4, 12].forEach((s) => activate(s, 60, 0.84));
-      } else if (meta.index === 2) {
-        [2, 6, 10, 14].forEach((s) => activate(s, 60, 0.74));
-      } else if (meta.index === 3 && (isAlt || isVarC)) {
-        [2, 10].forEach((s) => activate(s, 60, 0.78));
-      } else if (meta.index === 4) {
-        activate(isFillPat ? 7 : 12, 60, 0.82);
-      } else if (meta.index === 5) {
-        [2, 6, 11, 14].forEach((s, i) => activate(s, i === 2 ? 63 : 60, 0.86, 2));
-      } else if (meta.index === 6) {
-        activate(2, 60, 0.85, 2);
-        if (isAlt || isVarC || isVarD) activate(11, 65, 0.8, 2, { cutoff: 4200 });
-      } else if (meta.index === 7 && (isVarC || isVarD)) {
-        activate(0, 60, 0.74);
-      }
-    } else if (specId === '808-electro-bounce') {
-      // 808-electro-bounce
-      if (meta.index === 0 && !isVarB) {
-        (isVarD ? [0, 4, 8, 12] : [0, 3, 6, 10]).forEach((s, i) =>
-          activate(s, 60, i === 0 ? 0.96 : 0.85)
-        );
-      } else if (meta.index === 1 && !isVarB) {
-        [4, 12].forEach((s) => activate(s, 60, 0.92));
-      } else if (meta.index === 2) {
-        for (let s = 0; s < 16; s++) {
-          if (s === 13 && isAlt) {
-            steps[s] = {
-              ...createEmptyStep(60),
-              active: true,
-              velocity: 0.82,
-              ratchet: 3,
-              ratchetCurve: 'fade-out',
-            };
-          } else if (s % 2 === 0 || isVarC) {
-            activate(s, 60, s % 4 === 0 ? 0.8 : 0.58);
-          }
-        }
-      } else if (meta.index === 3) {
-        activate(2, 60, 0.76);
-        activate(10, 60, 0.76);
-      } else if (meta.index === 4) {
-        [4, 12].forEach((s) => activate(s, 60, 0.84));
-      } else if (meta.index === 6) {
-        activate(0, 60, 0.92, 3);
-        activate(6, isFillPat ? 67 : 63, 0.86, 3);
-        activate(10, 65, 0.88, 3);
-      } else if (meta.index === 7) {
-        activate(0, 60, 0.82, 2);
-        if (isAlt || isVarD) activate(14, 67, 0.78, 2);
-      }
-    } else {
-      // Data-driven genre pattern generator for the 20 expanded factory presets
-      const isDub =
-        specId === 'roots-one-drop' ||
-        specId === 'king-tubby-steppers' ||
-        specId === 'rockers-dub-plate' ||
-        specId === 'uk-dub-sound-system' ||
-        specId === 'ambient-dub-mist';
-      const isOneDrop = specId === 'roots-one-drop' || specId === 'rockers-dub-plate';
-      const isTrapOrHalf =
-        specId === 'trap-808-anthem' || specId === 'uk-dub-sound-system';
-      const isFourOnFloor =
-        specId === 'king-tubby-steppers' ||
-        specId === 'detroit-deep-house' ||
-        specId === 'afrobeat-lagos';
-      const isFunk =
-        specId === 'parliament-p-funk' ||
-        specId === 'slap-funk-pocket' ||
-        specId === 'electro-boogie-83' ||
-        specId === 'miami-bass-808';
-      const isBreak =
-        specId === 'uk-garage-2step' || specId === 'breakbeat-bboy';
+    // Harmonic shift per bank so B/C/D have true musical progression while staying in key
+    const bankHarmonicShift =
+      bank === 'B' ? 3 : bank === 'C' ? 5 : bank === 'D' ? (slot === 4 ? 4 : 2) : 0;
 
-      if (meta.index === 0 && !isVarB) {
-        const kicks = isOneDrop
-          ? specId === 'roots-one-drop'
-            ? [8]
-            : [0, 6, 8, 14]
-          : isFourOnFloor
-            ? [0, 4, 8, 12]
-            : isTrapOrHalf
-              ? [0, 3, 10]
-              : isFunk
-                ? [0, 6, 10, 14]
-                : isBreak
-                  ? [0, 3, 10, 14]
-                  : [0, 7, 10]; // Boom bap / Hip hop / Neo-soul
-        kicks.forEach((s, i) => activate(s, 60, i === 0 ? 0.96 : 0.84));
-        if (isFillPat) activate(15, 60, 0.72);
-      } else if (meta.index === 1 && !isVarB) {
-        if (isTrapOrHalf) {
-          activate(8, 60, 0.95);
-          if (isAlt) activate(14, 60, 0.68);
-        } else if (isOneDrop) {
-          activate(8, 60, 0.88);
-        } else if (specId === 'dancehall-riddim') {
-          [3, 6, 11, 14].forEach((s) => activate(s, 60, 0.86));
-        } else {
-          [4, 12].forEach((s) => activate(s, 60, 0.92));
-          if (isFunk && isAlt) activate(7, 60, 0.62);
-        }
-      } else if (meta.index === 2) {
-        for (let s = 0; s < 16; s++) {
-          if (isTrapOrHalf && (s === 10 || s === 11 || (isAlt && s === 14))) {
-            steps[s] = {
-              ...createEmptyStep(60),
-              active: true,
-              velocity: 0.78,
-              ratchet: 3,
-              ratchetCurve: 'fade-out',
-            };
-          } else if (s % 2 === 0 || isVarC || (isBreak && s % 3 === 0)) {
-            activate(s, 60, s % 4 === 0 ? 0.82 : 0.54);
-          }
-        }
-      } else if (meta.index === 3) {
-        if (isFourOnFloor) {
-          [2, 6, 10, 14].forEach((s) => activate(s, 60, 0.72));
-        } else if (isAlt || isVarC) {
-          activate(14, 60, 0.7);
-        }
-      } else if (meta.index === 4) {
-        if (isDub) {
-          activate(isOneDrop ? 8 : 4, 60, 0.84);
-          if (isAlt) activate(12, 60, 0.76);
-        } else if (isFunk || specId === 'dancehall-riddim') {
-          [4, 12, 14].forEach((s) => activate(s, 60, 0.78));
-        }
-      } else if (meta.index === 5) {
-        if (isDub) {
-          [0, 6, 10].forEach((s, i) =>
-            activate(s, i === 1 ? 63 : 60, 0.9, 3)
+    // ----------------------------------------------------------------------
+    // TRACK 0: KICK
+    // ----------------------------------------------------------------------
+    if (meta.index === 0) {
+      let kicks: number[] = coreKicks;
+      if (patternId === 'A1') kicks = coreKicks;
+      else if (patternId === 'A2') kicks = [coreKicks[0] ?? 0, coreKicks[Math.floor(coreKicks.length / 2)] ?? 8];
+      else if (patternId === 'A3') kicks = uniq([...coreKicks, 6, 14]);
+      else if (patternId === 'A4') kicks = uniq([...coreKicks, 12, 15]);
+      else if (patternId === 'B1') kicks = isFourOnFloor ? [0, 4, 8, 12] : uniq([0, 4, 10]);
+      else if (patternId === 'B2') kicks = uniq([0, 6, 10, 14]);
+      else if (patternId === 'B3') kicks = [0, 2, 4, 6, 8, 10, 12, 14];
+      else if (patternId === 'B4') kicks = [0, 4, 8, 10, 12, 13, 14];
+      else if (patternId === 'C1') kicks = [0, 10];
+      else if (patternId === 'C2') kicks = [0, 3, 10, 14];
+      else if (patternId === 'C3') kicks = [0, 4, 8, 12];
+      else if (patternId === 'C4') kicks = [0, 10, 12, 14];
+      else if (patternId === 'D1') kicks = isFourOnFloor ? [0, 4, 8, 12, 14] : uniq([...coreKicks, 0, 4, 8, 12]);
+      else if (patternId === 'D2') kicks = [0, 3, 6, 8, 11, 14];
+      else if (patternId === 'D3') kicks = [0, 2, 7, 10, 12];
+      else if (patternId === 'D4') kicks = [0, 4, 8, 12, 15];
+
+      kicks.forEach((s, i) => activateAllBars(s, 60, i === 0 ? 0.96 : 0.85));
+      if (patBars === 2) {
+        activateBar(1, 14, 60, 0.74);
+      }
+    }
+
+    // ----------------------------------------------------------------------
+    // TRACK 1: SNARE / CLAP
+    // ----------------------------------------------------------------------
+    else if (meta.index === 1) {
+      let snares: number[] = coreSnares;
+      if (patternId === 'A1') snares = coreSnares;
+      else if (patternId === 'A2') snares = [coreSnares[0] ?? 4, coreSnares[coreSnares.length - 1] ?? 12];
+      else if (patternId === 'A3') snares = uniq([...coreSnares, 7, 15]);
+      else if (patternId === 'A4') snares = uniq([...coreSnares, 13, 14, 15]);
+      else if (patternId === 'B1') snares = [4, 12];
+      else if (patternId === 'B2') snares = uniq([...coreSnares, 9, 15]);
+      else if (patternId === 'B3') snares = [4, 8, 12, 14];
+      else if (patternId === 'B4') snares = [4, 8, 10, 11, 12, 13, 14, 15];
+      else if (patternId === 'C1') snares = [8];
+      else if (patternId === 'C2') snares = [5, 12];
+      else if (patternId === 'C3') snares = [4, 12];
+      else if (patternId === 'C4') snares = [8, 12, 13, 14, 15];
+      else if (patternId === 'D1') snares = uniq([...coreSnares, 4, 12, 15]);
+      else if (patternId === 'D2') snares = [4, 12];
+      else if (patternId === 'D3') snares = [4, 9, 12, 14];
+      else if (patternId === 'D4') snares = [4, 10, 12, 13, 14, 15];
+
+      snares.forEach((s) => {
+        const isFillHit = (slot === 4 || patternId === 'B4' || patternId === 'C4') && s === 15;
+        activateAllBars(s, 60, s === 4 || s === 8 || s === 12 ? 0.92 : 0.72, 1, {}, isFillHit ? 3 : 1);
+      });
+      if (patBars === 2) {
+        activateBar(1, 15, 60, 0.72);
+      }
+    }
+
+    // ----------------------------------------------------------------------
+    // TRACK 2: CLOSED HAT
+    // ----------------------------------------------------------------------
+    else if (meta.index === 2) {
+      for (let s = 0; s < 16; s++) {
+        const ratchetHit =
+          (isTrapOrHalf && (s === 10 || s === 14)) ||
+          (bank === 'D' && s === 14) ||
+          (slot === 4 && s === 15);
+        const include =
+          patternId === 'A2' || patternId === 'C1' || patternId === 'C3'
+            ? s % 4 === 2
+            : bank === 'D' || patternId === 'B3' || patternId === 'B4' || isTrapOrHalf
+              ? true
+              : patternId === 'B2' || patternId === 'C2'
+                ? s % 3 === 0 || s % 4 === 2
+                : s % 2 === 0;
+        if (include) {
+          activateAllBars(
+            s,
+            60,
+            s % 4 === 0 ? 0.82 : 0.56,
+            1,
+            {},
+            ratchetHit ? 3 : 1
           );
-        } else if (isFunk) {
-          [0, 3, 6, 10, 12].forEach((s, i) =>
-            activate(s, i % 2 === 0 ? 60 : 63, 0.86, 2)
+        }
+      }
+    }
+
+    // ----------------------------------------------------------------------
+    // TRACK 3: OPEN HAT / TAPE SHAKER / RIDE HAT
+    // ----------------------------------------------------------------------
+    else if (meta.index === 3) {
+      const openSteps =
+        patternId === 'A1'
+          ? isFourOnFloor
+            ? [2, 6, 10, 14]
+            : [14]
+          : patternId === 'A2'
+            ? [6, 14]
+            : patternId === 'A3'
+              ? [2, 6, 10, 14]
+              : patternId === 'A4'
+                ? [6, 14, 15]
+                : bank === 'B'
+                  ? [2, 6, 10, 14]
+                  : bank === 'C'
+                    ? [6, 14]
+                    : [2, 6, 10, 14];
+      openSteps.forEach((s) => activateAllBars(s, 60, 0.72));
+    }
+
+    // ----------------------------------------------------------------------
+    // TRACK 4: CLAP / PERC / RIM / SNAP / LASER ZAP
+    // ----------------------------------------------------------------------
+    else if (meta.index === 4) {
+      const percSteps =
+        patternId === 'A1'
+          ? isDubGenre
+            ? [isOneDrop ? 8 : 4, 12]
+            : [4, 12]
+          : patternId === 'A2'
+            ? [12]
+            : patternId === 'A3'
+              ? [3, 7, 11, 15]
+              : patternId === 'A4'
+                ? [4, 12, 14, 15]
+                : patternId === 'B1'
+                  ? [4, 12]
+                  : patternId === 'B2'
+                    ? [2, 6, 10, 14]
+                    : patternId === 'B3'
+                      ? [0, 4, 8, 12, 14]
+                      : patternId === 'B4'
+                        ? [8, 9, 10, 11, 12, 13, 14, 15]
+                        : patternId === 'C1'
+                          ? [4, 12]
+                          : patternId === 'C2'
+                            ? [1, 6, 9, 13]
+                            : patternId === 'C3'
+                              ? [3, 11]
+                              : patternId === 'C4'
+                                ? [8, 12, 14]
+                                : patternId === 'D1'
+                                  ? [2, 4, 10, 12, 14]
+                                  : patternId === 'D2'
+                                    ? [1, 4, 7, 10, 13]
+                                    : patternId === 'D3'
+                                      ? [1, 5, 9, 13]
+                                      : [0, 3, 6, 8, 11, 14, 15];
+      percSteps.forEach((s) => activateAllBars(s, 60, 0.78));
+    }
+
+    // ----------------------------------------------------------------------
+    // TRACK 5: BASS (Lofi/UKG/Dub kits) OR COWBELL PERC (808 Classic kit)
+    // ----------------------------------------------------------------------
+    else if (meta.index === 5) {
+      if (is808Kit) {
+        // 808 Cowbell syncopation across all 16 patterns
+        const cowSteps =
+          patternId === 'A1'
+            ? [2, 6, 11, 14]
+            : patternId === 'A2'
+              ? [6, 14]
+              : patternId === 'A3'
+                ? [0, 3, 6, 10, 12, 14]
+                : patternId === 'A4'
+                  ? [2, 6, 10, 12, 13, 14, 15]
+                  : bank === 'B'
+                    ? [0, 3, 6, 9, 12, 14]
+                    : bank === 'C'
+                      ? [3, 11]
+                      : [0, 2, 6, 8, 10, 14];
+        cowSteps.forEach((s, i) =>
+          activateAllBars(s, 60 + (i % 2 === 1 && bank !== 'A' ? 2 : 0), 0.78)
+        );
+      } else {
+        // Melodic Bassline in song's scale & key
+        const bassPattern: { step: number; deg: number; len: number }[] =
+          patternId === 'A1'
+            ? [
+                { step: 0, deg: 0, len: 4 },
+                { step: 6, deg: 2, len: 2 },
+                { step: 10, deg: 3, len: 4 },
+              ]
+            : patternId === 'A2'
+              ? [
+                  { step: 0, deg: 0, len: 6 },
+                  { step: 8, deg: 4, len: 6 },
+                ]
+              : patternId === 'A3'
+                ? [
+                    { step: 0, deg: 0, len: 2 },
+                    { step: 3, deg: 2, len: 2 },
+                    { step: 6, deg: 4, len: 2 },
+                    { step: 10, deg: 3, len: 2 },
+                    { step: 14, deg: 5, len: 2 },
+                  ]
+                : patternId === 'A4'
+                  ? [
+                      { step: 0, deg: 0, len: 4 },
+                      { step: 4, deg: 3, len: 4 },
+                      { step: 8, deg: 4, len: 4 },
+                      { step: 12, deg: 5, len: 2 },
+                      { step: 14, deg: 7, len: 2 },
+                    ]
+                  : bank === 'B'
+                    ? [
+                        { step: 0, deg: bankHarmonicShift, len: 4 },
+                        { step: 4, deg: bankHarmonicShift + 2, len: 3 },
+                        { step: 8, deg: bankHarmonicShift + 1, len: 4 },
+                        { step: 12, deg: slot >= 3 ? bankHarmonicShift + 4 : 4, len: 4 },
+                      ]
+                    : bank === 'C'
+                      ? slot === 3
+                        ? [
+                            { step: 0, deg: 0, len: 2 },
+                            { step: 2, deg: 5, len: 2 },
+                            { step: 4, deg: 0, len: 2 },
+                            { step: 6, deg: 5, len: 2 },
+                            { step: 8, deg: 3, len: 2 },
+                            { step: 10, deg: 4, len: 2 },
+                            { step: 12, deg: 2, len: 2 },
+                            { step: 14, deg: 4, len: 2 },
+                          ]
+                        : [
+                            { step: 0, deg: bankHarmonicShift, len: 8 },
+                            { step: 10, deg: 3, len: 6 },
+                          ]
+                      : [
+                          { step: 0, deg: 0, len: 2 },
+                          { step: 3, deg: 2, len: 2 },
+                          { step: 6, deg: 4, len: 2 },
+                          { step: 8, deg: bankHarmonicShift + 3, len: 2 },
+                          { step: 11, deg: 4, len: 2 },
+                          { step: 14, deg: 2, len: 2 },
+                        ];
+
+        bassPattern.forEach((b) =>
+          activateAllBars(b.step, degMidi(b.deg), 0.9, b.len)
+        );
+        if (patBars === 2) {
+          activateBar(1, 14, degMidi(bankHarmonicShift + 4), 0.88, 2);
+        }
+      }
+    }
+
+    // ----------------------------------------------------------------------
+    // TRACK 6: 808 SUB BASS (808 kit) OR CHORDS / STABS (Lofi/UKG/Dub kits)
+    // ----------------------------------------------------------------------
+    else if (meta.index === 6) {
+      if (is808Kit) {
+        const subPattern: { step: number; deg: number; len: number }[] =
+          patternId === 'A1'
+            ? [
+                { step: 0, deg: 0, len: 4 },
+                { step: 6, deg: 2, len: 3 },
+                { step: 10, deg: 4, len: 4 },
+              ]
+            : patternId === 'A2'
+              ? [
+                  { step: 0, deg: 0, len: 6 },
+                  { step: 8, deg: 3, len: 6 },
+                ]
+              : patternId === 'B1' || patternId === 'B2'
+                ? [
+                    { step: 0, deg: 3, len: 4 },
+                    { step: 6, deg: 5, len: 4 },
+                    { step: 10, deg: 4, len: 4 },
+                  ]
+                : patternId === 'B3' || patternId === 'B4'
+                  ? [
+                      { step: 0, deg: 4, len: 6 },
+                      { step: 8, deg: 5, len: 4 },
+                      { step: 12, deg: 7, len: 4 },
+                    ]
+                  : bank === 'C'
+                    ? [
+                        { step: 0, deg: 5, len: 8 },
+                        { step: 10, deg: 3, len: 6 },
+                      ]
+                    : [
+                        { step: 0, deg: 0, len: 3 },
+                        { step: 3, deg: 4, len: 3 },
+                        { step: 8, deg: 3, len: 3 },
+                        { step: 12, deg: 5, len: 4 },
+                      ];
+        subPattern.forEach((b) =>
+          activateAllBars(b.step, degMidi(b.deg), 0.92, b.len)
+        );
+      } else if (isDubGenre) {
+        // Offbeat skank or dub chord stabs with filter movement across banks
+        const skankSteps =
+          bank === 'C' ? [2, 10] : bank === 'B' ? [2, 6, 10, 14] : [2, 6, 10, 14];
+        const cutoffLock = bank === 'C' ? 1800 : bank === 'D' ? 6800 : 3800;
+        skankSteps.forEach((s, idx) =>
+          activateAllBars(
+            s,
+            degMidi(bankHarmonicShift + (idx % 2 === 1 ? 2 : 0)),
+            0.84,
+            bank === 'C' ? 3 : 2,
+            { cutoff: cutoffLock }
+          )
+        );
+      } else {
+        const chordHits: { step: number; deg: number; len: number }[] =
+          patternId === 'A1'
+            ? [
+                { step: 0, deg: 0, len: 5 },
+                { step: 8, deg: 3, len: 5 },
+              ]
+            : patternId === 'A2'
+              ? [{ step: 0, deg: 2, len: 8 }]
+              : bank === 'B'
+                ? [
+                    { step: 0, deg: 3, len: 4 },
+                    { step: 6, deg: 4, len: 4 },
+                    { step: 12, deg: 5, len: 4 },
+                  ]
+                : bank === 'C'
+                  ? [
+                      { step: 0, deg: 5, len: 8 },
+                      { step: 8, deg: 3, len: 6 },
+                    ]
+                  : [
+                      { step: 0, deg: 0, len: 3 },
+                      { step: 4, deg: 4, len: 3 },
+                      { step: 8, deg: 5, len: 3 },
+                      { step: 12, deg: 3, len: 3 },
+                    ];
+        chordHits.forEach((c) =>
+          activateAllBars(
+            c.step,
+            degMidi(c.deg),
+            0.82,
+            c.len,
+            bank === 'C' ? { cutoff: 2200 } : {}
+          )
+        );
+      }
+    }
+
+    // ----------------------------------------------------------------------
+    // TRACK 7: SLICED BREAKBEAT (Lofi/UKG) | CHORD STAB (808) | DUB SIREN (Dub)
+    // ----------------------------------------------------------------------
+    else if (meta.index === 7) {
+      if (isLofiKit) {
+        // 8-slice breakbeat chop patterns (MIDI 48..55 / sliceIndex 0..7)
+        const ordersByBank: Record<string, number[]> = {
+          A1: [0, 1, 2, 3, 4, 5, 6, 7],
+          A2: [0, 2, 4, 6, 0, 2, 5, 7],
+          A3: [0, 1, 4, 5, 2, 3, 6, 7],
+          A4: [0, 4, 2, 6, 5, 6, 7, 7],
+          B1: [4, 5, 6, 7, 0, 1, 2, 3],
+          B2: [2, 0, 6, 4, 3, 1, 7, 5],
+          B3: [0, 0, 4, 4, 2, 2, 6, 7],
+          B4: [4, 5, 6, 7, 6, 7, 7, 7],
+          C1: [0, 4, 0, 5],
+          C2: [0, 3, 6, 1, 4, 7],
+          C3: [0, 2, 4, 2, 0, 6, 4, 7],
+          C4: [0, 4, 6, 7, 4, 5, 6, 7],
+          D1: [0, 2, 4, 6, 1, 3, 5, 7],
+          D2: [0, 3, 6, 0, 3, 6, 4, 7],
+          D3: [7, 6, 5, 4, 3, 2, 1, 0],
+          D4: [0, 1, 4, 5, 6, 7, 6, 7],
+        };
+        const seqSlices = ordersByBank[patternId] ?? ordersByBank.A1;
+        const stride = Math.max(1, Math.floor(16 / seqSlices.length));
+        seqSlices.forEach((sliceIdx, idx) => {
+          const s = (idx * stride) % 16;
+          activateAllBars(
+            s,
+            48 + sliceIdx,
+            idx % 2 === 0 ? 0.88 : 0.78,
+            stride,
+            {
+              sliceIndex: sliceIdx,
+              ...(patternId === 'C1' || patternId === 'D3'
+                ? { reverse: idx % 2 === 1 ? 1 : 0 }
+                : {}),
+            }
           );
-        } else {
-          activate(0, 60, 0.9, 3);
-          activate(7, 63, 0.82, 2);
-          activate(10, isFillPat ? 67 : 65, 0.86, 2);
-        }
-      } else if (meta.index === 6) {
-        if (isDub) {
-          // Classic offbeat reggae/dub skank chords on 2, 6, 10, 14
-          [2, 6, 10, 14].forEach((s) =>
-            activate(s, isVarB ? 63 : 60, 0.84, 2)
+        });
+      } else if (isUkgKit) {
+        // 16-slice Amen / Jungle breakbeat chop patterns (MIDI 48..63 / sliceIndex 0..15)
+        const amenOrders: Record<string, number[]> = {
+          A1: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+          A2: [0, 2, 4, 6, 8, 10, 12, 14],
+          A3: [0, 1, 4, 5, 0, 0, 12, 13, 8, 9, 10, 11, 4, 4, 14, 15],
+          A4: [0, 4, 8, 12, 4, 5, 6, 7, 12, 13, 14, 15, 14, 15, 12, 15],
+          B1: [8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
+          B2: [0, 4, 2, 6, 8, 12, 10, 14, 4, 0, 6, 2, 12, 8, 15, 14],
+          B3: [0, 0, 4, 4, 8, 8, 12, 12, 4, 5, 6, 7, 12, 13, 14, 15],
+          B4: [12, 13, 14, 15, 12, 13, 14, 15, 14, 15, 14, 15, 15, 15, 15, 15],
+          C1: [0, 4, 8, 12],
+          C2: [0, 3, 6, 10, 12, 15],
+          C3: [0, 2, 4, 2, 8, 10, 12, 14],
+          C4: [0, 8, 12, 13, 14, 15],
+          D1: [0, 0, 4, 4, 8, 9, 12, 12, 0, 2, 4, 6, 12, 13, 14, 15],
+          D2: [0, 3, 6, 0, 3, 6, 8, 11, 14, 4, 7, 10, 12, 13, 14, 15],
+          D3: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+          D4: [0, 2, 4, 6, 8, 10, 12, 14, 12, 13, 14, 15, 4, 5, 14, 15],
+        };
+        const order = amenOrders[patternId] ?? amenOrders.A1;
+        const stepStride = Math.max(1, Math.floor(16 / order.length));
+        order.forEach((sliceIdx, i) => {
+          const s = (i * stepStride) % 16;
+          activateAllBars(
+            s,
+            48 + sliceIdx,
+            s % 4 === 0 ? 0.92 : 0.8,
+            stepStride,
+            { sliceIndex: sliceIdx }
           );
-        } else {
-          activate(0, 60, 0.84, 4);
-          activate(6, isVarB ? 63 : 65, 0.78, 3);
-          if (isVarC || isAlt) activate(11, 67, 0.76, 3);
-        }
-      } else if (meta.index === 7) {
-        if (isBreak) {
-          const seq8 = [0, 2, 4, 6, 8, 10, 12, 14];
-          seq8.forEach((s, i) => {
-            const sliceIdx = (i * 2 + (isAlt ? 1 : 0)) % 16;
-            activate(s, 48 + sliceIdx, 0.86, 2, { sliceIndex: sliceIdx });
-          });
-        } else if (isDub && (isAlt || isVarD)) {
-          activate(0, 60, 0.75, 2);
-        } else if (isAlt) {
-          activate(12, 60, 0.72, 2);
-        }
+        });
+      } else if (is808Kit) {
+        // Electro Chord Stab patterns in song key
+        const stabSteps =
+          bank === 'A'
+            ? [0, 10]
+            : bank === 'B'
+              ? [0, 6, 12]
+              : bank === 'C'
+                ? [2, 10]
+                : [0, 4, 8, 12];
+        stabSteps.forEach((s, i) =>
+          activateAllBars(
+            s,
+            degMidi(bankHarmonicShift + (i % 2 === 1 ? 4 : 0)),
+            0.8,
+            2
+          )
+        );
+      } else if (isDubKit) {
+        // King Tubby Dub Siren FX accents across every bank
+        const sirenSteps =
+          bank === 'A'
+            ? [0]
+            : bank === 'B'
+              ? [0, 12]
+              : bank === 'C'
+                ? [0, 8]
+                : [0, 6, 12];
+        sirenSteps.forEach((s, i) =>
+          activateAllBars(
+            s,
+            degMidi(bankHarmonicShift + i * 2),
+            0.72,
+            2,
+            { cutoff: bank === 'C' ? 2400 : 5600 }
+          )
+        );
       }
     }
 
@@ -871,7 +1187,7 @@ function populateStarterPattern(
 
   return {
     id: patternId,
-    bars: patternId === 'A1' || patternId === 'A2' ? 2 : 1,
+    bars: patBars,
     tracks,
   };
 }
@@ -901,7 +1217,18 @@ export function createStarterProject(
       voiceLeading: idx === 6,
       chordStrumMs: idx === 6 ? 14 : 0,
       mixer: {
-        volume: idx === 0 ? 0.88 : idx === 5 ? 0.84 : 0.78,
+        volume:
+          idx === 0
+            ? 0.88
+            : idx === 1
+              ? 0.84
+              : idx === 2 || idx === 3
+                ? 0.54
+                : idx === 4
+                  ? 0.62
+                  : idx === 5
+                    ? 0.82
+                    : 0.74,
         pan: idx === 2 ? -0.15 : idx === 3 ? 0.18 : 0,
         stereoWidth: idx >= 6 ? 1.25 : 1.0,
         bassMonoHz: 120,

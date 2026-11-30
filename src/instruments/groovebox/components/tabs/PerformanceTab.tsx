@@ -75,6 +75,14 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
   const perf = project.performance;
 
   const [rightTab, setRightTab] = useState<PerfRightSubTab>('fx');
+  const [isMixerFullWidth, setIsMixerFullWidth] = useState<boolean>(false);
+  const mixerFullActive = rightTab === 'mixer' && isMixerFullWidth;
+
+  // Performance Snapshots (S1-S4): instant recall of clip selection + perf-mixer state
+  const [snapshots, setSnapshots] = useState<
+    ({ activeTrackPatterns: string[]; perfMixer: PerformanceMixerOverrides } | null)[]
+  >([null, null, null, null]);
+  const [snapshotSaveMode, setSnapshotSaveMode] = useState<boolean>(false);
 
   // Performance-only isolated Mixer state (never alters main Mixer tab or other instruments)
   const [perfMixer, setPerfMixer] = useState<PerformanceMixerOverrides>(
@@ -243,6 +251,56 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
   const sceneOptions = isPro ? PRO_SCENE_OPTIONS : BEGINNER_SCENE_OPTIONS;
   const needsScroll = effectiveSceneCount > 8;
 
+  // Keyboard shortcuts: 1-8 launch Master Scenes (Shift+1-8 for rows 9-16)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key >= '1' && e.key <= '8') {
+        const idx = (e.shiftKey ? 8 : 0) + (Number(e.key) - 1);
+        const patId = visibleRows[idx];
+        if (patId) {
+          e.preventDefault();
+          void onLaunchMasterScene(patId);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visibleRows, onLaunchMasterScene]);
+
+  const handleSnapshotClick = (slotIdx: number, shiftKey: boolean) => {
+    if (snapshotSaveMode || shiftKey) {
+      setSnapshots((prev) =>
+        prev.map((s, i) =>
+          i === slotIdx
+            ? {
+                activeTrackPatterns: [...perf.activeTrackPatterns],
+                perfMixer: {
+                  volumes: [...perfMixer.volumes],
+                  pans: [...perfMixer.pans],
+                  reverbSends: [...perfMixer.reverbSends],
+                  mutes: [...perfMixer.mutes],
+                  solos: [...perfMixer.solos],
+                },
+              }
+            : s
+        )
+      );
+      setSnapshotSaveMode(false);
+      return;
+    }
+    const snap = snapshots[slotIdx];
+    if (!snap) return;
+    setPerfMixer(snap.perfMixer);
+    onUpdatePerformance((prev) => ({
+      ...prev,
+      activeTrackPatterns: [...snap.activeTrackPatterns],
+      queuedTrackPatterns: Array(8).fill(null),
+    }));
+  };
+
   const posPct = Math.round(perf.crossfaderPosition * 100);
   const deckAPct = Math.round((1 - perf.crossfaderPosition) * 100);
   const deckBPct = Math.round(perf.crossfaderPosition * 100);
@@ -250,7 +308,8 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-3 h-full">
       {/* Left/Center: Per-Track Clip Launch Matrix + Master Scene Launch Column */}
-      <div className="studio-module-seq md:col-span-7 xl:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full min-h-0">
+      {!mixerFullActive && (
+        <div className="studio-module-seq md:col-span-7 xl:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
           <span className="font-studio-mono text-[10px] font-bold uppercase text-rose-400">
             {isPro
@@ -341,6 +400,8 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                 const isActive = perf.activeTrackPatterns[trk.index] === patId;
                 const isQueued = perf.queuedTrackPatterns[trk.index] === patId;
                 const isActiveMuted = isActive && trk.mixer.mute;
+                const isDeckA = perf.deckA[trk.index] === patId;
+                const isDeckB = perf.deckB[trk.index] === patId;
 
                 return (
                   <button
@@ -370,7 +431,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                           ? '#FFFFFF'
                           : `${trk.color}44`,
                     }}
-                    className={`px-1 rounded border font-studio-mono text-[9px] font-bold truncate transition-all cursor-pointer flex items-center justify-center ${
+                    className={`relative px-1 rounded border font-studio-mono text-[9px] font-bold truncate transition-all cursor-pointer flex items-center justify-center ${
                       isExpanded ? 'min-h-[42px] py-2' : 'py-1'
                     } ${
                       isActiveMuted
@@ -382,6 +443,16 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                             : 'text-gray-300 hover:bg-white/10'
                     }`}
                   >
+                    {isDeckA && (
+                      <span className="absolute top-0.5 left-0.5 px-0.5 rounded bg-sky-500/80 text-black text-[6.5px] leading-none font-extrabold">
+                        A
+                      </span>
+                    )}
+                    {isDeckB && (
+                      <span className="absolute top-0.5 right-0.5 px-0.5 rounded bg-rose-500/80 text-black text-[6.5px] leading-none font-extrabold">
+                        B
+                      </span>
+                    )}
                     {isActiveMuted ? '🔇 ' : ''}
                     {trk.name.slice(0, 4)} • {patId}
                   </button>
@@ -402,10 +473,15 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
             </div>
           ))}
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Right: 3-Tab Isolated Performance Deck (`FX`, `MIXER`, `KAOSS`) */}
-      <div className="studio-module-fx md:col-span-5 xl:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0">
+      <div
+        className={`studio-module-fx rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0 ${
+          mixerFullActive ? 'md:col-span-12' : 'md:col-span-5 xl:col-span-4'
+        }`}
+      >
         {/* 3-Tab Switcher Header */}
         <div className="flex items-center justify-between gap-1 bg-black/45 p-1 rounded-lg border border-white/10 font-studio-mono text-[9.5px] shrink-0">
           <button
@@ -422,13 +498,36 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
           <button
             type="button"
             onClick={() => setRightTab('mixer')}
-            className={`flex-1 py-1 rounded font-bold cursor-pointer transition-colors ${
+            className={`flex-1 py-1 px-1.5 rounded font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5 ${
               rightTab === 'mixer'
                 ? 'bg-sky-400 text-black shadow'
                 : 'text-gray-300 hover:bg-white/10'
             }`}
           >
-            🎚️ MIXER
+            <span>🎚️ MIXER</span>
+            <span
+              role="button"
+              tabIndex={-1}
+              onClick={(e) => {
+                e.stopPropagation();
+                setRightTab('mixer');
+                setIsMixerFullWidth((v) => !v);
+              }}
+              title={
+                isMixerFullWidth
+                  ? 'Return Performance Mixer to normal split width'
+                  : 'Expand Performance Mixer to full width'
+              }
+              className={`px-1 rounded text-[9px] leading-tight border transition-colors ${
+                rightTab === 'mixer'
+                  ? isMixerFullWidth
+                    ? 'bg-black/20 border-black/30 text-black hover:bg-black/30'
+                    : 'bg-black/10 border-black/20 text-black/80 hover:bg-black/20'
+                  : 'bg-white/10 border-white/15 text-gray-200 hover:bg-white/20'
+              }`}
+            >
+              {isMixerFullWidth ? '◧' : '⤢'}
+            </span>
           </button>
           <button
             type="button"
@@ -441,6 +540,48 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
           >
             🌀 KAOSS
           </button>
+        </div>
+
+        {/* Performance Snapshots (S1-S4) */}
+        <div className="flex items-center gap-1 font-studio-mono text-[8.5px] shrink-0">
+          <button
+            type="button"
+            onClick={() => setSnapshotSaveMode((v) => !v)}
+            className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer ${
+              snapshotSaveMode
+                ? 'bg-amber-400 text-black border-amber-300'
+                : 'bg-white/5 text-gray-400 border-white/10 hover:text-white'
+            }`}
+            title="Toggle Save Mode (or Shift+Click any S1-S4 slot to save current clips & perf-mixer)"
+          >
+            {snapshotSaveMode ? '💾 PICK SLOT' : '💾 SNAP'}
+          </button>
+          {[0, 1, 2, 3].map((slotIdx) => {
+            const hasSnap = Boolean(snapshots[slotIdx]);
+            return (
+              <button
+                key={slotIdx}
+                type="button"
+                onClick={(e) => handleSnapshotClick(slotIdx, e.shiftKey)}
+                className={`flex-1 py-0.5 rounded border font-bold cursor-pointer transition-colors ${
+                  snapshotSaveMode
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 hover:bg-amber-400 hover:text-black'
+                    : hasSnap
+                      ? 'bg-sky-500/20 border-sky-400/45 text-sky-200 hover:bg-sky-400 hover:text-black'
+                      : 'bg-black/35 border-white/10 text-gray-500'
+                }`}
+                title={
+                  snapshotSaveMode
+                    ? `Save current Performance state to S${slotIdx + 1}`
+                    : hasSnap
+                      ? `Recall Snapshot S${slotIdx + 1} (Shift+Click to overwrite)`
+                      : `Empty Snapshot S${slotIdx + 1} (Click 💾 SNAP or Shift+Click to save)`
+                }
+              >
+                S{slotIdx + 1}
+              </button>
+            );
+          })}
         </div>
 
         {/* SUB-TAB 1: FX (Dual-Deck A/B Crossfader, Punch-In FX Pads & Capture) */}
@@ -612,21 +753,25 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
         {/* SUB-TAB 2: PERF MIXER (Vertical Strips for All 8 Performance Parts — Isolated to Performance Mode) */}
         {rightTab === 'mixer' && (
           <div className="flex-1 flex flex-col justify-between gap-1.5 min-h-0">
-            <div className="flex items-center justify-between font-studio-mono text-[9px] shrink-0">
-              <span className="text-sky-300 font-bold uppercase">
+            <div className="flex items-center justify-between gap-2 font-studio-mono text-[9px] shrink-0">
+              <span className="text-sky-300 font-bold uppercase truncate">
                 PERF-ONLY MIXER (ISOLATED FROM STUDIO MIX)
               </span>
               <button
                 type="button"
                 onClick={() => setPerfMixer(createDefaultPerfMixer())}
-                className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200 font-bold cursor-pointer"
+                className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-gray-200 font-bold cursor-pointer shrink-0"
                 title="Reset all Performance Mixer faders & M/S toggles"
               >
                 ↺ RESET
               </button>
             </div>
 
-            <div className="grid grid-cols-8 gap-1 flex-1 min-h-0">
+            <div
+              className={`grid grid-cols-8 flex-1 min-h-0 ${
+                mixerFullActive ? 'gap-2' : 'gap-1'
+              }`}
+            >
               {project.tracks.map((trk, idx) => {
                 const vu = vuLevels[idx] || 0;
                 const pVol = perfMixer.volumes[idx] ?? 0.8;
@@ -638,7 +783,9 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                 return (
                   <div
                     key={trk.index}
-                    className="rounded-md bg-black/35 border border-white/10 p-1 flex flex-col justify-between gap-1 h-full min-w-0"
+                    className={`rounded-md bg-black/35 border border-white/10 flex flex-col justify-between gap-1 h-full min-w-0 ${
+                      mixerFullActive ? 'p-1.5' : 'p-1'
+                    }`}
                   >
                     {/* Title + Full-width Vertical VU Meter */}
                     <div
@@ -647,10 +794,14 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                       }`}
                     >
                       <div
-                        className="font-studio-mono text-[8px] font-bold truncate text-center"
+                        className={`font-studio-mono font-bold truncate text-center ${
+                          mixerFullActive ? 'text-[10px]' : 'text-[8px]'
+                        }`}
                         style={{ color: trk.color }}
                       >
-                        {idx + 1}.{trk.name.slice(0, 4)}
+                        {mixerFullActive
+                          ? `${idx + 1}.${trk.name}`
+                          : `${idx + 1}.${trk.name.slice(0, 4)}`}
                       </div>
                       <div
                         className={`w-full bg-black/65 rounded overflow-hidden border border-white/15 flex flex-col justify-end p-0.5 ${
@@ -670,7 +821,9 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
 
                     {/* Vertical Sliders (`VOL`, `REV`) */}
                     <div
-                      className={`w-full flex items-stretch justify-center gap-0.5 ${
+                      className={`w-full flex items-stretch justify-center ${
+                        mixerFullActive ? 'gap-2' : 'gap-0.5'
+                      } ${
                         isExpanded ? 'flex-[0.62] min-h-[84px]' : 'flex-1 min-h-0'
                       }`}
                     >
@@ -711,7 +864,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                       <BipolarPanSlider
                         value={pPan}
                         accentColor={trk.color}
-                        compact
+                        compact={!mixerFullActive}
                         onChange={(val) =>
                           setPerfMixer((prev) => ({
                             ...prev,
@@ -722,7 +875,11 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                     </div>
 
                     {/* Bottom Mute / Solo Buttons */}
-                    <div className="w-full grid grid-cols-2 gap-0.5 shrink-0">
+                    <div
+                      className={`w-full grid grid-cols-2 shrink-0 ${
+                        mixerFullActive ? 'gap-1.5' : 'gap-0.5'
+                      }`}
+                    >
                       <button
                         type="button"
                         onClick={() =>
@@ -733,13 +890,17 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                             ),
                           }))
                         }
-                        className={`h-5 rounded text-[8px] font-studio-mono font-bold cursor-pointer ${
+                        className={`rounded font-studio-mono font-bold cursor-pointer ${
+                          mixerFullActive
+                            ? 'h-6 text-[9px]'
+                            : 'h-5 text-[8px]'
+                        } ${
                           pMute
                             ? 'bg-rose-500 text-black'
                             : 'bg-white/10 text-gray-300 hover:bg-white/20'
                         }`}
                       >
-                        M
+                        {mixerFullActive ? 'MUTE' : 'M'}
                       </button>
                       <button
                         type="button"
@@ -751,13 +912,17 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                             ),
                           }))
                         }
-                        className={`h-5 rounded text-[8px] font-studio-mono font-bold cursor-pointer ${
+                        className={`rounded font-studio-mono font-bold cursor-pointer ${
+                          mixerFullActive
+                            ? 'h-6 text-[9px]'
+                            : 'h-5 text-[8px]'
+                        } ${
                           pSolo
                             ? 'bg-amber-400 text-black'
                             : 'bg-white/10 text-gray-300 hover:bg-white/20'
                         }`}
                       >
-                        S
+                        {mixerFullActive ? 'SOLO' : 'S'}
                       </button>
                     </div>
                   </div>

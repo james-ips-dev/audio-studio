@@ -44,6 +44,7 @@ export interface TransportBarProps {
   onToggleSafeLock: () => void;
   onSceneCrossfade: (val: number) => void;
   onMasterVolumeChange: (val: number) => void;
+  getMasterAnalyser?: () => AnalyserNode | null;
   onUndo: () => void;
   onRedo: () => void;
   onLoadStarterProject: (specId: string) => void;
@@ -89,6 +90,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onToggleSafeLock,
   onSceneCrossfade,
   onMasterVolumeChange,
+  getMasterAnalyser,
   onUndo,
   onRedo,
   onLoadStarterProject: _onLoadStarterProject,
@@ -108,9 +110,47 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [patternPopoverOpen, setPatternPopoverOpen] = useState(false);
   const [safeHoldProgress, setSafeHoldProgress] = useState(0);
+  const peakLedRef = useRef<HTMLSpanElement | null>(null);
 
   const tapTimesRef = useRef<number[]>([]);
   const safeHoldTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const led = peakLedRef.current;
+    if (!isPlaying || !getMasterAnalyser) {
+      if (led) {
+        led.style.backgroundColor = 'rgba(255,255,255,0.2)';
+        led.style.boxShadow = 'none';
+      }
+      return;
+    }
+    const buf = new Float32Array(256);
+    const id = window.setInterval(() => {
+      const analyser = getMasterAnalyser();
+      const el = peakLedRef.current;
+      if (!analyser || !el) return;
+      analyser.getFloatTimeDomainData(buf);
+      let pk = 0;
+      for (let i = 0; i < buf.length; i += 4) {
+        const a = Math.abs(buf[i]);
+        if (a > pk) pk = a;
+      }
+      if (pk >= 0.92) {
+        el.style.backgroundColor = '#F43F5E';
+        el.style.boxShadow = '0 0 6px #F43F5E';
+      } else if (pk >= 0.72) {
+        el.style.backgroundColor = '#FBBF24';
+        el.style.boxShadow = 'none';
+      } else if (pk >= 0.04) {
+        el.style.backgroundColor = '#34D399';
+        el.style.boxShadow = 'none';
+      } else {
+        el.style.backgroundColor = 'rgba(255,255,255,0.2)';
+        el.style.boxShadow = 'none';
+      }
+    }, 80);
+    return () => window.clearInterval(id);
+  }, [isPlaying, getMasterAnalyser]);
 
   const handleTapTempo = () => {
     const now = performance.now();
@@ -407,6 +447,11 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             value={project.globalFx.masterVolume}
             onChange={(e) => onMasterVolumeChange(Number(e.target.value))}
             className="w-16 accent-rose-500 cursor-pointer"
+          />
+          <span
+            ref={peakLedRef}
+            title="Master Output Peak LED"
+            className="w-2 h-2 rounded-full shrink-0 bg-white/20"
           />
         </div>
 
