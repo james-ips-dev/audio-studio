@@ -44,12 +44,15 @@ import { ExportBounceTab } from './components/tabs/ExportBounceTab';
 import { MediaBrowserTab } from './components/tabs/MediaBrowserTab';
 import { MixerFxTab } from './components/tabs/MixerFxTab';
 import {
+  FACTORY_AUDIO_LIBRARY_SPECS,
+  synthesizeFactoryAudioItem,
+} from './presets/factoryAudioLibrary';
+import {
   createDemoArrangerProject,
   createEmptyMultiTrackProject,
   createSingleClipEditorProject,
-  FACTORY_ARRANGER_LOOP_SPECS,
-  synthesizeFactoryLoop,
 } from './presets/factoryLoops';
+import { getStarterProjectById } from './presets/starterProjects';
 import {
   createArrangerTrack,
   extractArrangerSampleIds,
@@ -274,10 +277,10 @@ export const AudioArrangerRoot: React.FC<InstrumentComponentProps> = ({
       const nextBuffers = new Map<string, AudioBuffer>();
       const factoryRecs: StoredSampleBlobRecord[] = [];
 
-      // 1. Synthesize 6 Studio Factory Loops
-      for (const spec of FACTORY_ARRANGER_LOOP_SPECS) {
+      // 1. Synthesize Categorized Studio Factory Audio Library (38 items across 7 part categories)
+      for (const spec of FACTORY_AUDIO_LIBRARY_SPECS) {
         try {
-          const { record, audioBuffer } = await synthesizeFactoryLoop(spec);
+          const { record, audioBuffer } = await synthesizeFactoryAudioItem(spec);
           if (cancelled) return;
           factoryRecs.push(record);
           nextBuffers.set(record.sampleId, audioBuffer);
@@ -1634,6 +1637,14 @@ export const AudioArrangerRoot: React.FC<InstrumentComponentProps> = ({
           commitProjectChange(() => demo);
           setFocusedTrackId(demo.tracks[0].id);
           setSelectedClipId(demo.clips[0]?.id ?? null);
+        }}
+        onLoadStarterProject={(starterId) => {
+          engine.stop(true);
+          setIsPlaying(false);
+          const starter = getStarterProjectById(starterId);
+          commitProjectChange(() => starter);
+          setFocusedTrackId(starter.tracks[0]?.id ?? '');
+          setSelectedClipId(starter.clips[0]?.id ?? null);
         }}
         onNewMultiTrack={() => {
           engine.stop(true);

@@ -11,6 +11,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { StoredSampleBlobRecord } from '../../../../core/sampleStorage';
+import { FACTORY_AUDIO_CATEGORIES } from '../../presets/factoryAudioLibrary';
 import { SAMPLE_DRAG_MIME } from '../TimelineWorkspace';
 
 export interface MediaBrowserTabProps {
@@ -24,13 +25,9 @@ export interface MediaBrowserTabProps {
 
 const TAG_FILTERS = [
   'All',
+  ...FACTORY_AUDIO_CATEGORIES,
   'Loop',
-  'Drums',
-  'Bass',
-  'Chord',
-  'Synth',
-  'Vocal',
-  'FX',
+  'One-Shot',
   'Stem',
   'Recorded',
 ] as const;
@@ -43,11 +40,25 @@ export const MediaBrowserTab: React.FC<MediaBrowserTabProps> = ({
   onImportAudioFiles,
   onDeleteArrangerStem,
 }) => {
-  const [sourceTab, setSourceTab] = useState<'shared' | 'arranger'>('shared');
+  const [sourceTab, setSourceTab] = useState<'factory' | 'shared' | 'arranger'>('factory');
   const [activeTag, setActiveTag] = useState<string>('All');
   const [query, setQuery] = useState<string>('');
 
-  const activeList = sourceTab === 'shared' ? sharedSamples : arrangerStems;
+  const factorySamples = useMemo(
+    () => sharedSamples.filter((s) => s.isFactory),
+    [sharedSamples]
+  );
+  const userSharedSamples = useMemo(
+    () => sharedSamples.filter((s) => !s.isFactory),
+    [sharedSamples]
+  );
+
+  const activeList =
+    sourceTab === 'factory'
+      ? factorySamples
+      : sourceTab === 'shared'
+        ? userSharedSamples
+        : arrangerStems;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -58,7 +69,11 @@ export const MediaBrowserTab: React.FC<MediaBrowserTabProps> = ({
       ) {
         return false;
       }
-      if (q && !item.name.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !item.tags.some((t) => t.toLowerCase().includes(q))
+      ) {
         return false;
       }
       return true;
@@ -72,14 +87,25 @@ export const MediaBrowserTab: React.FC<MediaBrowserTabProps> = ({
         <div className="flex items-center gap-1 bg-black/50 p-0.5 rounded-lg border border-white/15 font-studio-mono text-[9.5px]">
           <button
             type="button"
-            onClick={() => setSourceTab('shared')}
+            onClick={() => setSourceTab('factory')}
             className={`px-2.5 py-1 rounded font-bold cursor-pointer transition-all ${
-              sourceTab === 'shared'
+              sourceTab === 'factory'
                 ? 'bg-emerald-400 text-black shadow'
                 : 'text-gray-300 hover:text-white'
             }`}
           >
-            🥁 SAMPLE BANK ({sharedSamples.length})
+            🏭 FACTORY ({factorySamples.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSourceTab('shared')}
+            className={`px-2.5 py-1 rounded font-bold cursor-pointer transition-all ${
+              sourceTab === 'shared'
+                ? 'bg-cyan-400 text-black shadow'
+                : 'text-gray-300 hover:text-white'
+            }`}
+          >
+            🥁 SAMPLE BANK ({userSharedSamples.length})
           </button>
           <button
             type="button"

@@ -8,12 +8,18 @@
  * 3. `🧹 STORAGE & GC`   — IndexedDB storage metrics & 1-click "Clean Unused Stems" Garbage Collector
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type {
   SampleStorageMetrics,
   StoredSampleBlobRecord,
 } from '../../../core/sampleStorage';
 import type { StoredPatchRecord } from '../../../core/types';
+import { FACTORY_AUDIO_CATEGORIES } from '../presets/factoryAudioLibrary';
+import {
+  STARTER_PROJECT_STYLES,
+  STARTER_PROJECTS,
+  type StarterStyle,
+} from '../presets/starterProjects';
 import type { ArrangerProject } from '../types';
 
 export interface ArrangerLibraryDrawerProps {
@@ -29,6 +35,7 @@ export interface ArrangerLibraryDrawerProps {
   onLoadSavedProject: (rec: StoredPatchRecord<ArrangerProject>) => void;
   onDeleteSavedProject: (id: string) => void;
   onLoadDemoSession: () => void;
+  onLoadStarterProject: (starterId: string) => void;
   onNewMultiTrack: () => void;
   onNewSingleClipEditor: () => void;
   onImportProjectJson: (file: File) => void;
@@ -51,7 +58,7 @@ export const ArrangerLibraryDrawer: React.FC<ArrangerLibraryDrawerProps> = ({
   onSaveProject,
   onLoadSavedProject,
   onDeleteSavedProject,
-  onLoadDemoSession,
+  onLoadStarterProject,
   onNewMultiTrack,
   onNewSingleClipEditor,
   onImportProjectJson,
@@ -62,6 +69,58 @@ export const ArrangerLibraryDrawer: React.FC<ArrangerLibraryDrawerProps> = ({
   onCleanUnusedStems,
 }) => {
   const [tab, setTab] = useState<'projects' | 'pool' | 'storage'>('projects');
+  const [starterStyle, setStarterStyle] = useState<StarterStyle>('All');
+  const [starterQuery, setStarterQuery] = useState('');
+  const [poolSource, setPoolSource] = useState<'all' | 'factory' | 'shared' | 'arranger'>('all');
+  const [poolCategory, setPoolCategory] = useState<string>('All');
+  const [poolQuery, setPoolQuery] = useState('');
+
+  const filteredStarters = useMemo(() => {
+    const q = starterQuery.trim().toLowerCase();
+    return STARTER_PROJECTS.filter((sp) => {
+      if (starterStyle !== 'All' && sp.style !== starterStyle) return false;
+      if (
+        q &&
+        !sp.name.toLowerCase().includes(q) &&
+        !sp.style.toLowerCase().includes(q) &&
+        !sp.description.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [starterStyle, starterQuery]);
+
+  const filteredPool = useMemo(() => {
+    const q = poolQuery.trim().toLowerCase();
+    const factoryItems = sharedSamples.filter((s) => s.isFactory);
+    const userShared = sharedSamples.filter((s) => !s.isFactory);
+    const baseList =
+      poolSource === 'factory'
+        ? factoryItems
+        : poolSource === 'shared'
+          ? userShared
+          : poolSource === 'arranger'
+            ? arrangerStems
+            : [...factoryItems, ...arrangerStems, ...userShared];
+
+    return baseList.filter((s) => {
+      if (
+        poolCategory !== 'All' &&
+        !s.tags.some((t) => t.toLowerCase() === poolCategory.toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        q &&
+        !s.name.toLowerCase().includes(q) &&
+        !s.tags.some((t) => t.toLowerCase().includes(q))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [sharedSamples, arrangerStems, poolSource, poolCategory, poolQuery]);
 
   if (!open) return null;
 
@@ -174,40 +233,24 @@ export const ArrangerLibraryDrawer: React.FC<ArrangerLibraryDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Quick Starter Templates */}
+              {/* Blank Templates */}
               <div>
                 <div className="text-[10px] font-bold text-gray-400 uppercase mb-2">
-                  STARTER WORKFLOW TEMPLATES
+                  BLANK WORKFLOW TEMPLATES
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onLoadDemoSession();
-                      onClose();
-                    }}
-                    className="p-3 rounded-xl border border-purple-400/35 bg-purple-500/10 hover:bg-purple-500/20 text-left cursor-pointer"
-                  >
-                    <div className="font-bold text-purple-200">
-                      🎬 Velvet Pocket (Demo Song)
-                    </div>
-                    <div className="text-[9px] text-gray-400 mt-1">
-                      4-track 120 BPM arrangement with looped drums, bass, chords & volume line
-                    </div>
-                  </button>
-
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]">
                   <button
                     type="button"
                     onClick={() => {
                       onNewSingleClipEditor();
                       onClose();
                     }}
-                    className="p-3 rounded-xl border border-emerald-400/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-left cursor-pointer"
+                    className="p-2.5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-left cursor-pointer"
                   >
                     <div className="font-bold text-emerald-200">
                       🎙️ Single-Clip Editor (Audacity Style)
                     </div>
-                    <div className="text-[9px] text-gray-400 mt-1">
+                    <div className="text-[9px] text-gray-400 mt-0.5">
                       1 tall stereo track with timecode & automation line for editing one file
                     </div>
                   </button>
@@ -218,15 +261,84 @@ export const ArrangerLibraryDrawer: React.FC<ArrangerLibraryDrawerProps> = ({
                       onNewMultiTrack();
                       onClose();
                     }}
-                    className="p-3 rounded-xl border border-sky-400/35 bg-sky-500/10 hover:bg-sky-500/20 text-left cursor-pointer"
+                    className="p-2.5 rounded-xl border border-sky-400/35 bg-sky-500/10 hover:bg-sky-500/20 text-left cursor-pointer"
                   >
                     <div className="font-bold text-sky-200">
                       📄 Blank 4-Track DAW Session
                     </div>
-                    <div className="text-[9px] text-gray-400 mt-1">
+                    <div className="text-[9px] text-gray-400 mt-0.5">
                       Clean multi-track arrangement ready for stems, loops, and mic takes
                     </div>
                   </button>
+                </div>
+              </div>
+
+              {/* Starter Projects Browser */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold text-gray-400 uppercase">
+                    STARTER PROJECTS ({filteredStarters.length} / {STARTER_PROJECTS.length})
+                  </div>
+                  <input
+                    type="text"
+                    value={starterQuery}
+                    onChange={(e) => setStarterQuery(e.target.value)}
+                    placeholder="Search starter styles..."
+                    className="h-7 w-48 rounded-md bg-black/50 border border-white/15 px-2 text-[10px] text-white placeholder:text-gray-500 focus:outline-none focus:border-purple-400"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1 overflow-x-auto pb-1">
+                  {STARTER_PROJECT_STYLES.map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStarterStyle(st)}
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0 cursor-pointer ${
+                        starterStyle === st
+                          ? 'bg-purple-400 text-black border-purple-200'
+                          : 'bg-black/40 text-gray-300 border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      {st.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[10px]">
+                  {filteredStarters.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => {
+                        onLoadStarterProject(sp.id);
+                        onClose();
+                      }}
+                      className="p-2.5 rounded-xl border border-white/15 bg-black/40 hover:bg-white/10 hover:border-purple-400/50 text-left cursor-pointer transition-all flex flex-col justify-between gap-1.5"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-bold text-white truncate">
+                            {sp.name}
+                          </span>
+                          <span
+                            className="px-1.5 py-0.5 rounded text-[8px] font-bold text-black shrink-0"
+                            style={{ backgroundColor: sp.accentColor }}
+                          >
+                            {sp.style.toUpperCase()}
+                          </span>
+                        </div>
+                        <div className="text-[9px] text-gray-400 mt-1 line-clamp-2">
+                          {sp.description}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 text-[8.5px] text-gray-300 font-bold pt-1 border-t border-white/5">
+                        <span>{sp.bpm} BPM</span>
+                        <span>•</span>
+                        <span>{sp.trackCount} TRACKS</span>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -284,31 +396,78 @@ export const ArrangerLibraryDrawer: React.FC<ArrangerLibraryDrawerProps> = ({
           )}
 
           {tab === 'pool' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-gray-300">
-                  ARRANGER STEMS ({arrangerStems.length}) & SHARED SAMPLE BANK (
-                  {sharedSamples.length})
-                </span>
-                <label className="px-3 py-1.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-black text-[10px] font-bold cursor-pointer">
-                  + IMPORT AUDIO FILES
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1 bg-black/50 p-0.5 rounded-lg border border-white/15 text-[9.5px]">
+                  {(
+                    [
+                      { id: 'all', label: 'ALL SOURCES' },
+                      { id: 'factory', label: '🏭 FACTORY LIBRARY' },
+                      { id: 'shared', label: '🥁 SAMPLE BANK' },
+                      { id: 'arranger', label: '🎙️ ARRANGER STEMS' },
+                    ] as const
+                  ).map((src) => (
+                    <button
+                      key={src.id}
+                      type="button"
+                      onClick={() => setPoolSource(src.id)}
+                      className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                        poolSource === src.id
+                          ? 'bg-emerald-400 text-black'
+                          : 'text-gray-300 hover:text-white'
+                      }`}
+                    >
+                      {src.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
                   <input
-                    type="file"
-                    accept="audio/*,.wav,.mp3,.ogg,.flac,.webm,.m4a"
-                    multiple
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files.length > 0) {
-                        onImportAudioFiles(e.target.files);
-                        e.target.value = '';
-                      }
-                    }}
-                    className="hidden"
+                    type="text"
+                    value={poolQuery}
+                    onChange={(e) => setPoolQuery(e.target.value)}
+                    placeholder="Search audio by name or tag..."
+                    className="h-7 w-44 rounded-md bg-black/50 border border-white/15 px-2 text-[10px] text-white placeholder:text-gray-500 focus:outline-none focus:border-purple-400"
                   />
-                </label>
+                  <label className="px-3 py-1.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-black text-[10px] font-bold cursor-pointer">
+                    + IMPORT AUDIO
+                    <input
+                      type="file"
+                      accept="audio/*,.wav,.mp3,.ogg,.flac,.webm,.m4a"
+                      multiple
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          onImportAudioFiles(e.target.files);
+                          e.target.value = '';
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Part Category Filter Pills */}
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                {['All', ...FACTORY_AUDIO_CATEGORIES, 'Recorded'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setPoolCategory(cat)}
+                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0 cursor-pointer ${
+                      poolCategory === cat
+                        ? 'bg-cyan-400 text-black border-cyan-200'
+                        : 'bg-black/40 text-gray-300 border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    {cat.toUpperCase()}
+                  </button>
+                ))}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {[...arrangerStems, ...sharedSamples].map((s) => (
+                {filteredPool.map((s) => (
                   <div
                     key={s.sampleId}
                     className="rounded-lg border border-white/10 bg-black/40 p-2 flex items-center justify-between gap-2 text-[10px]"
@@ -324,21 +483,39 @@ export const ArrangerLibraryDrawer: React.FC<ArrangerLibraryDrawerProps> = ({
                       <div className="font-bold text-white truncate">
                         {s.name}
                       </div>
-                      <div className="text-[8.5px] text-gray-400">
-                        {s.durationSec.toFixed(2)}s •{' '}
-                        {(s.sizeBytes / 1024).toFixed(0)} KB
+                      <div className="text-[8.5px] text-gray-400 flex items-center gap-1.5">
+                        <span>{s.durationSec.toFixed(2)}s</span>
+                        <span>•</span>
+                        <span>{(s.sizeBytes / 1024).toFixed(0)} KB</span>
+                        {s.tags[1] && (
+                          <span className="text-cyan-300 font-bold">
+                            {s.tags[1].toUpperCase()}
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onInsertSampleAtPlayhead(s.sampleId, false);
-                        onClose();
-                      }}
-                      className="px-2 py-1 rounded bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/45 text-purple-200 font-bold cursor-pointer"
-                    >
-                      + INSERT
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onInsertSampleAtPlayhead(s.sampleId, false);
+                          onClose();
+                        }}
+                        className="px-2 py-1 rounded bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/45 text-purple-200 font-bold cursor-pointer"
+                      >
+                        + TRK
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onInsertSampleAtPlayhead(s.sampleId, true);
+                          onClose();
+                        }}
+                        className="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 font-bold cursor-pointer"
+                      >
+                        + NEW
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
