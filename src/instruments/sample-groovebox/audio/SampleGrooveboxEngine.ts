@@ -95,6 +95,8 @@ export class SampleGrooveboxEngine {
   private masterLimiter: DynamicsCompressorNode | null = null;
   private masterAnalyser: AnalyserNode | null = null;
 
+  private reverbConvolver: ConvolverNode | null = null;
+  private isConvolverConnected: boolean = true;
   private reverbEcoFeedback: GainNode | null = null;
   private reverbReturnGain: GainNode | null = null;
   private delayNode: DelayNode | null = null;
@@ -519,6 +521,8 @@ export class SampleGrooveboxEngine {
     ecoFb.connect(revReturn);
 
     revReturn.connect(comp);
+    this.reverbConvolver = convolver;
+    this.isConvolverConnected = true;
     this.reverbEcoFeedback = ecoFb;
     this.reverbReturnGain = revReturn;
 
@@ -607,6 +611,19 @@ export class SampleGrooveboxEngine {
     }
 
     if (this.reverbReturnGain && this.reverbEcoFeedback) {
+      if (this.reverbConvolver) {
+        try {
+          if (isEco && this.isConvolverConnected) {
+            this.reverbConvolver.disconnect();
+            this.isConvolverConnected = false;
+          } else if (!isEco && !this.isConvolverConnected) {
+            this.reverbConvolver.connect(this.reverbReturnGain);
+            this.isConvolverConnected = true;
+          }
+        } catch {
+          // Safe fallback
+        }
+      }
       this.reverbReturnGain.gain.setTargetAtTime(
         p.globalFx.reverbReturn,
         now,
@@ -847,7 +864,7 @@ export class SampleGrooveboxEngine {
 
   private schedulerTick(): void {
     if (!this.isPlaying || !this.audioCtx) return;
-    const lookaheadSec = this.projectRef.ecoMode ? 0.24 : 0.15;
+    const lookaheadSec = this.projectRef.ecoMode ? 0.32 : 0.15;
 
     // Catch-up guard if tab was backgrounded or stalled
     if (this.nextStepTime < this.audioCtx.currentTime - 0.1) {

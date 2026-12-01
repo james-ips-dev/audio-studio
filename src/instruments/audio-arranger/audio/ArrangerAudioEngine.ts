@@ -981,7 +981,8 @@ export class ArrangerAudioEngine {
     this.anchorTimelineSec = targetTlSec;
 
     const boundEnd = this.getEffectiveStopOrLoopEnd(targetTlSec);
-    const firstWindowEnd = Math.min(boundEnd, targetTlSec + SCHEDULE_HORIZON_SEC);
+    const horizonSec = this.project.ecoMode ? 0.28 : SCHEDULE_HORIZON_SEC;
+    const firstWindowEnd = Math.min(boundEnd, targetTlSec + horizonSec);
 
     for (const trk of this.project.tracks) {
       const strip = this.trackStrips.get(trk.id);
@@ -1034,7 +1035,8 @@ export class ArrangerAudioEngine {
       }
     }
 
-    const horizonTl = curTl + SCHEDULE_HORIZON_SEC;
+    const horizonSec = this.project.ecoMode ? 0.28 : SCHEDULE_HORIZON_SEC;
+    const horizonTl = curTl + horizonSec;
 
     // Loop Region Wrap-Around
     if (loopActive && curTl <= this.project.loopEndSec + 0.05) {

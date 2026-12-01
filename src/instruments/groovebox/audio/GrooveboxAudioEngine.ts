@@ -164,6 +164,7 @@ export class GrooveboxAudioEngine {
   private masterAnalyser: AnalyserNode | null = null;
 
   private reverbConvolver: ConvolverNode | null = null;
+  private isConvolverConnected: boolean = true;
   private reverbEcoFeedback: GainNode | null = null;
   private reverbReturnGain: GainNode | null = null;
   private delayNode: DelayNode | null = null;
@@ -1222,12 +1223,20 @@ export class GrooveboxAudioEngine {
     }
     // Manage Eco vs Studio Reverb Paths & WaveShaper Oversampling
     const isEco = Boolean(p.ecoMode);
-    if (this.reverbConvolver && this.reverbEcoFeedback) {
-      // In Eco mode, disconnect/zero the heavy FFT Convolver and engage the light feedback delay
+    if (this.reverbConvolver && this.reverbReturnGain && this.reverbEcoFeedback) {
+      // In Eco mode, disconnect the heavy FFT Convolver and engage the light feedback delay
       try {
         if (isEco) {
+          if (this.isConvolverConnected) {
+            this.reverbConvolver.disconnect();
+            this.isConvolverConnected = false;
+          }
           this.reverbEcoFeedback.gain.setTargetAtTime(0.42, now, 0.05);
         } else {
+          if (!this.isConvolverConnected) {
+            this.reverbConvolver.connect(this.reverbReturnGain);
+            this.isConvolverConnected = true;
+          }
           this.reverbEcoFeedback.gain.setTargetAtTime(0.0, now, 0.05);
         }
       } catch {
@@ -1488,8 +1497,8 @@ export class GrooveboxAudioEngine {
     const ctx = this.audioCtx;
     if (!ctx || !this.isPlaying) return;
 
-    // Generous lookahead (240ms in Eco, 150ms normal) prevents buffer underrun crackles on Chromebooks
-    const lookaheadSec = this.projectRef.ecoMode ? 0.24 : 0.15;
+    // Generous lookahead (320ms in Eco, 150ms normal) prevents buffer underrun crackles on Android/Chromebooks
+    const lookaheadSec = this.projectRef.ecoMode ? 0.32 : 0.15;
     // Catch-up guard if tab was backgrounded
     if (this.nextStepTime < ctx.currentTime - 0.1) {
       this.nextStepTime = ctx.currentTime + 0.02;
