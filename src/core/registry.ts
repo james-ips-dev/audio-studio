@@ -1,12 +1,14 @@
 import type { InstrumentDefinition } from './types';
 import { GrooveboxDefinition } from '../instruments/groovebox';
 import { SampleGrooveboxDefinition } from '../instruments/sample-groovebox';
+import { AudioArrangerDefinition } from '../instruments/audio-arranger';
 import { Aether8Definition } from '../instruments/aether8';
 import { RileyRackDefinition } from '../instruments/riley-rack';
 
 export const INSTRUMENT_REGISTRY: InstrumentDefinition[] = [
   GrooveboxDefinition,
   SampleGrooveboxDefinition,
+  AudioArrangerDefinition,
   Aether8Definition,
   RileyRackDefinition,
   // Future instruments plug in here with zero changes to existing instruments:

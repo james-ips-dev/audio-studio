@@ -1,0 +1,88 @@
+/* ==========================================================================
+   AUDIO ARRANGER v1.0 — SCOPED STYLES (.inst-audio-arranger)
+   100% Visual & Ergonomic Parity with Groovebox v4 & Sampler Box v1.0
+   Supports all 4 Studio Themes: dark, soft-dark, soft-light, light
+   ========================================================================== */
+
+.inst-audio-arranger {
+  --aa-bg-main: #0E1015;
+  --aa-bg-panel: #151821;
+  --aa-bg-elevated: #1C202C;
+  --aa-accent: #A855F7;
+  --aa-border: rgba(255, 255, 255, 0.08);
+  background-color: var(--aa-bg-main);
+  color: #F3F4F6;
+}
+
+.inst-audio-arranger select {
+  color: #F9FAFB !important;
+  background-color: #161A24 !important;
+}
+
+.inst-audio-arranger select option,
+.inst-audio-arranger select optgroup {
+  color: #F3F4F6 !important;
+  background-color: #1A1F2C !important;
+}
+
+.inst-audio-arranger select optgroup {
+  color: #C084FC !important;
+  font-weight: bold;
+}
+
+.inst-audio-arranger ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.inst-audio-arranger ::-webkit-scrollbar-track {
+  background: #0E1015;
+}
+
+.inst-audio-arranger ::-webkit-scrollbar-thumb {
+  background: #2A3042;
+  border-radius: 3px;
+}
+
+.inst-audio-arranger ::-webkit-scrollbar-thumb:hover {
+  background: #A855F7;
+}
+
+/* Studio Suite 4-Mode Theme Parity */
+[data-theme="soft-dark"] .inst-audio-arranger {
+  background-color: #202632 !important;
+}
+
+[data-theme="light"] .inst-audio-arranger {
+  background-color: #E2E7EF !important;
+  color: #0F172A !important;
+}
+
+[data-theme="soft-light"] .inst-audio-arranger {
+  background-color: #CFD6E0 !important;
+  color: #111827 !important;
+}
+
+[data-theme="light"] .inst-audio-arranger select,
+[data-theme="soft-light"] .inst-audio-arranger select {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.25) !important;
+}
+
+[data-theme="light"] .inst-audio-arranger select option,
+[data-theme="soft-light"] .inst-audio-arranger select option {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+[data-theme="light"] .inst-audio-arranger select optgroup,
+[data-theme="soft-light"] .inst-audio-arranger select optgroup {
+  background-color: #F1F5F9 !important;
+  color: #7E22CE !important;
+}
+
+/* Keep clip waveform & ruler canvases crisp dark across all themes */
+.inst-audio-arranger canvas.aa-dark-canvas {
+  background-color: transparent !important;
+}
