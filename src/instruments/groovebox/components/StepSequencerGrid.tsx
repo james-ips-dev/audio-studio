@@ -24,7 +24,8 @@ export interface StepSequencerGridProps {
   focusedTrackIndex: number;
   visibleBar: number; // 0..3
   autoFollowBar: boolean;
-  currentGlobalStep: number;
+  currentGlobalStep?: number;
+  subscribePlayheadStep?: (cb: (step: number) => void) => () => void;
   isPlaying: boolean;
   pLockLatch: boolean;
   dragExtendMode: boolean;
@@ -86,7 +87,8 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
   focusedTrackIndex,
   visibleBar,
   autoFollowBar,
-  currentGlobalStep,
+  currentGlobalStep: propGlobalStep = 0,
+  subscribePlayheadStep,
   isPlaying,
   pLockLatch,
   dragExtendMode,
@@ -189,6 +191,13 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
     project.patterns[project.activePatternId] ??
     Object.values(project.patterns)[0];
   const barOffset = visibleBar * 16;
+  const [localGlobalStep, setLocalGlobalStep] = useState<number>(propGlobalStep);
+  useEffect(() => {
+    if (!subscribePlayheadStep) return;
+    return subscribePlayheadStep((step) => setLocalGlobalStep(step));
+  }, [subscribePlayheadStep]);
+  const currentGlobalStep = subscribePlayheadStep ? localGlobalStep : propGlobalStep;
+
   const isPro = project.mode === 'pro';
 
   const inspectedStepData =

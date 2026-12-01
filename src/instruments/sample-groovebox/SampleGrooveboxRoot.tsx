@@ -155,7 +155,6 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
   const [visibleBar, setVisibleBar] = useState<number>(0);
   const [autoFollowBar, setAutoFollowBar] = useState<boolean>(true);
-  const [currentGlobalStep, setCurrentGlobalStep] = useState<number>(0);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState<boolean>(false);
@@ -222,7 +221,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const focusedTrackRef = useRef<number>(focusedTrackIndex);
   const isRecordingRef = useRef<boolean>(isRecording);
   const recordModeRef = useRef(recordMode);
-  const currentStepRef = useRef<number>(currentGlobalStep);
+  const currentStepRef = useRef<number>(0);
   const arpCursorRef = useRef<number>(0);
 
   useEffect(() => {
@@ -245,10 +244,6 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   useEffect(() => {
     recordModeRef.current = recordMode;
   }, [recordMode]);
-
-  useEffect(() => {
-    currentStepRef.current = currentGlobalStep;
-  }, [currentGlobalStep]);
 
   const commitProjectChange = useCallback(
     (updater: (prev: SamplerGrooveboxProject) => SamplerGrooveboxProject) => {
@@ -434,7 +429,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   // Subscribe to Engine Playhead & Quantized Clip Commits
   useEffect(() => {
     const unsubStep = engine.onPlayheadStep((globalStep) => {
-      setCurrentGlobalStep(globalStep);
+      currentStepRef.current = globalStep;
       if (autoFollowBar) {
         setVisibleBar(Math.floor(globalStep / 16));
       }
@@ -1232,7 +1227,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             focusedTrackIndex={focusedTrackIndex}
             visibleBar={visibleBar}
             autoFollowBar={autoFollowBar}
-            currentGlobalStep={currentGlobalStep}
+            subscribePlayheadStep={(cb) => engine.onPlayheadStep(cb)}
             isPlaying={isPlaying}
             pLockLatch={pLockLatch}
             dragExtendMode={dragExtendMode}
@@ -1896,7 +1891,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   project={project}
                   focusedTrack={focusedTrack}
                   visibleBar={visibleBar}
-                  currentGlobalStep={currentGlobalStep}
+                  subscribePlayheadStep={(cb) => engine.onPlayheadStep(cb)}
                   isPlaying={isPlaying}
                   isExpanded={isDeckExpanded}
                   dragExtendMode={dragExtendMode}

@@ -10,7 +10,8 @@ export interface PianoRollSongTabProps {
   project: GrooveboxProject;
   focusedTrack: TrackConfig;
   visibleBar: number;
-  currentGlobalStep: number;
+  currentGlobalStep?: number;
+  subscribePlayheadStep?: (cb: (step: number) => void) => () => void;
   isPlaying: boolean;
   isExpanded?: boolean;
   dragExtendMode: boolean;
@@ -35,7 +36,8 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   project,
   focusedTrack,
   visibleBar,
-  currentGlobalStep,
+  currentGlobalStep: propGlobalStep = 0,
+  subscribePlayheadStep,
   isPlaying,
   isExpanded = false,
   dragExtendMode,
@@ -45,6 +47,13 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   onApplyVelocityTool,
   onPreviewNote,
 }) => {
+  const [localGlobalStep, setLocalGlobalStep] = useState<number>(propGlobalStep);
+  useEffect(() => {
+    if (!subscribePlayheadStep) return;
+    return subscribePlayheadStep((step) => setLocalGlobalStep(step));
+  }, [subscribePlayheadStep]);
+  const currentGlobalStep = subscribePlayheadStep ? localGlobalStep : propGlobalStep;
+
   const activePattern =
     project.patterns[project.activePatternId] ??
     Object.values(project.patterns)[0];
