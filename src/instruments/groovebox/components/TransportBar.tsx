@@ -39,7 +39,7 @@ export interface TransportBarProps {
   onGrooveChange: (template: string, swing: number) => void;
   onKeyScaleChange: (rootNote: number, scaleName: string) => void;
   onPatternSelect: (patternId: string) => void;
-  onClonePattern: () => void;
+  onClonePattern: (mode?: 'next' | 'next2' | 'all') => void;
   onToggleEco: () => void;
   onToggleSafeLock: () => void;
   onSceneCrossfade: (val: number) => void;
@@ -369,44 +369,79 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             <span className="text-rose-400">{project.activePatternId}</span>
           </button>
 
-          {patternPopoverOpen && (
-            <div className="absolute left-0 mt-1.5 w-60 rounded-xl border border-white/15 bg-[#151821] p-3 shadow-2xl z-50">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-studio-mono text-[10px] font-bold uppercase text-gray-400">
-                  PATTERN BANK (A1–D4)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClonePattern();
-                    setPatternPopoverOpen(false);
-                  }}
-                  className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-studio-mono text-[10px] font-bold cursor-pointer"
-                >
-                  + CLONE TO NEXT
-                </button>
+          {patternPopoverOpen && (() => {
+            const curIdx = PATTERN_BANK_IDS.indexOf(
+              project.activePatternId as (typeof PATTERN_BANK_IDS)[number]
+            );
+            const posInBank = curIdx >= 0 ? curIdx % 4 : 0;
+            return (
+              <div className="absolute left-0 mt-1.5 w-64 rounded-xl border border-white/15 bg-[#151821] p-3 shadow-2xl z-50">
+                <div className="flex items-center justify-between gap-1 mb-2">
+                  <span className="font-studio-mono text-[10px] font-bold uppercase text-gray-400">
+                    PATTERNS (A1–D4)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClonePattern('next');
+                        setPatternPopoverOpen(false);
+                      }}
+                      title="Clone current pattern to the next pattern"
+                      className="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-studio-mono text-[9px] font-bold cursor-pointer"
+                    >
+                      + NEXT
+                    </button>
+                    {posInBank === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClonePattern('next2');
+                          setPatternPopoverOpen(false);
+                        }}
+                        title="Clone current pattern to the next 2 patterns"
+                        className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-studio-mono text-[9px] font-bold cursor-pointer"
+                      >
+                        +2
+                      </button>
+                    )}
+                    {posInBank <= 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClonePattern('all');
+                          setPatternPopoverOpen(false);
+                        }}
+                        title="Clone current pattern to all 16 patterns"
+                        className="px-1.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 font-studio-mono text-[9px] font-bold cursor-pointer"
+                      >
+                        + ALL
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {PATTERN_BANK_IDS.map((pid) => (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => {
+                        onPatternSelect(pid);
+                        setPatternPopoverOpen(false);
+                      }}
+                      className={`py-1.5 rounded font-studio-mono text-xs font-bold transition-all cursor-pointer ${
+                        project.activePatternId === pid
+                          ? 'bg-rose-500 text-black shadow'
+                          : 'bg-white/5 hover:bg-white/15 text-gray-200'
+                      }`}
+                    >
+                      {pid}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {PATTERN_BANK_IDS.map((pid) => (
-                  <button
-                    key={pid}
-                    type="button"
-                    onClick={() => {
-                      onPatternSelect(pid);
-                      setPatternPopoverOpen(false);
-                    }}
-                    className={`py-1.5 rounded font-studio-mono text-xs font-bold transition-all cursor-pointer ${
-                      project.activePatternId === pid
-                        ? 'bg-rose-500 text-black shadow'
-                        : 'bg-white/5 hover:bg-white/15 text-gray-200'
-                    }`}
-                  >
-                    {pid}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
 

@@ -1162,19 +1162,39 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             },
           }))
         }
-        onClonePattern={() =>
+        onClonePattern={(mode = 'next') =>
           commitProjectChange((prev) => {
             const curIdx = PATTERN_BANK_IDS.indexOf(prev.activePatternId);
-            const nextId =
-              PATTERN_BANK_IDS[(curIdx + 1) % PATTERN_BANK_IDS.length];
-            const cloned = JSON.parse(
-              JSON.stringify(prev.patterns[prev.activePatternId])
-            ) as SamplerGrooveboxProject['patterns'][string];
-            cloned.id = nextId;
+            const targetIds =
+              mode === 'all'
+                ? [...PATTERN_BANK_IDS]
+                : mode === 'next2'
+                  ? [
+                      PATTERN_BANK_IDS[(curIdx + 1) % PATTERN_BANK_IDS.length],
+                      PATTERN_BANK_IDS[(curIdx + 2) % PATTERN_BANK_IDS.length],
+                    ]
+                  : [PATTERN_BANK_IDS[(curIdx + 1) % PATTERN_BANK_IDS.length]];
+
+            const nextPatterns = { ...prev.patterns };
+            const srcPattern = prev.patterns[prev.activePatternId];
+            for (const tid of targetIds) {
+              if (tid === prev.activePatternId) continue;
+              const cloned = JSON.parse(
+                JSON.stringify(srcPattern)
+              ) as SamplerGrooveboxProject['patterns'][string];
+              cloned.id = tid;
+              nextPatterns[tid] = cloned;
+            }
+            const focusId = mode === 'all' ? prev.activePatternId : targetIds[0];
             return {
               ...prev,
-              activePatternId: nextId,
-              patterns: { ...prev.patterns, [nextId]: cloned },
+              activePatternId: focusId,
+              patterns: nextPatterns,
+              performance: {
+                ...prev.performance,
+                activeTrackPatterns: Array(8).fill(focusId),
+                queuedTrackPatterns: Array(8).fill(null),
+              },
             };
           })
         }
