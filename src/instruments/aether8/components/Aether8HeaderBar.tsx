@@ -121,13 +121,28 @@ export const Aether8HeaderBar: React.FC<Aether8HeaderBarProps> = ({
         <button
           type="button"
           onClick={onTogglePlay}
-          className={`h-8 px-3.5 rounded-lg font-studio-mono text-xs font-bold tracking-wider transition-all cursor-pointer ${
+          className={`box-border inline-grid place-items-center h-8 px-3.5 rounded-lg border font-studio-mono text-xs font-bold tracking-wider transition-all cursor-pointer ${
             isPlaying
-              ? 'bg-sky-400 text-black shadow-[0_0_15px_rgba(56,189,248,0.55)]'
-              : 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+              ? 'bg-sky-400 border-sky-300 text-black shadow-[0_0_15px_rgba(56,189,248,0.55)]'
+              : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
           }`}
         >
-          {isPlaying ? t('transport.halt', '■ HALT SYSTEM') : t('transport.engage', '▶ ENGAGE AETHER-8')}
+          <span
+            aria-hidden={!isPlaying}
+            className={`col-start-1 row-start-1 ${
+              isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            {t('transport.halt', '■ HALT SYSTEM')}
+          </span>
+          <span
+            aria-hidden={isPlaying}
+            className={`col-start-1 row-start-1 ${
+              !isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            {t('transport.engage', '▶ ENGAGE AETHER-8')}
+          </span>
         </button>
 
         {/* !PANIC All Notes Off Button */}

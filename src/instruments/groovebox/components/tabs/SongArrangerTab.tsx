@@ -7,6 +7,8 @@ export interface SongArrangerTabProps {
   project: GrooveboxProject;
   engine: GrooveboxAudioEngine;
   isExpanded?: boolean;
+  selectedCellIdx?: number | null;
+  onSelectSection?: (patternId: string, cellIndex: number | null) => void;
   onUpdateSongGrid: (rows: number, cells: (string | null)[]) => void;
   onSaveSongToProject: (
     name: string,
@@ -49,6 +51,8 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
   project,
   engine,
   isExpanded = false,
+  selectedCellIdx = null,
+  onSelectSection,
   onUpdateSongGrid,
   onSaveSongToProject,
   onLoadSavedSong,
@@ -134,6 +138,7 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
         const nextCells = [...cells];
         nextCells[cur.hoverIdx] = cur.patternId;
         onUpdateSongGrid(rows, nextCells);
+        onSelectSection?.(cur.patternId, cur.hoverIdx);
       } else {
         setConflictPrompt({
           srcIdx: cur.srcIdx,
@@ -153,7 +158,7 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
     };
-  }, [cells, onUpdateSongGrid, rows]);
+  }, [cells, onSelectSection, onUpdateSongGrid, rows]);
 
   // Measure the pattern bank cell size so arranging matrix cells are the exact same size
   const bankCellSampleRef = useRef<HTMLDivElement | null>(null);
@@ -228,15 +233,21 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
     onUpdateSongGrid(rows, Array<string | null>(rows * COLS).fill(null));
   };
 
+  const handleRemoveCell = (idx: number) => {
+    if (!cells[idx]) return;
+    const nextCells = [...cells];
+    nextCells[idx] = null;
+    onUpdateSongGrid(rows, nextCells);
+  };
+
   const handleCellClick = (idx: number) => {
     if (suppressNextClickRef.current) {
       suppressNextClickRef.current = false;
       return;
     }
-    if (!cells[idx]) return;
-    const nextCells = [...cells];
-    nextCells[idx] = null;
-    onUpdateSongGrid(rows, nextCells);
+    const patId = cells[idx];
+    if (!patId) return;
+    onSelectSection?.(patId, idx);
   };
 
   const handleDropOnCell = (
@@ -260,6 +271,7 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
     if (payload.source === 'bank') {
       nextCells[targetIdx] = payload.patternId;
       onUpdateSongGrid(rows, nextCells);
+      onSelectSection?.(payload.patternId, targetIdx);
     } else if (payload.source === 'grid') {
       const srcIdx = payload.index;
       if (srcIdx === targetIdx) return;
@@ -268,6 +280,7 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
       // If target was populated, swap the two cells; otherwise clear source
       nextCells[srcIdx] = targetExisting ?? null;
       onUpdateSongGrid(rows, nextCells);
+      onSelectSection?.(payload.patternId, targetIdx);
     }
   };
 
@@ -281,6 +294,22 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
 
   const populatedCount = cells.filter(Boolean).length;
   const savedSongs = project.savedSongs ?? [];
+  const activeStepsByPattern = React.useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const patId of PATTERN_BANK_IDS) {
+      const pat = project.patterns[patId];
+      let sum = 0;
+      if (pat) {
+        for (const trk of pat.tracks) {
+          for (const st of trk.steps) {
+            if (st.active) sum++;
+          }
+        }
+      }
+      counts[patId] = sum;
+    }
+    return counts;
+  }, [project.patterns]);
 
   return (
     <div className="flex flex-col md:flex-row gap-3 h-full min-h-0">
@@ -293,12 +322,7 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
               name: patId,
               color: '#94A3B8',
             };
-            const pat = project.patterns[patId];
-            const activeStepsCount =
-              pat?.tracks.reduce(
-                (acc, trk) => acc + trk.steps.filter((s) => s.active).length,
-                0
-              ) ?? 0;
+            const activeStepsCount = activeStepsByPattern[patId] ?? 0;
             const isPreviewing = previewingPatId === patId;
 
             return (
@@ -307,6 +331,7 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
                 ref={idx === 0 ? bankCellSampleRef : undefined}
                 draggable
                 onClick={() => {
+                  onSelectSection?.(patId, null);
                   if (!isSongPlaying) {
                     void engine.previewPatternOnce(patId);
                   }
@@ -371,21 +396,36 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
               disabled={populatedCount === 0 && !isSongPlaying}
               onClick={() => void handleToggleSongPlay()}
               title="Play/Stop only the Song Arranger matrix sequence"
-              className={`px-3 py-1 rounded font-bold cursor-pointer transition-all ${
+              className={`inline-grid place-items-center h-5 px-2.5 rounded border font-bold leading-none cursor-pointer transition-all ${
                 isSongPlaying
-                  ? 'bg-rose-500 text-black shadow-[0_0_12px_rgba(244,63,94,0.5)] animate-pulse'
+                  ? 'bg-rose-500 border-rose-400 text-black shadow-[0_0_12px_rgba(244,63,94,0.5)] animate-pulse'
                   : populatedCount === 0
-                    ? 'bg-white/5 text-gray-500 cursor-not-allowed'
-                    : 'bg-emerald-400 hover:bg-emerald-300 text-black shadow'
+                    ? 'bg-white/5 border-transparent text-gray-500 cursor-not-allowed'
+                    : 'bg-emerald-400 hover:bg-emerald-300 border-emerald-300 text-black shadow'
               }`}
             >
-              {isSongPlaying ? '■ STOP SONG' : '▶ PLAY SONG'}
+              <span
+                aria-hidden={!isSongPlaying}
+                className={`col-start-1 row-start-1 ${
+                  isSongPlaying ? '' : 'invisible pointer-events-none select-none'
+                }`}
+              >
+                ■ STOP SONG
+              </span>
+              <span
+                aria-hidden={isSongPlaying}
+                className={`col-start-1 row-start-1 ${
+                  !isSongPlaying ? '' : 'invisible pointer-events-none select-none'
+                }`}
+              >
+                ▶ PLAY SONG
+              </span>
             </button>
 
             <button
               type="button"
               onClick={handleAddRow}
-              className="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 font-bold cursor-pointer"
+              className="h-5 px-2 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 font-bold leading-none cursor-pointer"
             >
               + ADD ROW ({rows})
             </button>
@@ -393,7 +433,7 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
             <button
               type="button"
               onClick={handleClearMatrix}
-              className="px-2 py-1 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold cursor-pointer"
+              className="h-5 px-2 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold leading-none cursor-pointer"
             >
               CLEAR
             </button>
@@ -407,12 +447,12 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
               value={songTitle}
               onChange={(e) => setSongTitle(e.target.value)}
               placeholder="Song Name..."
-              className="w-28 h-6 px-1.5 rounded bg-black/60 border border-white/15 text-white text-[9.5px]"
+              className="w-28 h-5 px-1.5 rounded bg-black/60 border border-white/15 text-white text-[9.5px]"
             />
             <button
               type="button"
               onClick={handleSaveSong}
-              className="h-6 px-2.5 rounded bg-amber-400 hover:bg-amber-300 text-black font-bold cursor-pointer shadow"
+              className="h-5 px-2.5 rounded bg-amber-400 hover:bg-amber-300 text-black font-bold cursor-pointer shadow"
             >
               💾 SAVE SONG
             </button>
@@ -423,21 +463,21 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
             <button
               type="button"
               onClick={onExportMasterWav}
-              className="h-6 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 font-bold cursor-pointer"
+              className="h-5 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-200 font-bold cursor-pointer"
             >
               🔊 .WAV
             </button>
             <button
               type="button"
               onClick={onExportStemsWav}
-              className="h-6 px-2 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 font-bold cursor-pointer"
+              className="h-5 px-2 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-200 font-bold cursor-pointer"
             >
               🎚️ STEMS
             </button>
             <button
               type="button"
               onClick={onExportMidi}
-              className="h-6 px-2 rounded bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-500/40 text-indigo-200 font-bold cursor-pointer"
+              className="h-5 px-2 rounded bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-500/40 text-indigo-200 font-bold cursor-pointer"
             >
               🎹 .MID
             </button>
@@ -458,6 +498,8 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
             {cells.map((patId, idx) => {
               const meta = patId ? PATTERN_DESCRIPTIONS[patId] : null;
               const isPlayingThisCell = playingCellIdx === idx;
+              const isSelectedThisCell =
+                Boolean(patId) && selectedCellIdx === idx && !isPlayingThisCell;
               const isDragTarget = dragOverIdx === idx;
               const isDupSource = dupDrag?.srcIdx === idx;
               const isDupHover =
@@ -520,12 +562,17 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
                   }}
                   onDrop={(e) => handleDropOnCell(e, idx)}
                   onClick={() => handleCellClick(idx)}
+                  onContextMenu={(e) => {
+                    if (!patId) return;
+                    e.preventDefault();
+                    handleRemoveCell(idx);
+                  }}
                   style={{
                     borderColor: isDupHover
                       ? '#34D399'
                       : isDupSource
                         ? '#FACC15'
-                        : isPlayingThisCell
+                        : isPlayingThisCell || isSelectedThisCell
                           ? '#FFFFFF'
                           : isDragTarget
                             ? '#38BDF8'
@@ -536,15 +583,17 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
                       ? 'rgba(52,211,153,0.24)'
                       : isPlayingThisCell && meta
                         ? `${meta.color}55`
-                        : meta
-                          ? `${meta.color}24`
-                          : isDragTarget
-                            ? 'rgba(56,189,248,0.18)'
-                            : 'rgba(0,0,0,0.28)',
+                        : isSelectedThisCell && meta
+                          ? `${meta.color}3D`
+                          : meta
+                            ? `${meta.color}24`
+                            : isDragTarget
+                              ? 'rgba(56,189,248,0.18)'
+                              : 'rgba(0,0,0,0.28)',
                   }}
                   title={
                     patId
-                      ? `Slot ${idx + 1}: ${patId} (${meta?.name ?? ''}) — Click to remove • Drag to move • Long-click to duplicate`
+                      ? `Slot ${idx + 1}: ${patId} (${meta?.name ?? ''}) — Click to view in Sequencer • ✕ or Right-click to remove • Drag to move • Long-click to duplicate`
                       : `Slot ${idx + 1} (Empty) — Drop a pattern here`
                   }
                   className={`rounded-lg border flex flex-col justify-between transition-colors select-none overflow-hidden ${
@@ -552,6 +601,8 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
                   } ${
                     patId ? 'cursor-pointer hover:brightness-110' : 'cursor-default'
                   } ${isPlayingThisCell ? 'song-cell-playing-glow' : ''} ${
+                    isSelectedThisCell ? 'ring-1 ring-white/80' : ''
+                  } ${
                     isDupSource ? 'ring-2 ring-amber-400 animate-pulse' : ''
                   } ${isDupHover ? 'ring-2 ring-emerald-400' : ''}`}
                 >
@@ -566,9 +617,23 @@ export const SongArrangerTab: React.FC<SongArrangerTabProps> = ({
                         >
                           {patId}
                         </span>
-                        <span className="text-[8px] text-gray-400">
-                          {isPlayingThisCell ? '▶' : `#${idx + 1}`}
-                        </span>
+                        <div className="flex items-center gap-1">
+                          <span className="text-[8px] text-gray-400">
+                            {isPlayingThisCell ? '▶' : `#${idx + 1}`}
+                          </span>
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveCell(idx);
+                            }}
+                            title={`Remove ${patId} from slot #${idx + 1}`}
+                            className="w-3.5 h-3.5 rounded bg-black/35 hover:bg-rose-500/80 text-gray-300 hover:text-black text-[8px] leading-none flex items-center justify-center cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
                       </div>
                       <div className="font-studio-mono text-[9px] font-bold text-gray-200 truncate">
                         {meta?.name ?? patId}

@@ -7,85 +7,10 @@
 import React from 'react';
 import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
 import type {
-  ArpFilterRev,
   ArpOdysseyParams,
   ArpSkin,
 } from '../../audio/synthModules/ArpOdysseyModule';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
-
-const ARP_PRESETS: { name: string; patch: Partial<ArpOdysseyParams> }[] = [
-  {
-    name: 'Herbie Funk Lead',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Octave: 0,
-      vco1Level: 0.88,
-      vco2Wave: 'square',
-      vco2Semis: 0,
-      vco2Fine: 12,
-      vco2Level: 0.72,
-      ringModLevel: 0,
-      filterRev: 'mk2',
-      cutoff: 1100,
-      resonance: 0.52,
-      adsrToFilter: 0.78,
-      portamentoMs: 45,
-    },
-  },
-  {
-    name: 'Ring Mod Sci-Fi',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Octave: 0,
-      vco1Level: 0.3,
-      vco2Wave: 'square',
-      vco2Semis: 7,
-      vco2Fine: 25,
-      vco2Level: 0.25,
-      ringModLevel: 0.92,
-      filterRev: 'mk3',
-      cutoff: 2400,
-      resonance: 0.45,
-      adsrToFilter: 0.55,
-    },
-  },
-  {
-    name: 'Odyssey Sub Bass',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Octave: -1,
-      vco1Level: 0.9,
-      vco2Wave: 'square',
-      vco2Semis: -12,
-      vco2Fine: 6,
-      vco2Level: 0.75,
-      ringModLevel: 0,
-      filterRev: 'mk2',
-      cutoff: 520,
-      resonance: 0.35,
-      adsrToFilter: 0.72,
-      adsrDecay: 0.32,
-      adsrSustain: 0.42,
-    },
-  },
-  {
-    name: 'MkI Crisp Synth',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Octave: 1,
-      vco1Level: 0.85,
-      vco2Wave: 'sawtooth',
-      vco2Semis: 0,
-      vco2Fine: -10,
-      vco2Level: 0.8,
-      ringModLevel: 0.12,
-      filterRev: 'mk1',
-      cutoff: 1900,
-      resonance: 0.48,
-      adsrToFilter: 0.65,
-    },
-  },
-];
 
 const SKIN_STYLES: Record<ArpSkin, { border: string; bg: string; badge: string }> = {
   rev3: {
@@ -106,85 +31,38 @@ const SKIN_STYLES: Record<ArpSkin, { border: string; bg: string; badge: string }
 };
 
 export const ArpOdysseyPanel: React.FC<SynthModulePanelProps<ArpOdysseyParams>> = ({
-  track,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
   const skin = SKIN_STYLES[params.skin ?? 'rev3'];
 
   return (
     <div
-      className={`h-full rounded-xl border ${skin.border} bg-gradient-to-b ${skin.bg} flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border ${skin.border} bg-gradient-to-b ${skin.bg} flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Header + Skin Switch + Filter Rev + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className={`px-2 py-0.5 rounded font-studio-mono text-[11px] font-black tracking-wider ${skin.badge}`}>
-            ARP ODYSSEY
-          </span>
-          {/* Rev3 / Rev1 / Rev2 swatches */}
-          <div className="flex items-center gap-1 bg-black/45 px-1.5 py-0.5 rounded border border-white/10">
-            {(['rev3', 'rev1', 'rev2'] as ArpSkin[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => onUpdateParams((p) => ({ ...p, skin: s }))}
-                className={`w-3 h-3 rounded-full border cursor-pointer ${
-                  params.skin === s ? 'border-white scale-110' : 'border-white/30 opacity-60'
-                } ${s === 'rev3' ? 'bg-orange-500' : s === 'rev1' ? 'bg-stone-200' : 'bg-amber-400'}`}
-                title={`ARP Odyssey ${s.toUpperCase()} Faceplate`}
-              />
-            ))}
-          </div>
-          {/* Filter Rev Switch */}
-          <div className="flex rounded overflow-hidden border border-white/15 font-studio-mono text-[8.5px] font-bold">
-            {(['mk1', 'mk2', 'mk3'] as ArpFilterRev[]).map((rev) => (
-              <button
-                key={rev}
-                type="button"
-                onClick={() => onUpdateParams((p) => ({ ...p, filterRev: rev }))}
-                className={`px-1.5 py-0.5 cursor-pointer ${
-                  params.filterRev === rev
-                    ? 'bg-orange-500 text-black'
-                    : 'bg-black/45 text-slate-300'
-                }`}
-              >
-                {rev.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {ARP_PRESETS.map((preset) => (
+      {/* Header + Skin Switch */}
+      <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-1.5 shrink-0">
+        <span className={`px-2 py-0.5 rounded font-studio-mono text-[11px] font-black tracking-wider ${skin.badge}`}>
+          ARP ODYSSEY
+        </span>
+        {/* Rev3 / Rev1 / Rev2 swatches */}
+        <div className="flex items-center gap-1 bg-black/45 px-1.5 py-0.5 rounded border border-white/10">
+          {(['rev3', 'rev1', 'rev2'] as ArpSkin[]).map((s) => (
             <button
-              key={preset.name}
+              key={s}
               type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-orange-500/25 border border-white/15 font-studio-mono text-[9px] font-bold text-white cursor-pointer"
-            >
-              {preset.name}
-            </button>
+              onClick={() => onUpdateParams((p) => ({ ...p, skin: s }))}
+              className={`w-3 h-3 rounded-full border cursor-pointer ${
+                params.skin === s ? 'border-white scale-110' : 'border-white/30 opacity-60'
+              } ${s === 'rev3' ? 'bg-orange-500' : s === 'rev1' ? 'bg-stone-200' : 'bg-amber-400'}`}
+              title={`ARP Odyssey ${s.toUpperCase()} Faceplate`}
+            />
           ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onAuditionHit(track.index);
-            }}
-            className="px-3 py-1 rounded bg-orange-500 hover:bg-orange-400 font-studio-mono text-[10px] font-extrabold text-black cursor-pointer"
-          >
-            🔊 AUDITION
-          </button>
         </div>
       </div>
 

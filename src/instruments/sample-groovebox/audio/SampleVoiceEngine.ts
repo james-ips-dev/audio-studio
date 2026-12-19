@@ -574,7 +574,7 @@ export class SampleVoiceEngine {
     const sliceGain = Math.max(0, Math.min(2.0, activeSlice?.gain ?? 1));
     const peakGain = Math.max(
       0.001,
-      Math.min(2.5, velNorm * linearTrim * sliceGain * (1 + modLevel))
+      Math.min(1.15, velNorm * linearTrim * sliceGain * (1 + modLevel))
     );
 
     const sliceAttackSec = Math.max(0, (activeSlice?.attackMs ?? 0) / 1000);

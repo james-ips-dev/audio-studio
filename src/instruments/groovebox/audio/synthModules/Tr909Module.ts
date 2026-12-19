@@ -158,7 +158,7 @@ export const Tr909Module: SynthModule<Tr909Params> = {
         : params.attack;
 
     const outGain = ctx.createGain();
-    outGain.gain.setValueAtTime(Math.max(0, params.level) * velocity * 2.2, startTime);
+    outGain.gain.setValueAtTime(Math.max(0, params.level) * velocity * 0.78, startTime);
     registerGain(outGain);
 
     let stageInput: AudioNode = outGain;

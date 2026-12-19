@@ -9,162 +9,19 @@ import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
 import type { Jp8Wave, Jupiter8Params } from '../../audio/synthModules/Jupiter8Module';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
 
-const JP8_PRESETS: { name: string; patch: Partial<Jupiter8Params> }[] = [
-  {
-    name: 'JP-8 Warm Brass',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Range: 0,
-      vco2Wave: 'sawtooth',
-      vco2Semis: 0,
-      vco2Detune: 14,
-      vcoMix: 0.5,
-      crossMod: 0,
-      unisonSpread: 0.5,
-      filterSlope: '24dB',
-      cutoff: 1100,
-      resonance: 0.28,
-      env1Amt: 0.72,
-      env1Attack: 0.035,
-      env1Decay: 0.45,
-      env1Sustain: 0.4,
-      env2Attack: 0.025,
-      env2Decay: 0.45,
-      env2Sustain: 0.72,
-      env2Release: 0.28,
-    },
-  },
-  {
-    name: '80s Lush Pad',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Range: 0,
-      vco2Wave: 'square',
-      vco2Semis: 0,
-      vco2Detune: 18,
-      vcoMix: 0.45,
-      crossMod: 0,
-      unisonSpread: 0.75,
-      filterSlope: '12dB',
-      cutoff: 2400,
-      resonance: 0.2,
-      env1Amt: 0.35,
-      lfoToFilter: 0.14,
-      env2Attack: 0.22,
-      env2Decay: 0.9,
-      env2Sustain: 0.82,
-      env2Release: 0.75,
-    },
-  },
-  {
-    name: 'Cross-Mod Bell',
-    patch: {
-      vco1Wave: 'triangle',
-      vco1Range: 12,
-      vco2Wave: 'sawtooth',
-      vco2Semis: 7,
-      vco2Detune: 5,
-      vcoMix: 0.25,
-      crossMod: 0.65,
-      unisonSpread: 0.25,
-      filterSlope: '12dB',
-      cutoff: 4800,
-      resonance: 0.22,
-      env2Attack: 0.003,
-      env2Decay: 0.75,
-      env2Sustain: 0.15,
-      env2Release: 0.55,
-    },
-  },
-  {
-    name: 'Unison JP Bass',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Range: -12,
-      vco2Wave: 'square',
-      vco2Semis: 0,
-      vco2Detune: 10,
-      vcoMix: 0.5,
-      crossMod: 0,
-      unisonSpread: 0.65,
-      filterSlope: '24dB',
-      cutoff: 620,
-      resonance: 0.35,
-      env1Amt: 0.78,
-      env1Attack: 0.004,
-      env1Decay: 0.32,
-      env1Sustain: 0.18,
-      env2Attack: 0.003,
-      env2Decay: 0.36,
-      env2Sustain: 0.45,
-      env2Release: 0.14,
-    },
-  },
-];
-
 export const Jupiter8Panel: React.FC<SynthModulePanelProps<Jupiter8Params>> = ({
-  project,
-  track,
-  engine,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
-  const triggerChord = () => {
-    const root = 60 + project.rootNote;
-    for (const s of [0, 4, 7, 11]) {
-      engine.triggerLiveNote(track.index, root + s, 0.78, 0.55);
-    }
-  };
-
   return (
     <div
-      className={`h-full rounded-xl border border-orange-500/40 bg-gradient-to-b from-[#25262B] via-[#1A1B20] to-[#121317] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border border-orange-500/40 bg-gradient-to-b from-[#25262B] via-[#1A1B20] to-[#121317] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Classic Jupiter-8 Orange/Blue/Silver Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-500/30 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5">
-            <span className="h-3.5 w-1.5 bg-orange-500 rounded-sm" />
-            <span className="h-3.5 w-1.5 bg-red-500 rounded-sm" />
-            <span className="h-3.5 w-1.5 bg-sky-400 rounded-sm" />
-          </div>
-          <span className="font-studio-mono text-xs font-black tracking-wider text-white">
-            JUPITER-8 <span className="text-orange-400 font-normal">// 8-VOICE ANALOG</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {JP8_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-orange-500/15 hover:bg-orange-500/30 border border-orange-400/35 font-studio-mono text-[9px] font-bold text-orange-100 cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              triggerChord();
-            }}
-            className="px-2.5 py-1 rounded bg-orange-500 hover:bg-orange-400 font-studio-mono text-[9.5px] font-extrabold text-black cursor-pointer"
-          >
-            🎹 TEST CHORD
-          </button>
-        </div>
-      </div>
 
       {/* 3-Column JP-8 Layout */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">

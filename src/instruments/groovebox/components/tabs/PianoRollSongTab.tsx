@@ -213,10 +213,10 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 h-full overflow-y-auto">
+    <div className="h-full min-h-0 overflow-hidden flex flex-col">
       {/* Full-Width Folded Scale Piano Roll + Docked Visual Velocity Lane (Columns pixel-aligned with Sequencer Grid above) */}
-      <div className="studio-module-synth md:col-span-12 rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2.5 flex flex-col justify-between h-full min-h-0">
-        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1 px-1">
+      <div className="studio-module-synth rounded-xl border border-white/10 bg-[#151821] px-1.5 py-1.5 flex flex-col justify-between flex-1 h-full min-h-0 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-0.5 shrink-0">
           <div className="flex items-center gap-1.5">
             <span
               className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
@@ -323,9 +323,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
         {/* 3-Octave Folded Scale Grid (Scrollable, columns aligned 1:1 with Sequencer Grid above) */}
         <div
           ref={pianoRollScrollRef}
-          className={`flex-1 min-h-[148px] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex flex-col gap-0.5 my-1 relative ${
-            isExpanded ? '' : 'max-h-[220px]'
-          }`}
+          className="flex-1 min-h-0 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex flex-col gap-0.5 my-0.5 relative"
         >
           {scalePitches.map((midi, rowIdx) => {
             const gravity = getNoteGravity(midi, project.rootNote);
@@ -540,14 +538,20 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                               ? `${focusedTrack.color}60`
                               : isPlayhead
                                 ? 'rgba(255,255,255,0.22)'
-                                : 'rgba(255,255,255,0.04)',
+                                : Math.floor(cIdx / 4) % 2 === 0
+                                  ? '#2E3856'
+                                  : '#0F131E',
                           borderColor: isPlayhead
                             ? '#FFFFFF'
                             : isTiedContinuation
                               ? focusedTrack.color
                               : 'rgba(255,255,255,0.06)',
                         }}
-                        className="rounded-xs border transition-none flex items-center justify-center cursor-pointer touch-none-control overflow-hidden"
+                        className={`relative rounded-xs border transition-none flex items-center justify-center cursor-pointer touch-none-control overflow-visible ${
+                          cIdx > 0 && cIdx % 4 === 0
+                            ? "ml-1.5 before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-[2px] before:rounded-full before:bg-white/30"
+                            : ''
+                        }`}
                       >
                         {hasNote && noteDuration > 1 && (
                           <span className="font-studio-mono text-[7px] font-bold text-black leading-none">
@@ -571,7 +575,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
         {/* Docked Bottom Per-Note Visual Velocity Lane (Aligned 1:1 with Sequencer Steps above) */}
         <div
           className={`flex items-end gap-1.5 pt-1 border-t border-white/10 relative shrink-0 ${
-            isExpanded ? 'h-28' : 'h-12'
+            isExpanded ? 'h-24' : 'h-10'
           }`}
         >
           <div className="w-44 sm:w-52 shrink-0 flex flex-col justify-between h-full py-0.5 px-2">
@@ -759,7 +763,11 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                     window.setTimeout(() => setVelFineMode(false), 500);
                   }}
                   title={`Step ${stepIdx + 1} Velocity: ${Math.round(vel * 127)} / 127 (${Math.round(vel * 100)}%) — Drag across bars to draw wave pattern • Shift+Drag for 10× Fine`}
-                  className="h-full bg-black/50 rounded-xs flex flex-col justify-end p-0.2 border border-white/5 relative pointer-events-auto"
+                  className={`h-full bg-black/50 rounded-xs flex flex-col justify-end p-0.2 border border-white/5 relative pointer-events-auto ${
+                    cIdx > 0 && cIdx % 4 === 0
+                      ? "ml-1.5 before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-[2px] before:rounded-full before:bg-white/30"
+                      : ''
+                  }`}
                 >
                   {isEditingThis && (
                     <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-1 rounded bg-black/90 text-white font-studio-mono text-[7.5px] font-bold z-20 pointer-events-none">

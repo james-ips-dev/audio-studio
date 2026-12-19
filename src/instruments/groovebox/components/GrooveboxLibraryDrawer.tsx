@@ -178,7 +178,7 @@ export const GrooveboxLibraryDrawer: React.FC<GrooveboxLibraryDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setProjectSubView('my')}
-                  className={`h-7 px-3 rounded font-bold cursor-pointer transition-all ${
+                  className={`h-5 px-3 rounded font-bold cursor-pointer transition-all ${
                     projectSubView === 'my'
                       ? 'bg-sky-400 text-black'
                       : 'text-gray-300 hover:text-white'
@@ -189,7 +189,7 @@ export const GrooveboxLibraryDrawer: React.FC<GrooveboxLibraryDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setProjectSubView('presets')}
-                  className={`h-7 px-3 rounded font-bold cursor-pointer transition-all ${
+                  className={`h-5 px-3 rounded font-bold cursor-pointer transition-all ${
                     projectSubView === 'presets'
                       ? 'bg-emerald-400 text-black'
                       : 'text-gray-300 hover:text-white'
@@ -318,7 +318,7 @@ export const GrooveboxLibraryDrawer: React.FC<GrooveboxLibraryDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setSoundSubView('factory')}
-                  className={`h-7 px-3 rounded font-bold cursor-pointer transition-all ${
+                  className={`h-5 px-3 rounded font-bold cursor-pointer transition-all ${
                     soundSubView === 'factory'
                       ? 'bg-emerald-400 text-black'
                       : 'text-gray-300 hover:text-white'
@@ -329,7 +329,7 @@ export const GrooveboxLibraryDrawer: React.FC<GrooveboxLibraryDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setSoundSubView('my')}
-                  className={`h-7 px-3 rounded font-bold cursor-pointer transition-all ${
+                  className={`h-5 px-3 rounded font-bold cursor-pointer transition-all ${
                     soundSubView === 'my'
                       ? 'bg-sky-400 text-black'
                       : 'text-gray-300 hover:text-white'
@@ -498,7 +498,7 @@ export const GrooveboxLibraryDrawer: React.FC<GrooveboxLibraryDrawerProps> = ({
                                       setEditingSoundId(null);
                                     }
                                   }}
-                                  className="h-7 flex-1 min-w-0 rounded bg-black/60 border border-sky-400/50 px-2 font-studio-mono text-xs text-white"
+                                  className="h-5 flex-1 min-w-0 rounded bg-black/60 border border-sky-400/50 px-2 font-studio-mono text-xs text-white"
                                 />
                                 <button
                                   type="button"
@@ -508,7 +508,7 @@ export const GrooveboxLibraryDrawer: React.FC<GrooveboxLibraryDrawerProps> = ({
                                     }
                                     setEditingSoundId(null);
                                   }}
-                                  className="h-7 px-2 rounded bg-sky-400 text-black font-studio-mono text-[10px] font-bold cursor-pointer"
+                                  className="h-5 px-2 rounded bg-sky-400 text-black font-studio-mono text-[10px] font-bold cursor-pointer"
                                 >
                                   OK
                                 </button>

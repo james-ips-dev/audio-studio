@@ -15,145 +15,19 @@ import type {
 } from '../../audio/synthModules/Ms2000Module';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
 
-const MS2000_PRESETS: { name: string; patch: Partial<Ms2000Params> }[] = [
-  {
-    name: 'Trance Supersaw',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1DetuneSpread: 0.72,
-      osc1Level: 0.9,
-      osc2Wave: 'sawtooth',
-      osc2Semis: 0,
-      osc2Fine: 18,
-      osc2ModMode: 'off',
-      osc2Level: 0.85,
-      filterType: 'lp24',
-      cutoff: 2800,
-      resonance: 0.3,
-      env1Depth: 0.55,
-      drive: 0.15,
-      delayMix: 0.35,
-    },
-  },
-  {
-    name: 'DWGS Glass Bell',
-    patch: {
-      osc1Wave: 'dwgs',
-      osc1DetuneSpread: 0.2,
-      osc1Level: 0.9,
-      osc2Wave: 'triangle',
-      osc2Semis: 12,
-      osc2Fine: 5,
-      osc2ModMode: 'off',
-      osc2Level: 0.45,
-      filterType: 'lp12',
-      cutoff: 4200,
-      resonance: 0.25,
-      env1Depth: 0.4,
-      eg2Attack: 0.003,
-      eg2Decay: 0.65,
-      eg2Sustain: 0.15,
-      eg2Release: 0.55,
-      delayMix: 0.42,
-    },
-  },
-  {
-    name: 'Cross-FM Bass',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1DetuneSpread: 0.1,
-      osc1Level: 0.9,
-      osc2Wave: 'square',
-      osc2Semis: -12,
-      osc2Fine: 0,
-      osc2ModMode: 'cross',
-      osc2ModDepth: 0.45,
-      osc2Level: 0.55,
-      filterType: 'lp24',
-      cutoff: 720,
-      resonance: 0.48,
-      env1Depth: 0.75,
-      drive: 0.38,
-      delayMix: 0.05,
-    },
-  },
-  {
-    name: '90s Cyber Pad',
-    patch: {
-      osc1Wave: 'square',
-      osc1DetuneSpread: 0.65,
-      osc1Level: 0.8,
-      osc2Wave: 'sawtooth',
-      osc2Semis: 7,
-      osc2Fine: -10,
-      osc2ModMode: 'off',
-      osc2Level: 0.7,
-      filterType: 'bp12',
-      cutoff: 1400,
-      resonance: 0.42,
-      lfoToFilter: 0.28,
-      lfoRate: 1.4,
-      eg2Attack: 0.18,
-      eg2Decay: 0.8,
-      eg2Sustain: 0.78,
-      eg2Release: 0.7,
-      delayMix: 0.4,
-    },
-  },
-];
-
 export const Ms2000Panel: React.FC<SynthModulePanelProps<Ms2000Params>> = ({
-  track,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
   return (
     <div
-      className={`h-full rounded-xl border border-cyan-500/35 bg-gradient-to-b from-[#1A2633] via-[#131C26] to-[#0D141C] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border border-cyan-500/35 bg-gradient-to-b from-[#1A2633] via-[#131C26] to-[#0D141C] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Slate-Blue MS2000 Header + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/25 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-cyan-400 text-slate-950 font-studio-mono text-[11px] font-black tracking-wider">
-            KORG MS2000
-          </span>
-          <span className="font-studio-mono text-xs font-bold tracking-wider text-cyan-100">
-            VIRTUAL ANALOG <span className="text-cyan-400/80 font-normal">// DWGS + MOD DELAY</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {MS2000_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/35 font-studio-mono text-[9px] font-bold text-cyan-100 cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onAuditionHit(track.index);
-            }}
-            className="px-3 py-1 rounded bg-cyan-400 hover:bg-cyan-300 font-studio-mono text-[10px] font-extrabold text-slate-950 cursor-pointer"
-          >
-            🔊 AUDITION
-          </button>
-        </div>
-      </div>
 
       {/* 3-Column MS2000 Layout */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">

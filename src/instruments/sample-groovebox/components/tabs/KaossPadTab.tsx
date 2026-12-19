@@ -178,7 +178,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
             <button
               type="button"
               onClick={() => setMode('fx')}
-              className={`h-6 px-2.5 rounded font-bold cursor-pointer ${
+              className={`h-5 px-2.5 rounded font-bold cursor-pointer ${
                 mode === 'fx'
                   ? 'bg-emerald-400 text-black'
                   : 'text-gray-400 hover:text-white'
@@ -189,7 +189,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
             <button
               type="button"
               onClick={() => setMode('sampler')}
-              className={`h-6 px-2.5 rounded font-bold cursor-pointer ${
+              className={`h-5 px-2.5 rounded font-bold cursor-pointer ${
                 mode === 'sampler'
                   ? 'bg-sky-400 text-black'
                   : 'text-gray-400 hover:text-white'
@@ -210,7 +210,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                 setHoldFreeze(next);
                 if (!next) engine.setKaossWarp(null);
               }}
-              className={`h-6 px-2.5 rounded border font-bold cursor-pointer ${
+              className={`h-5 px-2.5 rounded border font-bold cursor-pointer ${
                 holdFreeze
                   ? 'bg-amber-400 text-black border-amber-300'
                   : 'bg-white/5 text-gray-300 border-white/15'
@@ -265,7 +265,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                   kaossXDest: e.target.value as KaossAxisDest,
                 }))
               }
-              className="h-7 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
+              className="h-5 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
             >
               {KAOSS_DEST_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -285,7 +285,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                   kaossYDest: e.target.value as KaossAxisDest,
                 }))
               }
-              className="h-7 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
+              className="h-5 rounded-lg border border-white/15 px-2 font-bold cursor-pointer"
             >
               {KAOSS_DEST_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -323,7 +323,7 @@ export const KaossPadTab: React.FC<KaossPadTabProps> = ({
                     backgroundColor: on ? `${t.color}44` : 'rgba(255,255,255,0.04)',
                     borderColor: on ? t.color : 'rgba(255,255,255,0.1)',
                   }}
-                  className="h-6 rounded border text-[9px] font-bold text-white truncate px-1 cursor-pointer"
+                  className="h-5 rounded border text-[9px] font-bold text-white truncate px-1 cursor-pointer"
                 >
                   {t.index + 1}.{t.name}
                 </button>

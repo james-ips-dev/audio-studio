@@ -12,6 +12,9 @@ export interface TrackChannelStripGraph {
   inputGain: GainNode;
   driveShaper: WaveShaperNode;
   driveToneFilter: BiquadFilterNode;
+  driveConnected: boolean;
+  lastDriveCurveKey: string;
+  lastOversample: OverSampleType;
   eqLow: BiquadFilterNode;
   eqHigh: BiquadFilterNode;
   mmFilter: BiquadFilterNode;
@@ -23,12 +26,16 @@ export interface TrackChannelStripGraph {
   phaserStages: BiquadFilterNode[];
   phaserLfo: OscillatorNode;
   phaserLfoGain: GainNode;
+  phaserOut: GainNode;
+  phaserConnected: boolean;
   flangerDryGain: GainNode;
   flangerWetGain: GainNode;
   flangerDelay: DelayNode;
   flangerFeedbackGain: GainNode;
   flangerLfo: OscillatorNode;
   flangerLfoGain: GainNode;
+  flangerOut: GainNode;
+  flangerConnected: boolean;
   echoDryGain: GainNode;
   echoWetGain: GainNode;
   echoDelay: DelayNode;
@@ -36,12 +43,16 @@ export interface TrackChannelStripGraph {
   echoToneFilter: BiquadFilterNode;
   echoWowLfo: OscillatorNode;
   echoWowGain: GainNode;
+  echoOut: GainNode;
+  echoConnected: boolean;
   ppDryGain: GainNode;
   ppWetGain: GainNode;
   ppDelayL: DelayNode;
   ppDelayR: DelayNode;
   ppFeedbackGain: GainNode;
   ppFilter: BiquadFilterNode;
+  ppOut: GainNode;
+  ppConnected: boolean;
   sidechainGain: GainNode;
   panner: StereoPannerNode;
   faderGain: GainNode;
@@ -49,28 +60,42 @@ export interface TrackChannelStripGraph {
   delaySendGain: GainNode;
   analyser: AnalyserNode | null;
   meterData: Float32Array<ArrayBuffer>;
+  paramCache: Map<AudioParam, number>;
 }
 
+const CHANNEL_DRIVE_CACHE = new Map<number, Float32Array<ArrayBuffer>>();
+const CHANNEL_CRUSH_CACHE = new Map<number, Float32Array<ArrayBuffer>>();
+
 export function makeChannelDriveCurve(amount: number): Float32Array<ArrayBuffer> {
-  const n = 512;
+  const bucket = Math.round(Math.max(0, Math.min(1, amount)) * 100);
+  const cached = CHANNEL_DRIVE_CACHE.get(bucket);
+  if (cached) return cached;
+
+  const n = 513;
   const curve = new Float32Array(new ArrayBuffer(n * 4));
-  const k = 1 + Math.max(0, Math.min(1, amount)) * 12;
+  const k = 1 + (bucket / 100) * 12;
   const norm = Math.tanh(k);
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / (n - 1) - 1;
     curve[i] = Math.tanh(x * k) / norm;
   }
+  CHANNEL_DRIVE_CACHE.set(bucket, curve);
   return curve;
 }
 
 export function makeBitcrushCurve(bits: number): Float32Array<ArrayBuffer> {
-  const n = 1024;
+  const clampedBits = Math.max(2, Math.min(16, Math.round(bits)));
+  const cached = CHANNEL_CRUSH_CACHE.get(clampedBits);
+  if (cached) return cached;
+
+  const n = 1025;
   const curve = new Float32Array(new ArrayBuffer(n * 4));
-  const levels = Math.pow(2, Math.max(2, Math.min(16, Math.round(bits))));
+  const levels = Math.pow(2, clampedBits);
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / (n - 1) - 1;
     curve[i] = Math.round(x * levels) / levels;
   }
+  CHANNEL_CRUSH_CACHE.set(clampedBits, curve);
   return curve;
 }
 
@@ -204,7 +229,8 @@ export function createTrackChannelStrip(
   const trkAnalyser = withAnalyser ? audioCtx.createAnalyser() : null;
   if (trkAnalyser) trkAnalyser.fftSize = 256;
 
-  inputGain.connect(driveShaper);
+  // Dry bypass by default: `inputGain -> eqLow` (WaveShaper is connected only when Drive/Bitcrusher is enabled)
+  inputGain.connect(eqLow);
   driveShaper.connect(driveToneFilter);
   driveToneFilter.connect(eqLow);
   eqLow.connect(eqHigh);
@@ -212,35 +238,28 @@ export function createTrackChannelStrip(
 
   mmFilter.connect(phaserDryGain);
   phaserDryGain.connect(phaserOut);
-  mmFilter.connect(phaserStages[0]);
   phaserStages[0].connect(phaserStages[1]);
   phaserStages[1].connect(phaserStages[2]);
   phaserStages[2].connect(phaserStages[3]);
   phaserStages[3].connect(phaserWetGain);
-  phaserWetGain.connect(phaserOut);
   phaserStages[3].connect(phaserFeedbackGain);
   phaserFeedbackGain.connect(phaserStages[0]);
 
   phaserOut.connect(flangerDryGain);
   flangerDryGain.connect(flangerOut);
-  phaserOut.connect(flangerDelay);
   flangerDelay.connect(flangerWetGain);
-  flangerWetGain.connect(flangerOut);
   flangerDelay.connect(flangerFeedbackGain);
   flangerFeedbackGain.connect(flangerDelay);
 
   flangerOut.connect(echoDryGain);
   echoDryGain.connect(echoOut);
-  flangerOut.connect(echoDelay);
   echoDelay.connect(echoToneFilter);
   echoToneFilter.connect(echoWetGain);
-  echoWetGain.connect(echoOut);
   echoToneFilter.connect(echoFeedbackGain);
   echoFeedbackGain.connect(echoDelay);
 
   echoOut.connect(ppDryGain);
   ppDryGain.connect(ppOut);
-  echoOut.connect(ppDelayL);
   ppDelayL.connect(ppDelayR);
   ppDelayR.connect(ppFilter);
   ppFilter.connect(ppFeedbackGain);
@@ -248,7 +267,6 @@ export function createTrackChannelStrip(
   ppDelayL.connect(ppMerger, 0, 0);
   ppDelayR.connect(ppMerger, 0, 1);
   ppMerger.connect(ppWetGain);
-  ppWetGain.connect(ppOut);
 
   ppOut.connect(sidechainGain);
   sidechainGain.connect(panner);
@@ -267,6 +285,9 @@ export function createTrackChannelStrip(
     inputGain,
     driveShaper,
     driveToneFilter,
+    driveConnected: false,
+    lastDriveCurveKey: 'drive:0',
+    lastOversample: 'none',
     eqLow,
     eqHigh,
     mmFilter,
@@ -278,12 +299,16 @@ export function createTrackChannelStrip(
     phaserStages,
     phaserLfo,
     phaserLfoGain,
+    phaserOut,
+    phaserConnected: false,
     flangerDryGain,
     flangerWetGain,
     flangerDelay,
     flangerFeedbackGain,
     flangerLfo,
     flangerLfoGain,
+    flangerOut,
+    flangerConnected: false,
     echoDryGain,
     echoWetGain,
     echoDelay,
@@ -291,12 +316,16 @@ export function createTrackChannelStrip(
     echoToneFilter,
     echoWowLfo,
     echoWowGain,
+    echoOut,
+    echoConnected: false,
     ppDryGain,
     ppWetGain,
     ppDelayL,
     ppDelayR,
     ppFeedbackGain,
     ppFilter,
+    ppOut,
+    ppConnected: false,
     sidechainGain,
     panner,
     faderGain,
@@ -304,11 +333,28 @@ export function createTrackChannelStrip(
     delaySendGain,
     analyser: trkAnalyser,
     meterData: new Float32Array(new ArrayBuffer(256 * 4)),
+    paramCache: new Map(),
   };
 }
 
 function findFx(units: InsertFxUnit[], type: InsertFxUnit['type']): InsertFxUnit | undefined {
   return units.find((u) => u.type === type && u.enabled);
+}
+
+function setStripParam(
+  strip: TrackChannelStripGraph,
+  param: AudioParam,
+  target: number,
+  now: number,
+  timeConstant: number
+): void {
+  const prev = strip.paramCache.get(param);
+  if (prev !== undefined && Math.abs(prev - target) < 1e-5) {
+    return;
+  }
+  strip.paramCache.set(param, target);
+  param.cancelScheduledValues(now);
+  param.setTargetAtTime(target, now, timeConstant);
 }
 
 /**
@@ -326,26 +372,63 @@ export function syncTrackChannelStrip(
   ecoMode: boolean
 ): void {
   const targetFader = audible ? Math.pow(Math.max(0, Math.min(1, effectiveVolume)), 1.8) : 0;
-  strip.faderGain.gain.setTargetAtTime(targetFader, now, 0.015);
-  strip.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, effectivePan)), now, 0.015);
-  strip.reverbSendGain.gain.setTargetAtTime(audible ? effectiveRevSend : 0, now, 0.02);
-  strip.delaySendGain.gain.setTargetAtTime(audible ? effectiveDlySend : 0, now, 0.02);
+  setStripParam(strip, strip.faderGain.gain, targetFader, now, 0.015);
+  setStripParam(strip, strip.panner.pan, Math.max(-1, Math.min(1, effectivePan)), now, 0.015);
+  setStripParam(strip, strip.reverbSendGain.gain, audible ? effectiveRevSend : 0, now, 0.02);
+  setStripParam(strip, strip.delaySendGain.gain, audible ? effectiveDlySend : 0, now, 0.02);
 
-  // Drive / Bitcrusher Waveshaper
+  // Drive / Bitcrusher Waveshaper (true dry bypass when disabled; cached curve swap when enabled)
   const driveFx = findFx(trk.insertFx, 'drive');
   const crushFx = findFx(trk.insertFx, 'bitcrusher');
-  if (crushFx) {
-    strip.driveShaper.curve = makeBitcrushCurve(crushFx.params.bits ?? 10);
-    strip.driveToneFilter.frequency.setTargetAtTime(crushFx.params.tone ?? 7500, now, 0.02);
-  } else if (driveFx) {
-    const amt = (driveFx.params.drive ?? 0.3) * (driveFx.params.mix ?? 0.6);
-    strip.driveShaper.curve = makeChannelDriveCurve(amt);
-    strip.driveShaper.oversample = ecoMode ? 'none' : '2x';
-    strip.driveToneFilter.frequency.setTargetAtTime(driveFx.params.tone ?? 9500, now, 0.02);
-  } else {
-    strip.driveShaper.curve = makeChannelDriveCurve(0);
-    strip.driveShaper.oversample = 'none';
-    strip.driveToneFilter.frequency.setTargetAtTime(19500, now, 0.02);
+  if (crushFx || driveFx) {
+    if (!strip.driveConnected) {
+      try {
+        strip.inputGain.disconnect(strip.eqLow);
+        strip.inputGain.connect(strip.driveShaper);
+        strip.driveConnected = true;
+      } catch {
+        // Ignore
+      }
+    }
+    if (crushFx) {
+      const bits = Math.max(2, Math.min(16, Math.round(crushFx.params.bits ?? 10)));
+      const key = `crush:${bits}`;
+      if (strip.lastDriveCurveKey !== key) {
+        strip.driveShaper.curve = makeBitcrushCurve(bits);
+        strip.lastDriveCurveKey = key;
+      }
+      if (strip.lastOversample !== 'none') {
+        strip.driveShaper.oversample = 'none';
+        strip.lastOversample = 'none';
+      }
+      setStripParam(strip, strip.driveToneFilter.frequency, crushFx.params.tone ?? 7500, now, 0.02);
+    } else if (driveFx) {
+      const amt = (driveFx.params.drive ?? 0.3) * (driveFx.params.mix ?? 0.6);
+      const bucket = Math.round(Math.max(0, Math.min(1, amt)) * 100);
+      const key = `drive:${bucket}`;
+      if (strip.lastDriveCurveKey !== key) {
+        strip.driveShaper.curve = makeChannelDriveCurve(amt);
+        strip.lastDriveCurveKey = key;
+      }
+      const targetOversample: OverSampleType = ecoMode ? 'none' : '2x';
+      if (strip.lastOversample !== targetOversample) {
+        strip.driveShaper.oversample = targetOversample;
+        strip.lastOversample = targetOversample;
+      }
+      setStripParam(strip, strip.driveToneFilter.frequency, driveFx.params.tone ?? 9500, now, 0.02);
+    }
+  } else if (strip.driveConnected) {
+    try {
+      strip.inputGain.disconnect(strip.driveShaper);
+      strip.inputGain.connect(strip.eqLow);
+      strip.driveConnected = false;
+      if (strip.lastOversample !== 'none') {
+        strip.driveShaper.oversample = 'none';
+        strip.lastOversample = 'none';
+      }
+    } catch {
+      // Ignore
+    }
   }
 
   // EQ4 / Transient Shaper Tilt
@@ -353,108 +436,177 @@ export function syncTrackChannelStrip(
   const transFx = findFx(trk.insertFx, 'transientShaper');
   const lowDb = (eqFx?.params.low ?? 0) + (transFx ? (transFx.params.sustain ?? 0) * 4 : 0);
   const highDb = (eqFx?.params.high ?? 0) + (transFx ? (transFx.params.attack ?? 0) * 5 : 0);
-  strip.eqLow.gain.setTargetAtTime(lowDb, now, 0.02);
-  strip.eqHigh.gain.setTargetAtTime(highDb, now, 0.02);
+  setStripParam(strip, strip.eqLow.gain, lowDb, now, 0.02);
+  setStripParam(strip, strip.eqHigh.gain, highDb, now, 0.02);
 
   // Multimode Filter
   const mmFx = findFx(trk.insertFx, 'multimodeFilter');
   if (mmFx) {
     const mode = Math.round(mmFx.params.mode ?? 0);
-    strip.mmFilter.type = mode === 1 ? 'highpass' : mode === 2 ? 'bandpass' : 'lowpass';
-    strip.mmFilter.frequency.setTargetAtTime(mmFx.params.cutoff ?? 10000, now, 0.02);
-    strip.mmFilter.Q.setTargetAtTime(mmFx.params.resonance ?? 1.2, now, 0.02);
-    strip.mmFilterLfoGain.gain.setTargetAtTime((mmFx.params.lfoDepth ?? 0) * 1800, now, 0.02);
+    const targetType: BiquadFilterType =
+      mode === 1 ? 'highpass' : mode === 2 ? 'bandpass' : 'lowpass';
+    if (strip.mmFilter.type !== targetType) strip.mmFilter.type = targetType;
+    setStripParam(strip, strip.mmFilter.frequency, mmFx.params.cutoff ?? 10000, now, 0.02);
+    setStripParam(strip, strip.mmFilter.Q, mmFx.params.resonance ?? 1.2, now, 0.02);
+    setStripParam(strip, strip.mmFilterLfoGain.gain, (mmFx.params.lfoDepth ?? 0) * 1800, now, 0.02);
   } else {
-    strip.mmFilter.type = 'lowpass';
-    strip.mmFilter.frequency.setTargetAtTime(20000, now, 0.02);
-    strip.mmFilter.Q.setTargetAtTime(0.707, now, 0.02);
-    strip.mmFilterLfoGain.gain.setTargetAtTime(0, now, 0.02);
+    if (strip.mmFilter.type !== 'lowpass') strip.mmFilter.type = 'lowpass';
+    setStripParam(strip, strip.mmFilter.frequency, 20000, now, 0.02);
+    setStripParam(strip, strip.mmFilter.Q, 0.707, now, 0.02);
+    setStripParam(strip, strip.mmFilterLfoGain.gain, 0, now, 0.02);
   }
 
-  // Phaser
+  // Phaser (disconnect wet branch completely when disabled)
   const phaserFx = !ecoMode ? findFx(trk.insertFx, 'phaser') : undefined;
   if (phaserFx) {
+    if (!strip.phaserConnected) {
+      try {
+        strip.mmFilter.connect(strip.phaserStages[0]);
+        strip.phaserWetGain.connect(strip.phaserOut);
+        strip.phaserConnected = true;
+      } catch {
+        // Ignore
+      }
+    }
     const mix = phaserFx.params.mix ?? 0.4;
-    strip.phaserDryGain.gain.setTargetAtTime(1 - mix * 0.5, now, 0.02);
-    strip.phaserWetGain.gain.setTargetAtTime(mix, now, 0.02);
-    strip.phaserFeedbackGain.gain.setTargetAtTime(
+    setStripParam(strip, strip.phaserDryGain.gain, 1 - mix * 0.5, now, 0.02);
+    setStripParam(strip, strip.phaserWetGain.gain, mix, now, 0.02);
+    setStripParam(
+      strip,
+      strip.phaserFeedbackGain.gain,
       Math.min(0.82, phaserFx.params.feedback ?? 0.35),
       now,
       0.02
     );
-    strip.phaserLfo.frequency.setTargetAtTime(phaserFx.params.rate ?? 0.6, now, 0.02);
-    strip.phaserLfoGain.gain.setTargetAtTime((phaserFx.params.depth ?? 0.5) * 650, now, 0.02);
+    setStripParam(strip, strip.phaserLfo.frequency, phaserFx.params.rate ?? 0.6, now, 0.02);
+    setStripParam(strip, strip.phaserLfoGain.gain, (phaserFx.params.depth ?? 0.5) * 650, now, 0.02);
   } else {
-    strip.phaserDryGain.gain.setTargetAtTime(1, now, 0.02);
-    strip.phaserWetGain.gain.setTargetAtTime(0, now, 0.02);
-    strip.phaserFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
-    strip.phaserLfoGain.gain.setTargetAtTime(0, now, 0.02);
+    if (strip.phaserConnected) {
+      try {
+        strip.mmFilter.disconnect(strip.phaserStages[0]);
+        strip.phaserWetGain.disconnect();
+        strip.phaserConnected = false;
+      } catch {
+        // Ignore
+      }
+    }
+    setStripParam(strip, strip.phaserDryGain.gain, 1, now, 0.02);
   }
 
-  // Flanger / ChorusTape
+  // Flanger / ChorusTape (disconnect wet branch completely when disabled)
   const flangerFx = !ecoMode
     ? findFx(trk.insertFx, 'flanger') ?? findFx(trk.insertFx, 'chorusTape')
     : undefined;
   if (flangerFx) {
+    if (!strip.flangerConnected) {
+      try {
+        strip.phaserOut.connect(strip.flangerDelay);
+        strip.flangerWetGain.connect(strip.flangerOut);
+        strip.flangerConnected = true;
+      } catch {
+        // Ignore
+      }
+    }
     const isChorus = flangerFx.type === 'chorusTape';
     const mix = flangerFx.params.mix ?? 0.35;
-    strip.flangerDryGain.gain.setTargetAtTime(1 - mix * 0.4, now, 0.02);
-    strip.flangerWetGain.gain.setTargetAtTime(mix, now, 0.02);
-    strip.flangerDelay.delayTime.setTargetAtTime(isChorus ? 0.016 : 0.003, now, 0.02);
-    strip.flangerFeedbackGain.gain.setTargetAtTime(
+    setStripParam(strip, strip.flangerDryGain.gain, 1 - mix * 0.4, now, 0.02);
+    setStripParam(strip, strip.flangerWetGain.gain, mix, now, 0.02);
+    setStripParam(strip, strip.flangerDelay.delayTime, isChorus ? 0.016 : 0.003, now, 0.02);
+    setStripParam(
+      strip,
+      strip.flangerFeedbackGain.gain,
       isChorus ? 0.15 : Math.min(0.82, flangerFx.params.feedback ?? 0.4),
       now,
       0.02
     );
-    strip.flangerLfo.frequency.setTargetAtTime(flangerFx.params.rate ?? 0.6, now, 0.02);
-    strip.flangerLfoGain.gain.setTargetAtTime(
+    setStripParam(strip, strip.flangerLfo.frequency, flangerFx.params.rate ?? 0.6, now, 0.02);
+    setStripParam(
+      strip,
+      strip.flangerLfoGain.gain,
       (flangerFx.params.depth ?? 0.4) * (isChorus ? 0.0045 : 0.002),
       now,
       0.02
     );
   } else {
-    strip.flangerDryGain.gain.setTargetAtTime(1, now, 0.02);
-    strip.flangerWetGain.gain.setTargetAtTime(0, now, 0.02);
-    strip.flangerFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
-    strip.flangerLfoGain.gain.setTargetAtTime(0, now, 0.02);
+    if (strip.flangerConnected) {
+      try {
+        strip.phaserOut.disconnect(strip.flangerDelay);
+        strip.flangerWetGain.disconnect();
+        strip.flangerConnected = false;
+      } catch {
+        // Ignore
+      }
+    }
+    setStripParam(strip, strip.flangerDryGain.gain, 1, now, 0.02);
   }
 
-  // Tape Echo
+  // Tape Echo (disconnect wet branch completely when disabled)
   const echoFx = !ecoMode ? findFx(trk.insertFx, 'tapeEcho') : undefined;
   if (echoFx) {
+    if (!strip.echoConnected) {
+      try {
+        strip.flangerOut.connect(strip.echoDelay);
+        strip.echoWetGain.connect(strip.echoOut);
+        strip.echoConnected = true;
+      } catch {
+        // Ignore
+      }
+    }
     const mix = echoFx.params.mix ?? 0.3;
-    strip.echoDryGain.gain.setTargetAtTime(1, now, 0.02);
-    strip.echoWetGain.gain.setTargetAtTime(mix, now, 0.02);
-    strip.echoDelay.delayTime.setTargetAtTime(echoFx.params.time ?? 0.32, now, 0.02);
-    strip.echoFeedbackGain.gain.setTargetAtTime(
+    setStripParam(strip, strip.echoDryGain.gain, 1, now, 0.02);
+    setStripParam(strip, strip.echoWetGain.gain, mix, now, 0.02);
+    setStripParam(strip, strip.echoDelay.delayTime, echoFx.params.time ?? 0.32, now, 0.02);
+    setStripParam(
+      strip,
+      strip.echoFeedbackGain.gain,
       Math.min(0.85, echoFx.params.feedback ?? 0.42),
       now,
       0.02
     );
-    strip.echoToneFilter.frequency.setTargetAtTime(echoFx.params.tone ?? 3400, now, 0.02);
-    strip.echoWowGain.gain.setTargetAtTime((echoFx.params.wow ?? 0.15) * 0.002, now, 0.02);
-  } else {
-    strip.echoWetGain.gain.setTargetAtTime(0, now, 0.02);
-    strip.echoFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
-    strip.echoWowGain.gain.setTargetAtTime(0, now, 0.02);
+    setStripParam(strip, strip.echoToneFilter.frequency, echoFx.params.tone ?? 3400, now, 0.02);
+    setStripParam(strip, strip.echoWowGain.gain, (echoFx.params.wow ?? 0.15) * 0.002, now, 0.02);
+  } else if (strip.echoConnected) {
+    try {
+      strip.flangerOut.disconnect(strip.echoDelay);
+      strip.echoWetGain.disconnect();
+      strip.echoConnected = false;
+    } catch {
+      // Ignore
+    }
   }
 
-  // Ping-Pong Delay
+  // Ping-Pong Delay (disconnect wet branch completely when disabled)
   const ppFx = !ecoMode ? findFx(trk.insertFx, 'pingPongDelay') : undefined;
   if (ppFx) {
+    if (!strip.ppConnected) {
+      try {
+        strip.echoOut.connect(strip.ppDelayL);
+        strip.ppWetGain.connect(strip.ppOut);
+        strip.ppConnected = true;
+      } catch {
+        // Ignore
+      }
+    }
     const mix = ppFx.params.mix ?? 0.28;
     const t = ppFx.params.time ?? 0.25;
-    strip.ppWetGain.gain.setTargetAtTime(mix, now, 0.02);
-    strip.ppDelayL.delayTime.setTargetAtTime(t, now, 0.02);
-    strip.ppDelayR.delayTime.setTargetAtTime(Math.min(1.9, t * 1.5), now, 0.02);
-    strip.ppFeedbackGain.gain.setTargetAtTime(
+    setStripParam(strip, strip.ppWetGain.gain, mix, now, 0.02);
+    setStripParam(strip, strip.ppDelayL.delayTime, t, now, 0.02);
+    setStripParam(strip, strip.ppDelayR.delayTime, Math.min(1.9, t * 1.5), now, 0.02);
+    setStripParam(
+      strip,
+      strip.ppFeedbackGain.gain,
       Math.min(0.84, ppFx.params.feedback ?? 0.38),
       now,
       0.02
     );
-    strip.ppFilter.frequency.setTargetAtTime(ppFx.params.tone ?? 5200, now, 0.02);
-  } else {
-    strip.ppWetGain.gain.setTargetAtTime(0, now, 0.02);
-    strip.ppFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
+    setStripParam(strip, strip.ppFilter.frequency, ppFx.params.tone ?? 5200, now, 0.02);
+  } else if (strip.ppConnected) {
+    try {
+      strip.echoOut.disconnect(strip.ppDelayL);
+      strip.ppWetGain.disconnect();
+      strip.ppConnected = false;
+    } catch {
+      // Ignore
+    }
   }
 }

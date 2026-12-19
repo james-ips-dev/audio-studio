@@ -191,22 +191,37 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const isPro = project.mode === 'pro';
 
   return (
-    <header className="min-h-10 h-auto py-1.5 lg:h-10 lg:py-0 shrink-0 border-b border-white/10 bg-[#12151E] px-2 sm:px-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 relative z-30">
+    <header className="min-h-8 h-auto py-1.5 lg:h-8 lg:py-0 shrink-0 border-b border-white/10 bg-[#12151E] px-2 sm:px-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 relative z-30">
       {/* Left Cluster: Transport, Overdub, Panic, P-Lock, BPM, Swing, Key & Pattern */}
       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0">
         <button
           type="button"
           onClick={onTogglePlay}
-          className={`box-border h-7 px-3 rounded-md font-studio-mono text-[10px] font-bold tracking-wider leading-none transition-all cursor-pointer flex items-center gap-1 ${
+          className={`box-border inline-grid place-items-center h-5 px-3 rounded-md border font-studio-mono text-[10px] font-bold tracking-wider leading-none transition-all cursor-pointer ${
             isPlaying
-              ? 'bg-emerald-400 text-black shadow-[0_0_12px_rgba(52,211,153,0.5)]'
-              : 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+              ? 'bg-emerald-400 border-emerald-300 text-black shadow-[0_0_12px_rgba(52,211,153,0.5)]'
+              : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
           }`}
         >
-          <span>{isPlaying ? '■ STOP' : '▶ PLAY'}</span>
+          <span
+            aria-hidden={!isPlaying}
+            className={`col-start-1 row-start-1 ${
+              isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            ■ STOP
+          </span>
+          <span
+            aria-hidden={isPlaying}
+            className={`col-start-1 row-start-1 ${
+              !isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            ▶ PLAY
+          </span>
         </button>
 
-        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-7 overflow-hidden">
+        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-5 overflow-hidden">
           <button
             type="button"
             onClick={onToggleRecord}
@@ -235,7 +250,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           onClick={onPanic}
           title="All Notes & Samples Off (!PANIC)"
-          className="h-7 px-2 rounded-md bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 font-studio-mono text-[9.5px] font-bold cursor-pointer"
+          className="h-5 px-2 rounded-md bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 font-studio-mono text-[9.5px] font-bold cursor-pointer"
         >
           !PANIC
         </button>
@@ -244,7 +259,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           onClick={onTogglePLockLatch}
           title="Latch Step Parameter Locks (Lock pitch, slice, filter, start offset per step)"
-          className={`h-7 px-2 rounded-md font-studio-mono text-[9.5px] font-bold border transition-all cursor-pointer ${
+          className={`h-5 px-2 rounded-md font-studio-mono text-[9.5px] font-bold border transition-all cursor-pointer ${
             pLockLatch
               ? 'bg-amber-400 text-black border-amber-300 shadow'
               : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10'
@@ -254,7 +269,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </button>
 
         {/* BPM + Tap */}
-        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 px-1.5 gap-1 font-studio-mono text-[10px]">
+        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-5 px-1.5 gap-1 font-studio-mono text-[10px]">
           <span className="text-gray-400">BPM</span>
           <input
             type="number"
@@ -284,7 +299,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             const sw = GROOVE_TEMPLATES[tpl]?.swing ?? 0;
             onGrooveChange(tpl, sw);
           }}
-          className="h-7 w-[104px] truncate rounded-md border border-white/10 px-1.5 font-studio-mono text-[9.5px] font-bold cursor-pointer"
+          className="h-5 w-[104px] truncate rounded-md border border-white/10 px-1.5 font-studio-mono text-[9.5px] font-bold cursor-pointer"
         >
           {Object.entries(GROOVE_TEMPLATES).map(([id, g]) => (
             <option key={id} value={id}>
@@ -294,7 +309,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </select>
 
         {/* Key & Scale */}
-        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 w-[104px] px-1 gap-0.5 font-studio-mono text-[9.5px]">
+        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-5 w-[104px] px-1 gap-0.5 font-studio-mono text-[9.5px]">
           <select
             aria-label="Root Note"
             value={project.rootNote}
@@ -330,7 +345,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             onClick={() => setPatternPopoverOpen((v) => !v)}
-            className="h-7 px-2.5 rounded-md bg-[#1C202C] hover:bg-[#252B3B] border border-emerald-400/40 font-studio-mono text-[10px] font-bold text-emerald-300 cursor-pointer flex items-center gap-1"
+            className="h-5 px-2.5 rounded-md bg-[#1C202C] hover:bg-[#252B3B] border border-emerald-400/40 font-studio-mono text-[10px] font-bold text-emerald-300 cursor-pointer flex items-center gap-1"
           >
             <span>PAT {project.activePatternId}</span>
             <span className="text-[8px]">▼</span>
@@ -392,7 +407,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                         onPatternSelect(pid);
                         setPatternPopoverOpen(false);
                       }}
-                      className={`h-7 rounded font-bold cursor-pointer border ${
+                      className={`h-5 rounded font-bold cursor-pointer border ${
                         project.activePatternId === pid
                           ? 'bg-emerald-400 text-black border-emerald-300'
                           : 'bg-black/40 text-gray-300 border-white/10 hover:bg-white/10'
@@ -411,7 +426,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
       {/* Right Cluster: Undo/Redo, Master Vol, EASY/PRO, Library & Menu (matches Groovebox 1:1) */}
       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 font-studio-mono text-[9.5px]">
         {/* Undo / Redo */}
-        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-7 overflow-hidden">
+        <div className="flex items-center bg-black/45 rounded-md border border-white/10 h-5 overflow-hidden">
           <button
             type="button"
             disabled={!canUndo}
@@ -434,7 +449,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 
         {/* Perceptual Master Volume */}
         <div
-          className="hidden lg:flex items-center gap-1.5 bg-black/45 rounded-md border border-white/10 h-7 px-2"
+          className="hidden lg:flex items-center gap-1.5 bg-black/45 rounded-md border border-white/10 h-5 px-2"
           title="Master Output Volume"
         >
           <span className="text-gray-400 font-bold">VOL</span>
@@ -486,7 +501,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         <button
           type="button"
           onClick={() => onOpenLibraryDrawer('projects')}
-          className="h-7 px-2.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 font-bold cursor-pointer transition-all"
+          className="h-5 px-2.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 font-bold cursor-pointer transition-all"
         >
           📁 LIBRARY
         </button>
@@ -496,7 +511,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="h-7 px-2.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-bold cursor-pointer flex items-center gap-1"
+            className="h-5 px-2.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-bold cursor-pointer flex items-center gap-1"
           >
             <span>☰ MENU</span>
           </button>

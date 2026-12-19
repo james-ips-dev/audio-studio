@@ -135,7 +135,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                 key={pm.id}
                 type="button"
                 onClick={() => setManualPadMode(pm.id)}
-                className={`h-6 px-2 rounded font-bold cursor-pointer ${
+                className={`h-5 px-2 rounded font-bold cursor-pointer ${
                   padMode === pm.id
                     ? 'bg-emerald-400 text-black'
                     : 'text-gray-400 hover:text-white'
@@ -153,7 +153,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                   key={fl}
                   type="button"
                   onClick={() => setChordFlavor(fl)}
-                  className={`h-6 px-2 rounded uppercase font-bold cursor-pointer ${
+                  className={`h-5 px-2 rounded uppercase font-bold cursor-pointer ${
                     chordFlavor === fl
                       ? 'bg-purple-400 text-black'
                       : 'bg-white/5 text-gray-400'
@@ -243,7 +243,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                     arpEnabled: !p.arpEnabled,
                   }))
                 }
-                className={`h-6 px-2.5 rounded font-bold cursor-pointer ${
+                className={`h-5 px-2.5 rounded font-bold cursor-pointer ${
                   arpEnabled
                     ? 'bg-emerald-400 text-black'
                     : 'bg-white/10 text-gray-300'
@@ -258,7 +258,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                   onUpdatePerformance((p) => ({ ...p, arpLatch: next }));
                   if (!next) onSetArpLatchedMidis([]);
                 }}
-                className={`h-6 px-2 rounded font-bold cursor-pointer ${
+                className={`h-5 px-2 rounded font-bold cursor-pointer ${
                   arpLatch
                     ? 'bg-amber-400 text-black'
                     : 'bg-white/10 text-gray-400'
@@ -274,7 +274,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                     arpBeat1Sync: !p.arpBeat1Sync,
                   }))
                 }
-                className={`h-6 px-2 rounded font-bold cursor-pointer ${
+                className={`h-5 px-2 rounded font-bold cursor-pointer ${
                   project.performance.arpBeat1Sync
                     ? 'bg-sky-400 text-black'
                     : 'bg-white/10 text-gray-400'
@@ -294,7 +294,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                 onClick={() =>
                   onUpdatePerformance((p) => ({ ...p, arpRate: r }))
                 }
-                className={`h-6 rounded font-bold cursor-pointer ${
+                className={`h-5 rounded font-bold cursor-pointer ${
                   arpRate === r
                     ? 'bg-sky-400 text-black'
                     : 'bg-white/5 text-gray-400'
@@ -313,7 +313,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                 onClick={() =>
                   onUpdatePerformance((p) => ({ ...p, arpDirection: d }))
                 }
-                className={`flex-1 h-6 rounded uppercase font-bold text-[9px] cursor-pointer ${
+                className={`flex-1 h-5 rounded uppercase font-bold text-[9px] cursor-pointer ${
                   arpDir === d
                     ? 'bg-purple-400 text-black'
                     : 'bg-white/5 text-gray-400'
@@ -334,7 +334,7 @@ export const PadsArpTab: React.FC<PadsArpTabProps> = ({
                   onClick={() =>
                     onUpdatePerformance((p) => ({ ...p, arpOctaves: o }))
                   }
-                  className={`h-6 px-2.5 rounded font-bold cursor-pointer ${
+                  className={`h-5 px-2.5 rounded font-bold cursor-pointer ${
                     arpOctaves === o
                       ? 'bg-emerald-400 text-black'
                       : 'bg-white/5 text-gray-400'

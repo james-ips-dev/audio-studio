@@ -143,7 +143,7 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
         }}
         onDoubleClick={() => onChange(defaultValue)}
         title={`${label}: ${displayValue} (Drag vertically, Shift+Drag for fine adjust, Double-click to reset)`}
-        className={`relative flex-1 min-h-[54px] rounded-md bg-black/55 border border-white/15 cursor-ns-resize touch-none flex flex-col justify-end overflow-hidden ${
+        className={`relative flex-1 min-h-[28px] rounded-md bg-black/55 border border-white/15 cursor-ns-resize touch-none flex flex-col justify-end overflow-hidden ${
           thick ? 'w-6' : 'w-4'
         }`}
       >
@@ -232,7 +232,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                   </div>
                   <div
                     className={`w-full bg-black/65 rounded-md overflow-hidden border border-white/15 flex flex-col justify-end p-0.5 relative ${
-                      isExpanded ? 'flex-1 min-h-[48px]' : 'h-7'
+                      isExpanded ? 'flex-1 min-h-[48px]' : 'h-5'
                     }`}
                     title={`Track ${idx + 1} Peak VU Meter`}
                   >
@@ -331,7 +331,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                         mute: !m.mute,
                       }));
                     }}
-                    className={`h-6 rounded text-[9.5px] font-studio-mono font-bold cursor-pointer transition-colors ${
+                    className={`h-5 rounded text-[9.5px] font-studio-mono font-bold cursor-pointer transition-colors ${
                       trk.mixer.mute
                         ? 'bg-rose-500 text-black shadow'
                         : 'bg-white/10 text-gray-300 hover:bg-white/20'
@@ -348,7 +348,7 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
                         solo: !m.solo,
                       }));
                     }}
-                    className={`h-6 rounded text-[9.5px] font-studio-mono font-bold cursor-pointer transition-colors ${
+                    className={`h-5 rounded text-[9.5px] font-studio-mono font-bold cursor-pointer transition-colors ${
                       trk.mixer.solo
                         ? 'bg-amber-400 text-black shadow'
                         : 'bg-white/10 text-gray-300 hover:bg-white/20'
@@ -393,8 +393,8 @@ export const MixerFxTab: React.FC<MixerFxTabProps> = ({
       </div>
 
       {/* Right 4 Cols: Per-Track 11 Insert FX Rack + Global Master Bus FX */}
-      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-1.5 flex flex-col justify-between gap-1 h-full overflow-y-auto studio-thin-scroll">
-        <div className="rounded-lg bg-black/35 border border-white/8 p-1.5 flex flex-col gap-1">
+      <div className="md:col-span-4 rounded-xl border border-white/10 bg-[#151821] p-1.5 flex flex-col justify-between gap-1 h-full min-h-0 overflow-hidden">
+        <div className="rounded-lg bg-black/35 border border-white/8 p-1 flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto studio-thin-scroll">
           <div className="flex items-center justify-between font-studio-mono text-[10px]">
             <span className="font-bold text-white truncate">
               {focusedTrack.index + 1}.{focusedTrack.name} INSERT FX

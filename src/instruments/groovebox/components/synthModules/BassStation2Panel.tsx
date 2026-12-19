@@ -19,192 +19,19 @@ const BS2_WAVES: { val: Bs2Wave; label: string }[] = [
   { val: 'square', label: 'SQR' },
 ];
 
-const BS2_PRESETS: { name: string; patch: Partial<BassStation2Params> }[] = [
-  {
-    name: 'BSII Sub Bass',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: -1,
-      osc1Level: 0.85,
-      osc2Wave: 'square',
-      osc2Semis: 0,
-      osc2Fine: 8,
-      osc2Level: 0.65,
-      subWave: 'sine',
-      subOctave: -1,
-      subLevel: 0.85,
-      oscFilterMod: 0.05,
-      filterMode: 'classic',
-      filterSlope: '24dB',
-      cutoff: 640,
-      resonance: 0.35,
-      filterEnvDepth: 0.65,
-      overdrive: 0.25,
-      distortion: 0.1,
-      lfoToFilter: 0.04,
-      glideMs: 20,
-    },
-  },
-  {
-    name: 'Acid Station',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: -1,
-      osc1Level: 0.9,
-      osc2Level: 0.1,
-      subLevel: 0.35,
-      oscFilterMod: 0.0,
-      filterMode: 'acid',
-      filterSlope: '24dB',
-      cutoff: 320,
-      resonance: 0.82,
-      filterEnvDepth: 0.88,
-      overdrive: 0.45,
-      distortion: 0.38,
-      lfoToFilter: 0.0,
-      modDecay: 0.26,
-      modSustain: 0.08,
-      glideMs: 25,
-    },
-  },
-  {
-    name: 'Filthy Growl',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: -1,
-      osc1Level: 0.9,
-      osc2Wave: 'square',
-      osc2Semis: -12,
-      osc2Fine: 15,
-      osc2Level: 0.8,
-      subLevel: 0.6,
-      oscFilterMod: 0.42,
-      filterMode: 'classic',
-      filterSlope: '24dB',
-      cutoff: 920,
-      resonance: 0.68,
-      filterEnvDepth: 0.55,
-      overdrive: 0.65,
-      distortion: 0.65,
-      lfoRate: 6.5,
-      lfoToFilter: 0.32,
-      glideMs: 15,
-    },
-  },
-  {
-    name: 'Sync Lead',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: 0,
-      osc1Level: 0.85,
-      osc2Wave: 'sawtooth',
-      osc2Semis: 7,
-      osc2Fine: 6,
-      osc2Level: 0.75,
-      subLevel: 0.25,
-      oscFilterMod: 0.0,
-      filterMode: 'classic',
-      filterSlope: '12dB',
-      cutoff: 2200,
-      resonance: 0.35,
-      filterEnvDepth: 0.45,
-      overdrive: 0.2,
-      distortion: 0.12,
-      lfoToFilter: 0.04,
-      glideMs: 45,
-    },
-  },
-];
-
 export const BassStation2Panel: React.FC<SynthModulePanelProps<BassStation2Params>> = ({
-  track,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
   return (
     <div
-      className={`h-full rounded-xl border border-sky-500/35 bg-gradient-to-b from-[#171C26] via-[#12161E] to-[#0D1016] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border border-sky-500/35 bg-gradient-to-b from-[#171C26] via-[#12161E] to-[#0D1016] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Novation Header + Filter Mode/Slope + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-500/25 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-sky-500 text-black font-studio-mono text-[11px] font-black tracking-wider">
-            BASS STATION II
-          </span>
-          <div className="flex rounded overflow-hidden border border-white/15 font-studio-mono text-[9px] font-bold">
-            <button
-              type="button"
-              onClick={() => onUpdateParams((p) => ({ ...p, filterMode: 'classic' }))}
-              className={`px-2 py-0.5 cursor-pointer ${
-                params.filterMode === 'classic'
-                  ? 'bg-sky-400 text-black'
-                  : 'bg-black/45 text-slate-300'
-              }`}
-            >
-              CLASSIC
-            </button>
-            <button
-              type="button"
-              onClick={() => onUpdateParams((p) => ({ ...p, filterMode: 'acid' }))}
-              className={`px-2 py-0.5 cursor-pointer ${
-                params.filterMode === 'acid'
-                  ? 'bg-emerald-400 text-black'
-                  : 'bg-black/45 text-slate-300'
-              }`}
-            >
-              ACID
-            </button>
-          </div>
-          <div className="flex rounded overflow-hidden border border-white/15 font-studio-mono text-[9px] font-bold">
-            {(['12dB', '24dB'] as const).map((slope) => (
-              <button
-                key={slope}
-                type="button"
-                onClick={() => onUpdateParams((p) => ({ ...p, filterSlope: slope }))}
-                className={`px-1.5 py-0.5 cursor-pointer ${
-                  params.filterSlope === slope
-                    ? 'bg-sky-400 text-black'
-                    : 'bg-black/45 text-slate-300'
-                }`}
-              >
-                {slope}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {BS2_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/35 font-studio-mono text-[9px] font-bold text-sky-100 cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onAuditionHit(track.index);
-            }}
-            className="px-3 py-1 rounded bg-sky-500 hover:bg-sky-400 font-studio-mono text-[10px] font-extrabold text-black cursor-pointer"
-          >
-            🔊 AUDITION
-          </button>
-        </div>
-      </div>
 
       {/* 3-Column BSII Layout: OSCILLATORS | FILTER & EFFECTS | ENVELOPES & LFO */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">

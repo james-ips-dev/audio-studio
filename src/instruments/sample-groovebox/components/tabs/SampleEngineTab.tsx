@@ -408,7 +408,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
           ? 'Stop recording & load onto track'
           : 'Record sample from device microphone (Desktop / Mobile)'
       }
-      className={`h-7 px-2 rounded-md border text-[10px] font-studio-mono font-bold flex items-center gap-1 cursor-pointer shrink-0 relative overflow-hidden ${
+      className={`h-5 px-2 rounded border text-[9.5px] font-studio-mono font-bold flex items-center cursor-pointer shrink-0 relative overflow-hidden ${
         isMicRecording
           ? 'bg-red-600 text-white border-red-400 animate-pulse'
           : 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/40 text-rose-200'
@@ -421,7 +421,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
         />
       )}
       <span className="relative z-10">
-        {isMicRecording ? `■ ${micElapsedSec.toFixed(1)}s` : '🎙️ MIC'}
+        {isMicRecording ? `■ ${micElapsedSec.toFixed(1)}s` : 'MIC'}
       </span>
     </button>
   );
@@ -429,9 +429,9 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   const filePickerInput = (
     <label
       title="Import WAV / MP3 / OGG / FLAC audio directly onto this track"
-      className="h-7 px-2 rounded-md bg-white/8 hover:bg-white/15 border border-white/15 text-[10px] font-studio-mono font-bold text-gray-200 flex items-center gap-1 cursor-pointer shrink-0"
+      className="h-5 px-2 rounded bg-white/8 hover:bg-white/15 border border-white/15 text-[9.5px] font-studio-mono font-bold text-gray-200 flex items-center cursor-pointer shrink-0"
     >
-      <span>📂 LOAD</span>
+      <span>LOAD</span>
       <input
         type="file"
         accept="audio/*,.wav,.mp3,.ogg,.flac"
@@ -445,75 +445,142 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
     </label>
   );
 
+  // Standardized single-row header across Easy & Pro Sampler views:
+  // [TRK 1] | [◀ SAMPLE ▶] | [SAVE] [LIB] [MIC] [LOAD] [REV] [A/B] [MUTATE] [PLAY]
+  const unifiedSamplerHeader = (
+    <div className="flex items-center justify-between gap-1.5 rounded-lg border border-white/10 bg-[#151821] px-2 py-0.5 shrink-0 overflow-x-auto font-studio-mono">
+      <div className="flex items-center gap-1.5 shrink-0">
+        <span
+          className="h-5 w-[44px] flex items-center justify-center rounded text-[9.5px] font-black text-black tabular-nums shrink-0"
+          style={{ backgroundColor: track.color }}
+        >
+          TRK {track.index + 1}
+        </span>
+
+        <span className="h-3.5 w-px bg-white/15 shrink-0" />
+
+        <div className="flex items-center h-5 bg-black/60 rounded border border-white/15 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleCycleSample(-1)}
+            className="h-full px-1 text-[9.5px] text-gray-300 hover:text-white cursor-pointer"
+            title="Previous Sample"
+          >
+            ◀
+          </button>
+          <select
+            aria-label="Track Sample Selection"
+            value={cfg.sampleId ?? ''}
+            onChange={(e) => onSelectSampleById(track.index, e.target.value)}
+            className="h-full bg-transparent px-1 text-[9.5px] font-bold text-amber-300 w-[160px] truncate cursor-pointer"
+          >
+            {availableSamples.map((s) => (
+              <option
+                key={s.sampleId}
+                value={s.sampleId}
+                className="bg-[#12151E] text-white"
+              >
+                {s.isFactory ? '★ ' : ''}
+                {s.name} ({s.durationSec.toFixed(1)}s)
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => handleCycleSample(1)}
+            className="h-full px-1 text-[9.5px] text-gray-300 hover:text-white cursor-pointer"
+            title="Next Sample"
+          >
+            ▶
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={openSaveSoundModal}
+          className="h-5 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 text-[9.5px] font-bold cursor-pointer shrink-0"
+          title="Save current sample & settings to My Sounds"
+        >
+          {saveSuccessToast ? 'SAVED' : 'SAVE'}
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenLibraryDrawer('kits')}
+          className="h-5 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[9.5px] font-bold cursor-pointer shrink-0"
+          title="Open Sample Kits & Library"
+        >
+          LIB
+        </button>
+        {micRecordButton}
+        {filePickerInput}
+        <span className="h-3.5 w-px bg-white/15 shrink-0" />
+        <button
+          type="button"
+          onClick={() =>
+            onUpdateTrackSample(track.index, (prev) => ({
+              ...prev,
+              reverse: !prev.reverse,
+            }))
+          }
+          className={`h-5 px-2 rounded border text-[9.5px] font-bold cursor-pointer shrink-0 ${
+            cfg.reverse
+              ? 'bg-amber-400 text-black border-amber-300'
+              : 'bg-white/5 text-gray-300 border-white/10 hover:text-white'
+          }`}
+        >
+          REV
+        </button>
+        <button
+          type="button"
+          onClick={handleToggleABCompare}
+          className={`h-5 px-2 rounded border text-[9.5px] font-bold cursor-pointer shrink-0 ${
+            isComparingB
+              ? 'bg-purple-400 text-black border-purple-300'
+              : 'bg-white/5 text-gray-300 border-white/10 hover:text-white'
+          }`}
+        >
+          A/B
+        </button>
+        <button
+          type="button"
+          onClick={handleMutate}
+          className="h-5 px-2 rounded bg-fuchsia-500/20 hover:bg-fuchsia-500/35 border border-fuchsia-400/40 text-fuchsia-200 text-[9.5px] font-bold cursor-pointer shrink-0"
+        >
+          MUTATE
+        </button>
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onAuditionHit(track.index, selectedSliceIndex ?? undefined);
+          }}
+          style={{ backgroundColor: track.color }}
+          className="h-5 px-2 rounded text-[9.5px] font-bold text-black shadow cursor-pointer shrink-0"
+        >
+          PLAY
+        </button>
+      </div>
+    </div>
+  );
+
   // ===========================================================================
   // BEGINNER PERSONA VIEW (Mirrors SynthEngineTab Beginner Grid)
   // ===========================================================================
   if (!isPro) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:h-full">
+      <div className="flex flex-col gap-1.5 h-full min-h-0 overflow-hidden">
         {saveSoundModal}
-        {/* Left Column: Sample Browser Header + Interactive Waveform + Quick Chop */}
-        <div
-          className={`md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between gap-2 min-h-0 overflow-y-auto studio-thin-scroll ${
-            isExpanded ? 'p-3' : 'p-2'
-          }`}
-        >
-          {/* Top Sample Selector Bar */}
-          <div className="flex flex-col gap-1 shrink-0">
-            <div className="flex items-center gap-1 min-w-0">
-              <button
-                type="button"
-                onClick={() => handleCycleSample(-1)}
-                className="h-7 w-7 rounded bg-black/50 hover:bg-white/10 border border-white/10 text-xs font-bold cursor-pointer shrink-0"
-                title="Previous Sample"
-              >
-                ◀
-              </button>
-              <select
-                aria-label="Track Sample Selection"
-                value={cfg.sampleId ?? ''}
-                onChange={(e) => onSelectSampleById(track.index, e.target.value)}
-                className="h-7 flex-1 min-w-0 rounded bg-[#161A24] border border-white/15 px-2 font-studio-mono text-[10px] font-bold truncate cursor-pointer"
-              >
-                {availableSamples.map((s) => (
-                  <option key={s.sampleId} value={s.sampleId}>
-                    {s.isFactory ? '★ ' : '👤 '}
-                    {s.name} ({s.durationSec.toFixed(2)}s)
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => handleCycleSample(1)}
-                className="h-7 w-7 rounded bg-black/50 hover:bg-white/10 border border-white/10 text-xs font-bold cursor-pointer shrink-0"
-                title="Next Sample"
-              >
-                ▶
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={openSaveSoundModal}
-                className="h-7 px-2 rounded-md bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 font-studio-mono text-[10px] font-bold cursor-pointer"
-                title="Save current sample & settings to My Sounds"
-              >
-                {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLibraryDrawer('kits')}
-                className="h-7 px-2 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-studio-mono text-[10px] font-bold cursor-pointer"
-              >
-                🥁 LIBRARY
-              </button>
-              {micRecordButton}
-              {filePickerInput}
-            </div>
-          </div>
-
-          {/* Interactive Waveform & Trim/Slice Canvas */}
+        {unifiedSamplerHeader}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0 overflow-hidden">
+          {/* Left Column: Interactive Waveform + Quick Chop */}
+          <div
+            className={`md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between gap-2 min-h-0 overflow-y-auto studio-thin-scroll ${
+              isExpanded ? 'p-3' : 'p-2'
+            }`}
+          >
+            {/* Interactive Waveform & Trim/Slice Canvas */}
           <WaveformSlicerCanvas
             audioBuffer={audioBuffer}
             config={cfg}
@@ -557,7 +624,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                       playbackMode: m,
                     }))
                   }
-                  className={`h-6 px-2 rounded font-bold uppercase cursor-pointer transition-all ${
+                  className={`h-5 px-2 rounded font-bold uppercase cursor-pointer transition-all ${
                     cfg.playbackMode === m
                       ? 'bg-emerald-400 text-black'
                       : 'text-gray-400 hover:text-white'
@@ -572,7 +639,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               <button
                 type="button"
                 onClick={handleClearSlices}
-                className={`h-6 px-1.5 rounded font-bold cursor-pointer ${
+                className={`h-5 px-1.5 rounded font-bold cursor-pointer ${
                   cfg.keyMappingMode === 'chromatic'
                     ? 'bg-sky-400 text-black'
                     : 'text-gray-400 hover:text-white'
@@ -585,7 +652,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                   key={n}
                   type="button"
                   onClick={() => handleEqualSlice(n)}
-                  className={`h-6 px-1.5 rounded font-bold cursor-pointer ${
+                  className={`h-5 px-1.5 rounded font-bold cursor-pointer ${
                     cfg.keyMappingMode === 'slice' && cfg.slices.length === n
                       ? 'bg-amber-400 text-black'
                       : 'text-gray-400 hover:text-white'
@@ -598,58 +665,10 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               <button
                 type="button"
                 onClick={handleTransientAutoSlice}
-                className="h-6 px-1.5 rounded font-bold text-amber-300 hover:bg-amber-400/20 cursor-pointer"
+                className="h-5 px-1.5 rounded font-bold text-amber-300 hover:bg-amber-400/20 cursor-pointer"
                 title="Auto-detect transient drum hits"
               >
                 ⚡AUTO
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateTrackSample(track.index, (prev) => ({
-                    ...prev,
-                    reverse: !prev.reverse,
-                  }))
-                }
-                className={`h-6 px-2 rounded border font-bold cursor-pointer ${
-                  cfg.reverse
-                    ? 'bg-amber-400 text-black border-amber-300'
-                    : 'bg-white/5 text-gray-300 border-white/10 hover:text-white'
-                }`}
-              >
-                ◀ REV
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleABCompare}
-                className={`h-6 px-2 rounded border font-bold cursor-pointer ${
-                  isComparingB
-                    ? 'bg-purple-400 text-black border-purple-300'
-                    : 'bg-white/5 text-gray-300 border-white/10 hover:text-white'
-                }`}
-              >
-                A/B
-              </button>
-              <button
-                type="button"
-                onClick={handleMutate}
-                className="h-6 px-2 rounded bg-fuchsia-500/20 hover:bg-fuchsia-500/35 border border-fuchsia-400/40 text-fuchsia-200 font-bold cursor-pointer"
-              >
-                ✨ MUTATE
-              </button>
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  onAuditionHit(track.index, selectedSliceIndex ?? undefined);
-                }}
-                style={{ backgroundColor: track.color }}
-                className="h-6 px-2.5 rounded font-bold text-black shadow cursor-pointer"
-              >
-                ▶ HIT
               </button>
             </div>
           </div>
@@ -814,6 +833,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
             </div>
           )}
         </div>
+        </div>
       </div>
     );
   }
@@ -822,59 +842,14 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
   // PRO WORKSTATION VIEW (Precision Slicer + Filter/ADSR/LFO/8-Slot Mod Matrix)
   // ===========================================================================
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:h-full">
+    <div className="flex flex-col gap-1.5 h-full min-h-0 overflow-hidden">
+      {saveSoundModal}
+      {unifiedSamplerHeader}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0 overflow-hidden">
       {/* Left/Center (7 cols): Source Strip + High-Precision Waveform Slicer + Slice Pads */}
       <div className="md:col-span-7 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-y-auto studio-thin-scroll">
-        {/* Module A: Sample Source, Mode, KeyMapping, Choke & Reverse */}
+        {/* Module A: Mode, KeyMapping, Choke & Zero-X */}
         <div className="flex flex-col gap-1 shrink-0 font-studio-mono text-[9.5px]">
-          <div className="flex items-center gap-1 min-w-0">
-            <button
-              type="button"
-              onClick={() => handleCycleSample(-1)}
-              className="h-7 w-6 rounded bg-black/50 hover:bg-white/10 border border-white/10 cursor-pointer shrink-0"
-            >
-              ◀
-            </button>
-            <select
-              aria-label="Pro Sample Select"
-              value={cfg.sampleId ?? ''}
-              onChange={(e) => onSelectSampleById(track.index, e.target.value)}
-              className="h-7 flex-1 min-w-0 rounded bg-[#161A24] border border-white/15 px-2 text-[10px] font-bold truncate cursor-pointer"
-            >
-              {availableSamples.map((s) => (
-                <option key={s.sampleId} value={s.sampleId}>
-                  {s.name} ({s.channels === 1 ? 'M' : 'ST'} • {s.durationSec.toFixed(2)}s)
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleCycleSample(1)}
-              className="h-7 w-6 rounded bg-black/50 hover:bg-white/10 border border-white/10 cursor-pointer shrink-0"
-            >
-              ▶
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={openSaveSoundModal}
-              className="h-7 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 font-bold cursor-pointer"
-              title="Save current sample & settings to My Sounds"
-            >
-              {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLibraryDrawer('kits')}
-              className="h-7 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-bold cursor-pointer"
-            >
-              🥁 BROWSE
-            </button>
-            {micRecordButton}
-            {filePickerInput}
-          </div>
-
           <div className="flex items-center gap-1 flex-wrap">
             {/* Playback Mode */}
             <select
@@ -886,7 +861,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                   playbackMode: e.target.value as SampleEngineConfig['playbackMode'],
                 }))
               }
-              className="h-7 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
+              className="h-5 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
             >
               <option value="oneshot">MODE: ONE-SHOT</option>
               <option value="gate">MODE: GATE ADSR</option>
@@ -903,7 +878,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                   keyMappingMode: e.target.value as SampleEngineConfig['keyMappingMode'],
                 }))
               }
-              className="h-7 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
+              className="h-5 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
             >
               <option value="chromatic">MAP: CHROMATIC</option>
               <option value="slice">MAP: SLICES ({cfg.slices.length})</option>
@@ -919,7 +894,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                   rootNote: Number(e.target.value),
                 }))
               }
-              className="h-7 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
+              className="h-5 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
               title="Sample Root MIDI Note"
             >
               {[36, 48, 60, 72].map((m) => (
@@ -939,7 +914,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                   chokeGroup: Number(e.target.value) as ChokeGroup,
                 }))
               }
-              className="h-7 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
+              className="h-5 rounded border border-white/15 px-1.5 font-bold cursor-pointer"
             >
               <option value={0}>CHOKE: OFF</option>
               <option value={1}>CHOKE GRP 1 (HATS)</option>
@@ -953,28 +928,11 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               onClick={() =>
                 onUpdateTrackSample(track.index, (prev) => ({
                   ...prev,
-                  reverse: !prev.reverse,
-                }))
-              }
-              className={`h-7 px-2 rounded border font-bold cursor-pointer ${
-                cfg.reverse
-                  ? 'bg-amber-400 text-black border-amber-300'
-                  : 'bg-white/5 text-gray-300 border-white/15'
-              }`}
-            >
-              ◀ REV
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateTrackSample(track.index, (prev) => ({
-                  ...prev,
                   zeroCrossSnap: !prev.zeroCrossSnap,
                 }))
               }
               title="Snap Trim & Slices to Zero-Crossings"
-              className={`h-7 px-2 rounded border font-bold cursor-pointer ${
+              className={`h-5 px-2 rounded border font-bold cursor-pointer ${
                 cfg.zeroCrossSnap
                   ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/50'
                   : 'bg-white/5 text-gray-400 border-white/15'
@@ -1031,7 +989,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                 key={n}
                 type="button"
                 onClick={() => handleEqualSlice(n)}
-                className={`h-6 px-2 rounded border font-bold cursor-pointer ${
+                className={`h-5 px-2 rounded border font-bold cursor-pointer ${
                   cfg.slices.length === n && cfg.keyMappingMode === 'slice'
                     ? 'bg-amber-400 text-black border-amber-300'
                     : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'
@@ -1045,7 +1003,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               <button
                 type="button"
                 onClick={handleTransientAutoSlice}
-                className="h-6 px-2 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-300 font-bold cursor-pointer"
+                className="h-5 px-2 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-300 font-bold cursor-pointer"
               >
                 ⚡ TRANSIENT AUTO-SLICE
               </button>
@@ -1053,7 +1011,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                 type="button"
                 onClick={() => handleBeatGridSlice('1/8')}
                 title={`Slice on 1/8 beat grid at ${project.bpm} BPM`}
-                className="h-6 px-2 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold cursor-pointer"
+                className="h-5 px-2 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold cursor-pointer"
               >
                 BPM GRID
               </button>
@@ -1074,7 +1032,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               <button
                 type="button"
                 onClick={handleClearSlices}
-                className="h-6 px-2 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 font-bold cursor-pointer"
+                className="h-5 px-2 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 font-bold cursor-pointer"
               >
                 CLEAR
               </button>
@@ -1088,7 +1046,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
               onAuditionHit(track.index, selectedSliceIndex ?? undefined);
             }}
             style={{ backgroundColor: track.color }}
-            className="h-6 px-3 rounded font-bold text-black shadow cursor-pointer"
+            className="h-5 px-3 rounded font-bold text-black shadow cursor-pointer"
           >
             ▶ AUDITION
           </button>
@@ -1556,7 +1514,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                             },
                           }))
                         }
-                        className="h-6 flex-1 rounded border border-white/15 px-1"
+                        className="h-5 flex-1 rounded border border-white/15 px-1"
                       >
                         {LFO_WAVES.map((w) => (
                           <option key={w} value={w}>
@@ -1576,7 +1534,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                               },
                             }))
                           }
-                          className="h-6 rounded border border-white/15 px-1"
+                          className="h-5 rounded border border-white/15 px-1"
                         >
                           {LFO_DIVS.map((d) => (
                             <option key={d} value={d}>
@@ -1600,7 +1558,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                               },
                             }))
                           }
-                          className="h-6 w-14 rounded bg-black/50 border border-white/15 px-1 text-white"
+                          className="h-5 w-14 rounded bg-black/50 border border-white/15 px-1 text-white"
                         />
                       )}
                     </div>
@@ -1774,7 +1732,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
                         setSelectedSliceIndex(sIdx);
                         onAuditionHit(track.index, sIdx);
                       }}
-                      className={`h-6 px-2 rounded border font-bold cursor-pointer ${
+                      className={`h-5 px-2 rounded border font-bold cursor-pointer ${
                         activeSliceIdx === sIdx
                           ? 'bg-emerald-400 text-black border-emerald-300'
                           : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/15'
@@ -1789,7 +1747,7 @@ export const SampleEngineTab: React.FC<SampleEngineTabProps> = ({
           </div>
         )}
       </div>
-      {saveSoundModal}
+      </div>
     </div>
   );
 };

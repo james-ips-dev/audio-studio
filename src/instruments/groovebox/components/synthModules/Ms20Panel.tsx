@@ -33,73 +33,6 @@ const IN_JACKS: { id: Ms20InJack; label: string }[] = [
 
 const CABLE_COLORS = ['#F59E0B', '#38BDF8', '#F43F5E', '#34D399', '#A78BFA'];
 
-const MS20_PRESETS: { name: string; patch: Partial<Ms20Params> }[] = [
-  {
-    name: 'Screaming Acid',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Octave: -1,
-      vco2Wave: 'square',
-      vco2Pitch: 0,
-      hpfCutoff: 110,
-      hpfPeak: 0.62,
-      lpfCutoff: 620,
-      lpfPeak: 0.82,
-      eg2ToCutoff: 0.78,
-      mgToCutoff: 0.04,
-      patches: [],
-    },
-  },
-  {
-    name: 'Laser Zap',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Octave: 0,
-      vco2Wave: 'triangle',
-      vco2Pitch: 7,
-      hpfCutoff: 40,
-      hpfPeak: 0.25,
-      lpfCutoff: 1800,
-      lpfPeak: 0.65,
-      eg1Attack: 0.002,
-      eg1Decay: 0.14,
-      patches: [{ id: 'p-zap', from: 'eg1_out', to: 'vco_freq', color: '#38BDF8' }],
-    },
-  },
-  {
-    name: 'Industrial FM',
-    patch: {
-      vco1Wave: 'square',
-      vco1Octave: -1,
-      vco2Wave: 'sawtooth',
-      vco2Pitch: 5,
-      hpfCutoff: 180,
-      hpfPeak: 0.55,
-      lpfCutoff: 1200,
-      lpfPeak: 0.75,
-      patches: [
-        { id: 'p-ind1', from: 'vco2_out', to: 'lpf_cutoff', color: '#F43F5E' },
-        { id: 'p-ind2', from: 'noise_pink', to: 'hpf_cutoff', color: '#E2E8F0' },
-      ],
-    },
-  },
-  {
-    name: 'Wobble Total',
-    patch: {
-      vco1Wave: 'sawtooth',
-      vco1Octave: -1,
-      vco2Wave: 'square',
-      vco2Pitch: 0,
-      hpfCutoff: 70,
-      hpfPeak: 0.45,
-      lpfCutoff: 880,
-      lpfPeak: 0.68,
-      mgRate: 6.2,
-      patches: [{ id: 'p-wob', from: 'mg_tri', to: 'total', color: '#F59E0B' }],
-    },
-  },
-];
-
 interface CableLine {
   id: string;
   x1: number;
@@ -110,13 +43,11 @@ interface CableLine {
 }
 
 export const Ms20Panel: React.FC<SynthModulePanelProps<Ms20Params>> = ({
-  track,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
   const [pendingOut, setPendingOut] = useState<Ms20OutJack | null>(null);
   const patchbayRef = useRef<HTMLDivElement | null>(null);
@@ -180,48 +111,10 @@ export const Ms20Panel: React.FC<SynthModulePanelProps<Ms20Params>> = ({
 
   return (
     <div
-      className={`h-full rounded-xl border border-amber-500/30 bg-gradient-to-b from-[#171719] via-[#111113] to-[#0B0B0D] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border border-amber-500/30 bg-gradient-to-b from-[#171719] via-[#111113] to-[#0B0B0D] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Classic Black & White Korg MS-20 Header + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-white text-black font-studio-mono text-[11px] font-black tracking-wider">
-            MS-20
-          </span>
-          <span className="font-studio-mono text-xs font-bold tracking-wider text-amber-300">
-            SEMI-MODULAR <span className="text-slate-400 font-normal">// DUAL KORG-35 VCF</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {MS20_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-amber-500/25 border border-white/15 hover:border-amber-400/50 font-studio-mono text-[9px] font-bold text-white cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onAuditionHit(track.index);
-            }}
-            className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 font-studio-mono text-[10px] font-extrabold text-black cursor-pointer"
-          >
-            🔊 AUDITION
-          </button>
-        </div>
-      </div>
-
       {/* Main Layout: VCO/Filters/Envelopes (Left 8 cols) + Interactive Patchbay (Right 4 cols) */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* Left: Oscillators, Dual HPF/LPF, MG & EG2 */}

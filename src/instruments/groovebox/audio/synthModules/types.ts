@@ -28,6 +28,9 @@ export interface SynthParamDescriptor {
 export interface SynthVoiceContext {
   ctx: AudioContext;
   destination: AudioNode;
+  reverbSendDest?: AudioNode;
+  delaySendDest?: AudioNode;
+  kaossCoords?: { x: number; y: number } | null;
   track: TrackConfig;
   trackIndex: number;
   project: GrooveboxProject;

@@ -13,13 +13,6 @@ import {
 } from '../../audio/synthModules/LinnDrumModule';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
 
-const LINN_PRESETS: { name: string; patch: Partial<LinnDrumParams> }[] = [
-  { name: 'Purple Rain 80s', patch: { tune: -1, tone: 0.58, decay: 0.52, grit: 0.35, room: 0.55 } },
-  { name: 'Tight Studio Pop', patch: { tune: 0, tone: 0.72, decay: 0.35, grit: 0.25, room: 0.15 } },
-  { name: 'Gated Arena', patch: { tune: -2, tone: 0.65, decay: 0.65, grit: 0.42, room: 0.88 } },
-  { name: '8-Bit EPROM', patch: { tune: 1, tone: 0.45, decay: 0.4, grit: 0.92, room: 0.1 } },
-];
-
 export const LinnDrumPanel: React.FC<SynthModulePanelProps<LinnDrumParams>> = ({
   track,
   isExpanded = false,
@@ -39,51 +32,22 @@ export const LinnDrumPanel: React.FC<SynthModulePanelProps<LinnDrumParams>> = ({
 
   return (
     <div
-      className={`h-full rounded-xl border-2 border-amber-700/50 bg-gradient-to-b from-[#211B17] via-[#171618] to-[#111113] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3.5' : 'p-2.5'
+      className={`h-full rounded-xl border-2 border-amber-700/50 bg-gradient-to-b from-[#211B17] via-[#171618] to-[#111113] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Walnut & Cream LinnDrum Header + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-600/30 pb-1.5 shrink-0">
+      {/* Walnut & Cream LinnDrum Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-amber-600/30 pb-1.5 shrink-0">
         <div className="flex items-center gap-2.5">
           <span className="px-2 py-0.5 rounded bg-stone-100 text-stone-950 font-studio-mono text-[11px] font-black tracking-wider">
             LINNDRUM
           </span>
-          <div>
-            <div className="font-studio-mono text-xs font-bold tracking-wider text-amber-100">
-              LM-2 <span className="text-amber-400/80 font-normal">// 8-BIT DIGITAL DRUMS</span>
-            </div>
-            <div className="font-studio-mono text-[9px] text-stone-400">
-              VOICE: <span className="text-white font-bold">{activeMeta.code} — {activeMeta.label.toUpperCase()}</span>
-            </div>
+          <div className="font-studio-mono text-xs font-bold tracking-wider text-amber-100">
+            LM-2
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {LINN_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/35 font-studio-mono text-[9px] font-bold text-amber-100 cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => onUpdateParams((p) => ({ ...p, keyTrack: !p.keyTrack }))}
-            className={`px-2 py-1 rounded border font-studio-mono text-[9px] font-bold cursor-pointer ${
-              params.keyTrack
-                ? 'bg-amber-400 text-black border-amber-300'
-                : 'bg-black/45 text-stone-300 border-white/15'
-            }`}
-          >
-            🎹 KEY TRACK {params.keyTrack ? 'ON' : 'OFF'}
-          </button>
+        <div className="font-studio-mono text-[9px] text-stone-400">
+          VOICE: <span className="text-white font-bold">{activeMeta.code} — {activeMeta.label.toUpperCase()}</span>
         </div>
       </div>
 
@@ -208,21 +172,10 @@ export const LinnDrumPanel: React.FC<SynthModulePanelProps<LinnDrumParams>> = ({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2 shrink-0">
+        <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-1.5 shrink-0">
           <span className="font-studio-mono text-[9.5px] text-stone-400">
             TIP: Crank 80s ROOM on Snare (SD) or Clap (CP) for classic gated 80s arena drums!
           </span>
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onAuditionHit(track.index);
-            }}
-            style={{ backgroundColor: activeMeta.color }}
-            className="px-3.5 py-1.5 rounded-lg font-studio-mono text-[10px] font-extrabold text-black cursor-pointer shadow-lg shrink-0"
-          >
-            🥁 TRIGGER {activeMeta.code}
-          </button>
         </div>
       </div>
     </div>

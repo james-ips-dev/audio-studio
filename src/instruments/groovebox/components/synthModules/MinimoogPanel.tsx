@@ -27,147 +27,19 @@ const WAVES: { val: MoogWave; label: string }[] = [
   { val: 'square', label: 'SQR' },
 ];
 
-const MOOG_PRESETS: { name: string; patch: Partial<MinimoogParams> }[] = [
-  {
-    name: 'Fat Moog Bass',
-    patch: {
-      osc1Range: -12,
-      osc1Wave: 'sawtooth',
-      osc1Level: 0.9,
-      osc2Range: -12,
-      osc2Wave: 'sawtooth',
-      osc2Detune: 10,
-      osc2Level: 0.8,
-      osc3Range: -24,
-      osc3Wave: 'square',
-      osc3Detune: 0,
-      osc3Level: 0.5,
-      cutoff: 580,
-      emphasis: 0.35,
-      contourAmt: 0.7,
-      drive: 0.35,
-      filterDecay: 0.32,
-      ampDecay: 0.38,
-      ampSustain: 0.45,
-      glideMs: 15,
-    },
-  },
-  {
-    name: 'Lucky Man Lead',
-    patch: {
-      osc1Range: 0,
-      osc1Wave: 'sawtooth',
-      osc1Level: 0.85,
-      osc2Range: 0,
-      osc2Wave: 'sawtooth',
-      osc2Detune: -12,
-      osc2Level: 0.85,
-      osc3Range: 12,
-      osc3Wave: 'sawtooth',
-      osc3Detune: 12,
-      osc3Level: 0.75,
-      cutoff: 2400,
-      emphasis: 0.25,
-      contourAmt: 0.45,
-      drive: 0.22,
-      filterDecay: 0.6,
-      ampDecay: 0.7,
-      ampSustain: 0.85,
-      glideMs: 85,
-    },
-  },
-  {
-    name: 'G-Funk Worm',
-    patch: {
-      osc1Range: 12,
-      osc1Wave: 'triangle',
-      osc1Level: 0.9,
-      osc2Range: 12,
-      osc2Wave: 'sawtooth',
-      osc2Detune: 6,
-      osc2Level: 0.35,
-      osc3Level: 0,
-      cutoff: 1600,
-      emphasis: 0.45,
-      contourAmt: 0.2,
-      drive: 0.15,
-      glideMs: 130,
-    },
-  },
-  {
-    name: 'Fifths Power',
-    patch: {
-      osc1Range: -12,
-      osc1Wave: 'sawtooth',
-      osc1Level: 0.85,
-      osc2Range: 0,
-      osc2Wave: 'square',
-      osc2Detune: 5,
-      osc2Level: 0.7,
-      osc3Range: 0,
-      osc3Wave: 'sawtooth',
-      osc3Detune: 700,
-      osc3Level: 0.65,
-      cutoff: 1400,
-      emphasis: 0.4,
-      contourAmt: 0.65,
-      drive: 0.45,
-    },
-  },
-];
-
 export const MinimoogPanel: React.FC<SynthModulePanelProps<MinimoogParams>> = ({
-  track,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
   return (
     <div
-      className={`h-full rounded-xl border-2 border-amber-700/50 bg-gradient-to-b from-[#231B16] via-[#161516] to-[#101012] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border-2 border-amber-700/50 bg-gradient-to-b from-[#231B16] via-[#161516] to-[#101012] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Walnut & Black Header + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-600/30 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <span className="px-2 py-0.5 rounded bg-amber-600 text-black font-studio-mono text-[11px] font-black tracking-wider">
-            MINIMOOG
-          </span>
-          <span className="font-studio-mono text-xs font-bold tracking-wider text-amber-100">
-            MODEL D <span className="text-amber-400/80 font-normal">// 3-OSC ANALOG</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {MOOG_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((prev) => ({ ...prev, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/35 font-studio-mono text-[9px] font-bold text-amber-100 cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onAuditionHit(track.index);
-            }}
-            className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 font-studio-mono text-[10px] font-extrabold text-black cursor-pointer"
-          >
-            🔊 AUDITION
-          </button>
-        </div>
-      </div>
 
       {/* Main 3-Column Moog Panel: OSCILLATOR BANK | MIXER & LADDER FILTER | DUAL CONTOURS */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">

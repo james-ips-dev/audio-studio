@@ -48,6 +48,9 @@ interface TrackChannelGraph {
   inputGain: GainNode;
   driveShaper: WaveShaperNode;
   driveToneFilter: BiquadFilterNode;
+  driveConnected: boolean;
+  lastDriveCurveKey: string;
+  lastOversample: OverSampleType;
   eqLow: BiquadFilterNode;
   eqHigh: BiquadFilterNode;
   mmFilter: BiquadFilterNode;
@@ -59,12 +62,16 @@ interface TrackChannelGraph {
   phaserStages: BiquadFilterNode[];
   phaserLfo: OscillatorNode;
   phaserLfoGain: GainNode;
+  phaserOut: GainNode;
+  phaserConnected: boolean;
   flangerDryGain: GainNode;
   flangerWetGain: GainNode;
   flangerDelay: DelayNode;
   flangerFeedbackGain: GainNode;
   flangerLfo: OscillatorNode;
   flangerLfoGain: GainNode;
+  flangerOut: GainNode;
+  flangerConnected: boolean;
   echoDryGain: GainNode;
   echoWetGain: GainNode;
   echoDelay: DelayNode;
@@ -72,12 +79,16 @@ interface TrackChannelGraph {
   echoToneFilter: BiquadFilterNode;
   echoWowLfo: OscillatorNode;
   echoWowGain: GainNode;
+  echoOut: GainNode;
+  echoConnected: boolean;
   ppDryGain: GainNode;
   ppWetGain: GainNode;
   ppDelayL: DelayNode;
   ppDelayR: DelayNode;
   ppFeedbackGain: GainNode;
   ppFilter: BiquadFilterNode;
+  ppOut: GainNode;
+  ppConnected: boolean;
   sidechainGain: GainNode;
   panner: StereoPannerNode;
   faderGain: GainNode;
@@ -87,20 +98,32 @@ interface TrackChannelGraph {
   meterData: Float32Array<ArrayBuffer>;
 }
 
-function makeDriveCurve(amount: number, crushBits: number = 16): Float32Array<ArrayBuffer> {
-  const k = Math.max(0.01, amount) * 35;
-  const n = 512;
+const GROOVEBOX_DRIVE_CURVE_CACHE = new Map<string, Float32Array<ArrayBuffer>>();
+
+function getCachedDriveCurve(
+  amount: number,
+  crushBits: number = 16
+): { key: string; curve: Float32Array<ArrayBuffer> } {
+  const amtBucket = Math.round(Math.max(0, Math.min(1.5, amount)) * 100);
+  const bitsBucket = crushBits < 16 ? Math.round(Math.max(2, Math.min(12, crushBits)) * 2) / 2 : 16;
+  const key = `${amtBucket}:${bitsBucket}`;
+  const cached = GROOVEBOX_DRIVE_CURVE_CACHE.get(key);
+  if (cached) return { key, curve: cached };
+
+  const k = Math.max(0.01, amtBucket / 100) * 35;
+  const n = 513;
   const curve = new Float32Array(new ArrayBuffer(n * 4));
-  const steps = crushBits < 16 ? Math.pow(2, Math.max(2, Math.min(12, crushBits))) : 0;
+  const steps = bitsBucket < 16 ? Math.pow(2, bitsBucket) : 0;
   for (let i = 0; i < n; i++) {
-    const x = (i * 2) / n - 1;
+    const x = (i * 2) / (n - 1) - 1;
     let y = ((1 + k) * x) / (1 + k * Math.abs(x));
     if (steps > 0) {
       y = Math.round(y * steps) / steps;
     }
     curve[i] = y;
   }
-  return curve;
+  GROOVEBOX_DRIVE_CURVE_CACHE.set(key, curve);
+  return { key, curve };
 }
 
 function makeImpulseResponse(
@@ -165,6 +188,7 @@ export class GrooveboxAudioEngine {
 
   private reverbConvolver: ConvolverNode | null = null;
   private isConvolverConnected: boolean = true;
+  private isEcoReverbConnected: boolean = false;
   private reverbEcoFeedback: GainNode | null = null;
   private reverbReturnGain: GainNode | null = null;
   private delayNode: DelayNode | null = null;
@@ -199,9 +223,20 @@ export class GrooveboxAudioEngine {
   private performanceOverridesActive: boolean = false;
 
   private schedulerTimer: number | null = null;
+  private playheadRafId: number | null = null;
+  private scheduledPlayheads: Array<{
+    time: number;
+    globalStep: number;
+    trackSteps: number[];
+    songCell: number | null;
+  }> = [];
+  private lastNotifiedGlobalStep: number = -1;
   private playheadTimeouts: Set<number> = new Set();
   private activeVoiceGains: Set<GainNode> = new Set();
+  private activeVoicesByTrack: Array<Array<{ vca: GainNode; startTime: number }>> =
+    Array.from({ length: 8 }, () => []);
   private activeVoiceOscs: Set<OscillatorNode> = new Set();
+  private paramCache: Map<AudioParam, number> = new Map();
   private beatRepeatRate: '1/8' | '1/16' | '1/32' = '1/16';
   private liveAuditionUntilTime: number = 0;
   private nextStepTime: number = 0;
@@ -212,6 +247,9 @@ export class GrooveboxAudioEngine {
   private lastMonophonicFreqByTrack: number[] = Array(8).fill(110);
 
   private playheadListeners: Set<StepPlayheadListener> = new Set();
+  private clipCommitListeners: Set<
+    (activeClips: string[], queuedClips: (string | null)[]) => void
+  > = new Set();
   private songPlayheadListeners: Set<(cellIndex: number | null) => void> =
     new Set();
   private songPreviewListeners: Set<(patternId: string | null) => void> =
@@ -272,6 +310,7 @@ export class GrooveboxAudioEngine {
   public setBuildDropHeld(held: boolean): void {
     this.isBuildDropHeld = held;
     if (!this.audioCtx || !this.masterFilter || !this.reverbReturnGain) return;
+    this.paramCache.clear();
     const now = this.audioCtx.currentTime;
     if (held) {
       this.masterFilter.type = 'highpass';
@@ -303,6 +342,7 @@ export class GrooveboxAudioEngine {
       void ctx.resume();
     }
     if (!this.masterFilter || !this.reverbReturnGain) return;
+    this.paramCache.clear();
     const now = ctx.currentTime;
 
     if (fx === 'tape-stop') {
@@ -434,6 +474,7 @@ export class GrooveboxAudioEngine {
     yDest: KaossAxisDest
   ): void {
     if (!this.audioCtx) return;
+    this.paramCache.clear();
     const now = this.audioCtx.currentTime;
 
     const applyAxisLive = (dest: KaossAxisDest, val: number) => {
@@ -514,6 +555,8 @@ export class GrooveboxAudioEngine {
       }
     }
     this.activeVoiceGains.clear();
+    this.activeVoicesByTrack = Array.from({ length: 8 }, () => []);
+    this.paramCache.clear();
 
     if (this.delayFeedbackGain) {
       this.delayFeedbackGain.gain.cancelScheduledValues(now);
@@ -541,6 +584,15 @@ export class GrooveboxAudioEngine {
     this.playheadListeners.add(listener);
     return () => {
       this.playheadListeners.delete(listener);
+    };
+  }
+
+  public onQueuedClipsCommitted(
+    listener: (activeClips: string[], queuedClips: (string | null)[]) => void
+  ): () => void {
+    this.clipCommitListeners.add(listener);
+    return () => {
+      this.clipCommitListeners.delete(listener);
     };
   }
 
@@ -576,6 +628,7 @@ export class GrooveboxAudioEngine {
       audioGuard.createIsolatedAudioContext('groovebox');
     this.audioCtx = audioCtx;
     this.masterGain = masterGain;
+    this.paramCache.clear();
 
     this.noiseBuffers = {
       white: makeNoiseBuffer(audioCtx, 'white'),
@@ -629,17 +682,18 @@ export class GrooveboxAudioEngine {
     convolver.buffer = makeImpulseResponse(audioCtx, 1.9, 2.5);
     convolver.connect(revReturn);
 
-    // Eco Mode Lightweight Algorithmic Reverb Tank
+    // Eco Mode Lightweight Algorithmic Reverb Tank (disconnected unless Eco Mode is active)
     const ecoDly = audioCtx.createDelay(0.3);
     ecoDly.delayTime.value = 0.085;
     const ecoFb = audioCtx.createGain();
-    ecoFb.gain.value = 0.42;
+    ecoFb.gain.value = 0.0;
     ecoDly.connect(ecoFb);
     ecoFb.connect(ecoDly);
-    ecoFb.connect(revReturn);
 
     revReturn.connect(comp);
     this.reverbConvolver = convolver;
+    this.isConvolverConnected = true;
+    this.isEcoReverbConnected = false;
     this.reverbEcoFeedback = ecoFb;
     this.reverbReturnGain = revReturn;
 
@@ -665,8 +719,9 @@ export class GrooveboxAudioEngine {
     for (let i = 0; i < 8; i++) {
       const inputGain = audioCtx.createGain();
       const driveShaper = audioCtx.createWaveShaper();
-      driveShaper.curve = makeDriveCurve(0.2);
-      driveShaper.oversample = '2x';
+      const initDrive = getCachedDriveCurve(0.2, 16);
+      driveShaper.curve = initDrive.curve;
+      driveShaper.oversample = 'none';
 
       const driveToneFilter = audioCtx.createBiquadFilter();
       driveToneFilter.type = 'lowpass';
@@ -785,47 +840,41 @@ export class GrooveboxAudioEngine {
       const trkAnalyser = audioCtx.createAnalyser();
       trkAnalyser.fftSize = 256;
 
-      inputGain.connect(driveShaper);
+      // Dry bypass by default: `inputGain -> eqLow` (WaveShaper is connected only when Drive/Bitcrusher is enabled)
+      inputGain.connect(eqLow);
       driveShaper.connect(driveToneFilter);
       driveToneFilter.connect(eqLow);
       eqLow.connect(eqHigh);
       eqHigh.connect(mmFilter);
 
-      // Multimode Filter -> Phaser
+      // Multimode Filter -> Phaser (wet branch disconnected while Phaser is disabled)
       mmFilter.connect(phaserDryGain);
       phaserDryGain.connect(phaserOut);
-      mmFilter.connect(phaserStages[0]);
       phaserStages[0].connect(phaserStages[1]);
       phaserStages[1].connect(phaserStages[2]);
       phaserStages[2].connect(phaserStages[3]);
       phaserStages[3].connect(phaserWetGain);
-      phaserWetGain.connect(phaserOut);
       phaserStages[3].connect(phaserFeedbackGain);
       phaserFeedbackGain.connect(phaserStages[0]);
 
-      // Phaser -> Flanger
+      // Phaser -> Flanger (wet branch disconnected while Flanger is disabled)
       phaserOut.connect(flangerDryGain);
       flangerDryGain.connect(flangerOut);
-      phaserOut.connect(flangerDelay);
       flangerDelay.connect(flangerWetGain);
-      flangerWetGain.connect(flangerOut);
       flangerDelay.connect(flangerFeedbackGain);
       flangerFeedbackGain.connect(flangerDelay);
 
-      // Flanger -> Tape Echo
+      // Flanger -> Tape Echo (wet branch disconnected while Tape Echo is disabled)
       flangerOut.connect(echoDryGain);
-      echoDryGain.connect(echoOut);
-      flangerOut.connect(echoDelay);
+      flangerDryGain.connect(echoOut);
       echoDelay.connect(echoToneFilter);
       echoToneFilter.connect(echoWetGain);
-      echoWetGain.connect(echoOut);
       echoToneFilter.connect(echoFeedbackGain);
       echoFeedbackGain.connect(echoDelay);
 
-      // Tape Echo -> Ping-Pong Delay
+      // Tape Echo -> Ping-Pong Delay (wet branch disconnected while Ping-Pong is disabled)
       echoOut.connect(ppDryGain);
       ppDryGain.connect(ppOut);
-      echoOut.connect(ppDelayL);
       ppDelayL.connect(ppDelayR);
       ppDelayR.connect(ppFilter);
       ppFilter.connect(ppFeedbackGain);
@@ -833,7 +882,6 @@ export class GrooveboxAudioEngine {
       ppDelayL.connect(ppMerger, 0, 0);
       ppDelayR.connect(ppMerger, 0, 1);
       ppMerger.connect(ppWetGain);
-      ppWetGain.connect(ppOut);
 
       // Ping-Pong -> Sidechain -> Panner -> Fader
       ppOut.connect(sidechainGain);
@@ -853,6 +901,9 @@ export class GrooveboxAudioEngine {
         inputGain,
         driveShaper,
         driveToneFilter,
+        driveConnected: false,
+        lastDriveCurveKey: initDrive.key,
+        lastOversample: 'none',
         eqLow,
         eqHigh,
         mmFilter,
@@ -864,12 +915,16 @@ export class GrooveboxAudioEngine {
         phaserStages,
         phaserLfo,
         phaserLfoGain,
+        phaserOut,
+        phaserConnected: false,
         flangerDryGain,
         flangerWetGain,
         flangerDelay,
         flangerFeedbackGain,
         flangerLfo,
         flangerLfoGain,
+        flangerOut,
+        flangerConnected: false,
         echoDryGain,
         echoWetGain,
         echoDelay,
@@ -877,12 +932,16 @@ export class GrooveboxAudioEngine {
         echoToneFilter,
         echoWowLfo,
         echoWowGain,
+        echoOut,
+        echoConnected: false,
         ppDryGain,
         ppWetGain,
         ppDelayL,
         ppDelayR,
         ppFeedbackGain,
         ppFilter,
+        ppOut,
+        ppConnected: false,
         sidechainGain,
         panner,
         faderGain,
@@ -897,11 +956,27 @@ export class GrooveboxAudioEngine {
     return audioCtx;
   }
 
+  private setParamTarget(
+    param: AudioParam,
+    target: number,
+    now: number,
+    timeConstant: number
+  ): void {
+    const prev = this.paramCache.get(param);
+    if (prev !== undefined && Math.abs(prev - target) < 1e-5) {
+      return;
+    }
+    this.paramCache.set(param, target);
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(target, now, timeConstant);
+  }
+
   public syncMixerAndMasterGraph(): void {
     const ctx = this.audioCtx;
     if (!ctx || ctx.state === 'closed') return;
     const now = ctx.currentTime;
     const p = this.projectRef;
+    const isEco = Boolean(p.ecoMode);
 
     const perfMix = this.performanceOverridesActive
       ? this.perfMixerOverrides
@@ -931,9 +1006,16 @@ export class GrooveboxAudioEngine {
       const perfRevAdd = perfMix ? (perfMix.reverbSends[i] ?? 0) : 0;
       const targetRevSend = Math.min(1, trk.mixer.reverbSend + perfRevAdd);
 
-      ch.faderGain.gain.setTargetAtTime(targetVol, now, 0.015);
-      ch.panner.pan.setTargetAtTime(targetPan, now, 0.015);
-      ch.reverbSendGain.gain.setTargetAtTime(
+      const chorusUnit = trk.insertFx.find((fx) => fx.type === 'chorusTape');
+      const chorusSendBoost =
+        chorusUnit && chorusUnit.enabled && !trk.mixer.mute
+          ? (chorusUnit.params.mix ?? 0.35) * 0.25
+          : 0;
+
+      this.setParamTarget(ch.faderGain.gain, targetVol, now, 0.015);
+      this.setParamTarget(ch.panner.pan, targetPan, now, 0.015);
+      this.setParamTarget(
+        ch.reverbSendGain.gain,
         audible
           ? punchFx === 'dub-wash'
             ? 0.85
@@ -942,63 +1024,100 @@ export class GrooveboxAudioEngine {
         now,
         0.02
       );
-      ch.delaySendGain.gain.setTargetAtTime(
+      this.setParamTarget(
+        ch.delaySendGain.gain,
         audible
           ? punchFx === 'dub-wash'
             ? 0.85
-            : trk.mixer.delaySend * 0.6
+            : Math.min(1, trk.mixer.delaySend * 0.6 + chorusSendBoost)
           : 0,
         now,
         0.02
       );
 
+      // Drive / Bitcrusher (true dry bypass when both are disabled; cached curve swap when enabled)
       const driveUnit = trk.insertFx.find((fx) => fx.type === 'drive');
       const crushUnit = trk.insertFx.find((fx) => fx.type === 'bitcrusher');
-      const driveAmt =
-        driveUnit && driveUnit.enabled
-          ? (driveUnit.params.drive ?? 0.3) * (driveUnit.params.mix ?? 0.7)
+      const driveEnabled = Boolean(driveUnit?.enabled);
+      const crushEnabled = Boolean(crushUnit?.enabled);
+      const shaperActive = driveEnabled || crushEnabled;
+
+      if (shaperActive) {
+        if (!ch.driveConnected) {
+          try {
+            ch.inputGain.disconnect(ch.eqLow);
+            ch.inputGain.connect(ch.driveShaper);
+            ch.driveConnected = true;
+          } catch {
+            // Ignore
+          }
+        }
+        const driveAmt = driveEnabled
+          ? (driveUnit!.params.drive ?? 0.3) * (driveUnit!.params.mix ?? 0.7)
           : 0.04;
-      const crushBits =
-        crushUnit && crushUnit.enabled
-          ? Math.max(2, Math.min(12, crushUnit.params.bits ?? 8))
+        const crushBits = crushEnabled
+          ? Math.max(2, Math.min(12, crushUnit!.params.bits ?? 8))
           : 16;
-      ch.driveShaper.curve = makeDriveCurve(driveAmt, crushBits);
-      const toneTarget =
-        crushUnit && crushUnit.enabled
-          ? crushUnit.params.tone ?? 7500
-          : driveUnit && driveUnit.enabled
-            ? driveUnit.params.tone ?? 8500
-            : 18000;
-      ch.driveToneFilter.frequency.setTargetAtTime(
-        Math.max(400, Math.min(18000, toneTarget)),
-        now,
-        0.02
-      );
+        const { key: curveKey, curve } = getCachedDriveCurve(driveAmt, crushBits);
+        if (ch.lastDriveCurveKey !== curveKey) {
+          ch.driveShaper.curve = curve;
+          ch.lastDriveCurveKey = curveKey;
+        }
+        const targetOversample: OverSampleType =
+          isEco || crushEnabled ? 'none' : '2x';
+        if (ch.lastOversample !== targetOversample) {
+          ch.driveShaper.oversample = targetOversample;
+          ch.lastOversample = targetOversample;
+        }
+        const toneTarget = crushEnabled
+          ? crushUnit!.params.tone ?? 7500
+          : driveUnit!.params.tone ?? 8500;
+        this.setParamTarget(
+          ch.driveToneFilter.frequency,
+          Math.max(400, Math.min(18000, toneTarget)),
+          now,
+          0.02
+        );
+      } else if (ch.driveConnected) {
+        try {
+          ch.inputGain.disconnect(ch.driveShaper);
+          ch.inputGain.connect(ch.eqLow);
+          ch.driveConnected = false;
+          if (ch.lastOversample !== 'none') {
+            ch.driveShaper.oversample = 'none';
+            ch.lastOversample = 'none';
+          }
+        } catch {
+          // Ignore
+        }
+      }
 
       const eqUnit = trk.insertFx.find((fx) => fx.type === 'eq4');
       if (eqUnit && eqUnit.enabled) {
         const midWarmth = (eqUnit.params.mid1Gain ?? 0) * 0.45;
         const midPresence = (eqUnit.params.mid2Gain ?? 0) * 0.45;
-        ch.eqLow.gain.setTargetAtTime(
+        this.setParamTarget(
+          ch.eqLow.gain,
           (eqUnit.params.lowGain ?? 0) + midWarmth,
           now,
           0.02
         );
-        ch.eqHigh.gain.setTargetAtTime(
+        this.setParamTarget(
+          ch.eqHigh.gain,
           (eqUnit.params.highGain ?? 0) + midPresence,
           now,
           0.02
         );
       } else {
-        ch.eqLow.gain.setTargetAtTime(0, now, 0.02);
-        ch.eqHigh.gain.setTargetAtTime(0, now, 0.02);
+        this.setParamTarget(ch.eqLow.gain, 0, now, 0.02);
+        this.setParamTarget(ch.eqHigh.gain, 0, now, 0.02);
       }
 
       // Multimode Filter
       const mmUnit = trk.insertFx.find((fx) => fx.type === 'multimodeFilter');
       if (mmUnit && mmUnit.enabled) {
         const modeIdx = Math.round(mmUnit.params.mode ?? 0);
-        ch.mmFilter.type =
+        const targetType: BiquadFilterType =
           modeIdx === 1
             ? 'bandpass'
             : modeIdx === 2
@@ -1006,173 +1125,250 @@ export class GrooveboxAudioEngine {
               : modeIdx === 3
                 ? 'notch'
                 : 'lowpass';
+        if (ch.mmFilter.type !== targetType) ch.mmFilter.type = targetType;
         const cutoff = Math.max(40, Math.min(16000, mmUnit.params.cutoff ?? 3200));
-        ch.mmFilter.frequency.setTargetAtTime(cutoff, now, 0.02);
-        ch.mmFilter.Q.setTargetAtTime(
+        this.setParamTarget(ch.mmFilter.frequency, cutoff, now, 0.02);
+        this.setParamTarget(
+          ch.mmFilter.Q,
           Math.max(0.5, Math.min(18, mmUnit.params.resonance ?? 3.5)),
           now,
           0.02
         );
-        ch.mmFilterLfo.frequency.setTargetAtTime(
+        this.setParamTarget(
+          ch.mmFilterLfo.frequency,
           Math.max(0.05, Math.min(12, mmUnit.params.lfoRate ?? 0.8)),
           now,
           0.03
         );
-        ch.mmFilterLfoGain.gain.setTargetAtTime(
+        this.setParamTarget(
+          ch.mmFilterLfoGain.gain,
           (mmUnit.params.lfoAmt ?? 0) * cutoff * 0.65,
           now,
           0.03
         );
       } else {
-        ch.mmFilter.type = 'lowpass';
-        ch.mmFilter.frequency.setTargetAtTime(20000, now, 0.02);
-        ch.mmFilter.Q.setTargetAtTime(0.707, now, 0.02);
-        ch.mmFilterLfoGain.gain.setTargetAtTime(0, now, 0.02);
+        if (ch.mmFilter.type !== 'lowpass') ch.mmFilter.type = 'lowpass';
+        this.setParamTarget(ch.mmFilter.frequency, 20000, now, 0.02);
+        this.setParamTarget(ch.mmFilter.Q, 0.707, now, 0.02);
+        this.setParamTarget(ch.mmFilterLfoGain.gain, 0, now, 0.02);
       }
 
-      // 4-Stage Phaser
-      const phaserUnit = trk.insertFx.find((fx) => fx.type === 'phaser');
+      // 4-Stage Phaser (disconnect wet branch completely when disabled)
+      const phaserUnit = !isEco
+        ? trk.insertFx.find((fx) => fx.type === 'phaser')
+        : undefined;
       if (phaserUnit && phaserUnit.enabled) {
+        if (!ch.phaserConnected) {
+          try {
+            ch.mmFilter.connect(ch.phaserStages[0]);
+            ch.phaserWetGain.connect(ch.phaserOut);
+            ch.phaserConnected = true;
+          } catch {
+            // Ignore
+          }
+        }
         const mix = Math.max(0, Math.min(1, phaserUnit.params.mix ?? 0.5));
         const centerFreq = Math.max(
           200,
           Math.min(4000, phaserUnit.params.centerFreq ?? 900)
         );
         const depth = Math.max(0, Math.min(1, phaserUnit.params.depth ?? 0.65));
-        ch.phaserDryGain.gain.setTargetAtTime(1 - mix * 0.45, now, 0.02);
-        ch.phaserWetGain.gain.setTargetAtTime(mix, now, 0.02);
-        ch.phaserFeedbackGain.gain.setTargetAtTime(
+        this.setParamTarget(ch.phaserDryGain.gain, 1 - mix * 0.45, now, 0.02);
+        this.setParamTarget(ch.phaserWetGain.gain, mix, now, 0.02);
+        this.setParamTarget(
+          ch.phaserFeedbackGain.gain,
           Math.max(-0.85, Math.min(0.85, phaserUnit.params.feedback ?? 0.45)),
           now,
           0.02
         );
-        ch.phaserLfo.frequency.setTargetAtTime(
+        this.setParamTarget(
+          ch.phaserLfo.frequency,
           Math.max(0.05, Math.min(8, phaserUnit.params.rate ?? 0.6)),
           now,
           0.02
         );
-        ch.phaserLfoGain.gain.setTargetAtTime(
+        this.setParamTarget(
+          ch.phaserLfoGain.gain,
           depth * centerFreq * 0.75,
           now,
           0.02
         );
         ch.phaserStages.forEach((st, idx) => {
-          st.frequency.setTargetAtTime(centerFreq * (0.7 + idx * 0.25), now, 0.02);
+          this.setParamTarget(
+            st.frequency,
+            centerFreq * (0.7 + idx * 0.25),
+            now,
+            0.02
+          );
         });
       } else {
-        ch.phaserDryGain.gain.setTargetAtTime(1, now, 0.02);
-        ch.phaserWetGain.gain.setTargetAtTime(0, now, 0.02);
-        ch.phaserFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
-        ch.phaserLfoGain.gain.setTargetAtTime(0, now, 0.02);
+        if (ch.phaserConnected) {
+          try {
+            ch.mmFilter.disconnect(ch.phaserStages[0]);
+            ch.phaserWetGain.disconnect();
+            ch.phaserConnected = false;
+          } catch {
+            // Ignore
+          }
+        }
+        this.setParamTarget(ch.phaserDryGain.gain, 1, now, 0.02);
       }
 
-      // Stereo Jet Flanger
-      const flangerUnit = trk.insertFx.find((fx) => fx.type === 'flanger');
+      // Stereo Jet Flanger (disconnect wet branch completely when disabled)
+      const flangerUnit = !isEco
+        ? trk.insertFx.find((fx) => fx.type === 'flanger')
+        : undefined;
       if (flangerUnit && flangerUnit.enabled) {
+        if (!ch.flangerConnected) {
+          try {
+            ch.phaserOut.connect(ch.flangerDelay);
+            ch.flangerWetGain.connect(ch.flangerOut);
+            ch.flangerConnected = true;
+          } catch {
+            // Ignore
+          }
+        }
         const mix = Math.max(0, Math.min(1, flangerUnit.params.mix ?? 0.5));
         const baseDelay =
           Math.max(0.4, Math.min(12, flangerUnit.params.delayMs ?? 2.8)) / 1000;
         const depth = Math.max(0, Math.min(1, flangerUnit.params.depth ?? 0.6));
-        ch.flangerDryGain.gain.setTargetAtTime(1 - mix * 0.4, now, 0.02);
-        ch.flangerWetGain.gain.setTargetAtTime(mix, now, 0.02);
-        ch.flangerDelay.delayTime.setTargetAtTime(baseDelay, now, 0.02);
-        ch.flangerFeedbackGain.gain.setTargetAtTime(
+        this.setParamTarget(ch.flangerDryGain.gain, 1 - mix * 0.4, now, 0.02);
+        this.setParamTarget(ch.flangerWetGain.gain, mix, now, 0.02);
+        this.setParamTarget(ch.flangerDelay.delayTime, baseDelay, now, 0.02);
+        this.setParamTarget(
+          ch.flangerFeedbackGain.gain,
           Math.max(-0.88, Math.min(0.88, flangerUnit.params.feedback ?? 0.55)),
           now,
           0.02
         );
-        ch.flangerLfo.frequency.setTargetAtTime(
+        this.setParamTarget(
+          ch.flangerLfo.frequency,
           Math.max(0.05, Math.min(6, flangerUnit.params.rate ?? 0.45)),
           now,
           0.02
         );
-        ch.flangerLfoGain.gain.setTargetAtTime(
+        this.setParamTarget(
+          ch.flangerLfoGain.gain,
           depth * baseDelay * 0.65,
           now,
           0.02
         );
       } else {
-        ch.flangerDryGain.gain.setTargetAtTime(1, now, 0.02);
-        ch.flangerWetGain.gain.setTargetAtTime(0, now, 0.02);
-        ch.flangerFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
-        ch.flangerLfoGain.gain.setTargetAtTime(0, now, 0.02);
+        if (ch.flangerConnected) {
+          try {
+            ch.phaserOut.disconnect(ch.flangerDelay);
+            ch.flangerWetGain.disconnect();
+            ch.flangerConnected = false;
+          } catch {
+            // Ignore
+          }
+        }
+        this.setParamTarget(ch.flangerDryGain.gain, 1, now, 0.02);
       }
 
-      // Dub / Tape Echo
-      const echoUnit = trk.insertFx.find((fx) => fx.type === 'tapeEcho');
+      // Dub / Tape Echo (disconnect wet branch completely when disabled)
+      const echoUnit = !isEco
+        ? trk.insertFx.find((fx) => fx.type === 'tapeEcho')
+        : undefined;
       if (echoUnit && echoUnit.enabled) {
+        if (!ch.echoConnected) {
+          try {
+            ch.flangerOut.connect(ch.echoDelay);
+            ch.echoWetGain.connect(ch.echoOut);
+            ch.echoConnected = true;
+          } catch {
+            // Ignore
+          }
+        }
         const mix = Math.max(0, Math.min(1, echoUnit.params.mix ?? 0.4));
         const timeSec =
           Math.max(40, Math.min(1400, echoUnit.params.timeMs ?? 320)) / 1000;
-        ch.echoDryGain.gain.setTargetAtTime(1, now, 0.02);
-        ch.echoWetGain.gain.setTargetAtTime(mix, now, 0.02);
-        ch.echoDelay.delayTime.setTargetAtTime(timeSec, now, 0.03);
-        ch.echoFeedbackGain.gain.setTargetAtTime(
+        this.setParamTarget(ch.echoDryGain.gain, 1, now, 0.02);
+        this.setParamTarget(ch.echoWetGain.gain, mix, now, 0.02);
+        this.setParamTarget(ch.echoDelay.delayTime, timeSec, now, 0.03);
+        this.setParamTarget(
+          ch.echoFeedbackGain.gain,
           Math.max(0, Math.min(0.88, echoUnit.params.feedback ?? 0.48)),
           now,
           0.02
         );
-        ch.echoToneFilter.frequency.setTargetAtTime(
+        this.setParamTarget(
+          ch.echoToneFilter.frequency,
           Math.max(400, Math.min(12000, echoUnit.params.tone ?? 3400)),
           now,
           0.02
         );
-        ch.echoWowGain.gain.setTargetAtTime(
+        this.setParamTarget(
+          ch.echoWowGain.gain,
           (echoUnit.params.wow ?? 0.25) * 0.004,
           now,
           0.02
         );
       } else {
-        ch.echoDryGain.gain.setTargetAtTime(1, now, 0.02);
-        ch.echoWetGain.gain.setTargetAtTime(0, now, 0.02);
-        ch.echoFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
-        ch.echoWowGain.gain.setTargetAtTime(0, now, 0.02);
+        if (ch.echoConnected) {
+          try {
+            ch.flangerOut.disconnect(ch.echoDelay);
+            ch.echoWetGain.disconnect();
+            ch.echoConnected = false;
+          } catch {
+            // Ignore
+          }
+        }
+        this.setParamTarget(ch.echoDryGain.gain, 1, now, 0.02);
       }
 
-      // Stereo Ping-Pong Delay
-      const ppUnit = trk.insertFx.find((fx) => fx.type === 'pingPongDelay');
+      // Stereo Ping-Pong Delay (disconnect wet branch completely when disabled)
+      const ppUnit = !isEco
+        ? trk.insertFx.find((fx) => fx.type === 'pingPongDelay')
+        : undefined;
       if (ppUnit && ppUnit.enabled) {
+        if (!ch.ppConnected) {
+          try {
+            ch.echoOut.connect(ch.ppDelayL);
+            ch.ppWetGain.connect(ch.ppOut);
+            ch.ppConnected = true;
+          } catch {
+            // Ignore
+          }
+        }
         const mix = Math.max(0, Math.min(1, ppUnit.params.mix ?? 0.4));
-        ch.ppDryGain.gain.setTargetAtTime(1, now, 0.02);
-        ch.ppWetGain.gain.setTargetAtTime(mix, now, 0.02);
-        ch.ppDelayL.delayTime.setTargetAtTime(
+        this.setParamTarget(ch.ppDryGain.gain, 1, now, 0.02);
+        this.setParamTarget(ch.ppWetGain.gain, mix, now, 0.02);
+        this.setParamTarget(
+          ch.ppDelayL.delayTime,
           Math.max(0.03, Math.min(1.5, (ppUnit.params.leftMs ?? 250) / 1000)),
           now,
           0.03
         );
-        ch.ppDelayR.delayTime.setTargetAtTime(
+        this.setParamTarget(
+          ch.ppDelayR.delayTime,
           Math.max(0.03, Math.min(1.5, (ppUnit.params.rightMs ?? 375) / 1000)),
           now,
           0.03
         );
-        ch.ppFeedbackGain.gain.setTargetAtTime(
+        this.setParamTarget(
+          ch.ppFeedbackGain.gain,
           Math.max(0, Math.min(0.88, ppUnit.params.feedback ?? 0.45)),
           now,
           0.02
         );
-        ch.ppFilter.frequency.setTargetAtTime(
+        this.setParamTarget(
+          ch.ppFilter.frequency,
           Math.max(600, Math.min(14000, ppUnit.params.hiCut ?? 5200)),
           now,
           0.02
         );
       } else {
-        ch.ppDryGain.gain.setTargetAtTime(1, now, 0.02);
-        ch.ppWetGain.gain.setTargetAtTime(0, now, 0.02);
-        ch.ppFeedbackGain.gain.setTargetAtTime(0, now, 0.02);
-      }
-
-      const chorusUnit = trk.insertFx.find((fx) => fx.type === 'chorusTape');
-      if (chorusUnit && chorusUnit.enabled && !trk.mixer.mute) {
-        const sendBoost = (chorusUnit.params.mix ?? 0.35) * 0.25;
-        ch.delaySendGain.gain.setTargetAtTime(
-          audible
-            ? punchFx === 'dub-wash'
-              ? 0.85
-              : Math.min(1, trk.mixer.delaySend * 0.6 + sendBoost)
-            : 0,
-          now,
-          0.02
-        );
+        if (ch.ppConnected) {
+          try {
+            ch.echoOut.disconnect(ch.ppDelayL);
+            ch.ppWetGain.disconnect();
+            ch.ppConnected = false;
+          } catch {
+            // Ignore
+          }
+        }
+        this.setParamTarget(ch.ppDryGain.gain, 1, now, 0.02);
       }
     }
 
@@ -1188,7 +1384,8 @@ export class GrooveboxAudioEngine {
     const punchFx = p.performance.activePunchInFx;
 
     if (this.delayNode) {
-      this.delayNode.delayTime.setTargetAtTime(
+      this.setParamTarget(
+        this.delayNode.delayTime,
         Math.min(1.8, stepSec * delayMult),
         now,
         0.03
@@ -1201,7 +1398,7 @@ export class GrooveboxAudioEngine {
           : punchFx === 'beat-repeat'
             ? 0.68
             : Math.min(0.88, p.globalFx.delayFeedback);
-      this.delayFeedbackGain.gain.setTargetAtTime(targetFb, now, 0.03);
+      this.setParamTarget(this.delayFeedbackGain.gain, targetFb, now, 0.03);
     }
     if (this.delayReturnGain) {
       const targetDelayRet =
@@ -1210,7 +1407,7 @@ export class GrooveboxAudioEngine {
           : punchFx === 'beat-repeat'
             ? Math.max(0.55, p.globalFx.delayReturn)
             : p.globalFx.delayReturn;
-      this.delayReturnGain.gain.setTargetAtTime(targetDelayRet, now, 0.03);
+      this.setParamTarget(this.delayReturnGain.gain, targetDelayRet, now, 0.03);
     }
     if (this.reverbReturnGain && !this.isBuildDropHeld) {
       const targetRevRet =
@@ -1219,42 +1416,45 @@ export class GrooveboxAudioEngine {
           : punchFx === 'hpf-riser'
             ? 0.82
             : p.globalFx.reverbReturn;
-      this.reverbReturnGain.gain.setTargetAtTime(targetRevRet, now, 0.03);
+      this.setParamTarget(this.reverbReturnGain.gain, targetRevRet, now, 0.03);
     }
-    // Manage Eco vs Studio Reverb Paths & WaveShaper Oversampling
-    const isEco = Boolean(p.ecoMode);
+    // Manage Eco vs Studio Reverb Paths (only pull whichever reverb tank is active)
     if (this.reverbConvolver && this.reverbReturnGain && this.reverbEcoFeedback) {
-      // In Eco mode, disconnect the heavy FFT Convolver and engage the light feedback delay
       try {
         if (isEco) {
           if (this.isConvolverConnected) {
             this.reverbConvolver.disconnect();
             this.isConvolverConnected = false;
           }
-          this.reverbEcoFeedback.gain.setTargetAtTime(0.42, now, 0.05);
+          if (!this.isEcoReverbConnected) {
+            this.reverbEcoFeedback.connect(this.reverbReturnGain);
+            this.isEcoReverbConnected = true;
+          }
+          this.setParamTarget(this.reverbEcoFeedback.gain, 0.42, now, 0.05);
         } else {
           if (!this.isConvolverConnected) {
             this.reverbConvolver.connect(this.reverbReturnGain);
             this.isConvolverConnected = true;
           }
-          this.reverbEcoFeedback.gain.setTargetAtTime(0.0, now, 0.05);
+          if (this.isEcoReverbConnected) {
+            this.reverbEcoFeedback.disconnect(this.reverbReturnGain);
+            this.isEcoReverbConnected = false;
+          }
+          this.setParamTarget(this.reverbEcoFeedback.gain, 0.0, now, 0.05);
         }
       } catch {
         // Safe fallback
       }
     }
-    for (const ch of this.trackChannels) {
-      if (ch.driveShaper) {
-        ch.driveShaper.oversample = isEco ? 'none' : '2x';
-      }
-    }
     if (this.masterCompressor) {
-      this.masterCompressor.threshold.setTargetAtTime(
+      this.setParamTarget(
+        this.masterCompressor.threshold,
         p.globalFx.masterCompressorThreshold,
         now,
         0.03
       );
-      this.masterCompressor.ratio.setTargetAtTime(
+      this.setParamTarget(
+        this.masterCompressor.ratio,
         p.globalFx.masterCompressorRatio,
         now,
         0.03
@@ -1262,8 +1462,8 @@ export class GrooveboxAudioEngine {
     }
     if (this.masterTiltLow && this.masterTiltHigh) {
       const tiltDb = p.globalFx.masterTiltEq * 6;
-      this.masterTiltLow.gain.setTargetAtTime(-tiltDb, now, 0.03);
-      this.masterTiltHigh.gain.setTargetAtTime(tiltDb, now, 0.03);
+      this.setParamTarget(this.masterTiltLow.gain, -tiltDb, now, 0.03);
+      this.setParamTarget(this.masterTiltHigh.gain, tiltDb, now, 0.03);
     }
     const perfKaossMasterActive =
       this.performanceOverridesActive && Boolean(this.perfKaossActive?.master);
@@ -1274,17 +1474,21 @@ export class GrooveboxAudioEngine {
       !perfKaossMasterActive &&
       punchFx === 'none'
     ) {
-      this.masterFilter.type = 'lowpass';
-      this.masterFilter.frequency.setTargetAtTime(
+      if (this.masterFilter.type !== 'lowpass') {
+        this.masterFilter.type = 'lowpass';
+      }
+      this.setParamTarget(
+        this.masterFilter.frequency,
         p.globalFx.masterFilterCutoff,
         now,
         0.03
       );
-      this.masterFilter.Q.setTargetAtTime(0.707, now, 0.03);
+      this.setParamTarget(this.masterFilter.Q, 0.707, now, 0.03);
     }
     const isAuditioning = !this.isPlaying && now < this.liveAuditionUntilTime;
     if (this.masterGain && !isAuditioning) {
-      this.masterGain.gain.setTargetAtTime(
+      this.setParamTarget(
+        this.masterGain.gain,
         this.isPlaying ? this.masterVolToGain(p.globalFx.masterVolume) : 0.0,
         now,
         0.02
@@ -1320,13 +1524,72 @@ export class GrooveboxAudioEngine {
     this.currentGlobalStep = 0;
     this.loopCycleCount = 0;
     this.sustainedStepsRemaining = Array(8).fill(0);
-    this.nextStepTime = ctx.currentTime + 0.03;
+    this.scheduledPlayheads = [];
+    this.lastNotifiedGlobalStep = -1;
+    this.nextStepTime = ctx.currentTime + 0.04;
 
-    const timerIntervalMs = this.projectRef.ecoMode ? 40 : 25;
+    this.schedulerTick();
+    this.startPlayheadLoop();
+
+    const timerIntervalMs = this.projectRef.ecoMode ? 35 : 20;
     this.schedulerTimer = window.setInterval(
       () => this.schedulerTick(),
       timerIntervalMs
     );
+  }
+
+  private startPlayheadLoop(): void {
+    if (this.playheadRafId !== null) {
+      window.cancelAnimationFrame(this.playheadRafId);
+      this.playheadRafId = null;
+    }
+
+    const tick = () => {
+      if (!this.isPlaying || !this.audioCtx) {
+        this.playheadRafId = null;
+        return;
+      }
+
+      // Compensate for hardware output latency so the visual playhead lands when the step is heard.
+      const outLatency =
+        typeof this.audioCtx.outputLatency === 'number' &&
+        this.audioCtx.outputLatency > 0
+          ? this.audioCtx.outputLatency
+          : 0.015;
+      const now = this.audioCtx.currentTime - outLatency;
+      let latest: {
+        time: number;
+        globalStep: number;
+        trackSteps: number[];
+        songCell: number | null;
+      } | null = null;
+
+      while (
+        this.scheduledPlayheads.length > 0 &&
+        this.scheduledPlayheads[0].time <= now
+      ) {
+        const item = this.scheduledPlayheads.shift()!;
+        if (
+          this.songModeActive &&
+          item.songCell !== null &&
+          item.songCell >= 0 &&
+          item.songCell !== this.lastNotifiedSongCell
+        ) {
+          this.lastNotifiedSongCell = item.songCell;
+          this.notifySongCell(item.songCell);
+        }
+        latest = item;
+      }
+
+      if (latest && latest.globalStep !== this.lastNotifiedGlobalStep) {
+        this.lastNotifiedGlobalStep = latest.globalStep;
+        this.notifyPlayhead(latest.globalStep, latest.trackSteps);
+      }
+
+      this.playheadRafId = window.requestAnimationFrame(tick);
+    };
+
+    this.playheadRafId = window.requestAnimationFrame(tick);
   }
 
   public stop(): void {
@@ -1339,6 +1602,12 @@ export class GrooveboxAudioEngine {
       window.clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
     }
+    if (this.playheadRafId !== null) {
+      window.cancelAnimationFrame(this.playheadRafId);
+      this.playheadRafId = null;
+    }
+    this.scheduledPlayheads = [];
+    this.lastNotifiedGlobalStep = -1;
     for (const tid of this.playheadTimeouts) {
       window.clearTimeout(tid);
     }
@@ -1402,11 +1671,16 @@ export class GrooveboxAudioEngine {
     this.currentGlobalStep = 0;
     this.loopCycleCount = 0;
     this.sustainedStepsRemaining = Array(8).fill(0);
+    this.scheduledPlayheads = [];
+    this.lastNotifiedGlobalStep = -1;
     this.syncMixerAndMasterGraph();
     this.notifySongPreview(patternId);
-    this.nextStepTime = ctx.currentTime + 0.03;
+    this.nextStepTime = ctx.currentTime + 0.04;
 
-    const timerIntervalMs = this.projectRef.ecoMode ? 40 : 25;
+    this.schedulerTick();
+    this.startPlayheadLoop();
+
+    const timerIntervalMs = this.projectRef.ecoMode ? 35 : 20;
     this.schedulerTimer = window.setInterval(
       () => this.schedulerTick(),
       timerIntervalMs
@@ -1415,12 +1689,23 @@ export class GrooveboxAudioEngine {
 
   public updateSongMatrix(cells: (string | null)[]): void {
     if (this.songPreviewOnce) return;
+    const prevCellIndex = this.songQueue[this.songQueueCursor]?.cellIndex;
     const nextQueue: { cellIndex: number; patternId: string }[] = [];
     cells.forEach((patternId, cellIndex) => {
       if (patternId) nextQueue.push({ cellIndex, patternId });
     });
     this.songQueue = nextQueue;
-    if (this.songQueueCursor >= nextQueue.length) {
+    if (prevCellIndex !== undefined) {
+      const preservedIdx = nextQueue.findIndex(
+        (item) => item.cellIndex === prevCellIndex
+      );
+      if (preservedIdx >= 0) {
+        this.songQueueCursor = preservedIdx;
+      } else if (this.songQueueCursor >= nextQueue.length) {
+        this.songQueueCursor = 0;
+        this.songStepInCell = 0;
+      }
+    } else if (this.songQueueCursor >= nextQueue.length) {
       this.songQueueCursor = 0;
       this.songStepInCell = 0;
     }
@@ -1460,11 +1745,16 @@ export class GrooveboxAudioEngine {
     this.currentGlobalStep = 0;
     this.loopCycleCount = 0;
     this.sustainedStepsRemaining = Array(8).fill(0);
+    this.scheduledPlayheads = [];
+    this.lastNotifiedGlobalStep = -1;
     this.syncMixerAndMasterGraph();
     this.notifySongPreview(null);
-    this.nextStepTime = ctx.currentTime + 0.03;
+    this.nextStepTime = ctx.currentTime + 0.04;
 
-    const timerIntervalMs = this.projectRef.ecoMode ? 40 : 25;
+    this.schedulerTick();
+    this.startPlayheadLoop();
+
+    const timerIntervalMs = this.projectRef.ecoMode ? 35 : 20;
     this.schedulerTimer = window.setInterval(
       () => this.schedulerTick(),
       timerIntervalMs
@@ -1497,8 +1787,8 @@ export class GrooveboxAudioEngine {
     const ctx = this.audioCtx;
     if (!ctx || !this.isPlaying) return;
 
-    // Generous lookahead (320ms in Eco, 150ms normal) prevents buffer underrun crackles on Android/Chromebooks
-    const lookaheadSec = this.projectRef.ecoMode ? 0.32 : 0.15;
+    // Generous lookahead (320ms in Eco, 200ms normal) prevents buffer underrun crackles on laptops & tablets
+    const lookaheadSec = this.projectRef.ecoMode ? 0.32 : 0.20;
     // Catch-up guard if tab was backgrounded
     if (this.nextStepTime < ctx.currentTime - 0.1) {
       this.nextStepTime = ctx.currentTime + 0.02;
@@ -1553,6 +1843,8 @@ export class GrooveboxAudioEngine {
           return;
         }
         this.songStepInCell = 0;
+        this.currentGlobalStep = 0;
+        this.sustainedStepsRemaining.fill(0);
         this.songQueueCursor =
           (this.songQueueCursor + 1) % this.songQueue.length;
         if (this.songQueueCursor === 0) {
@@ -1590,12 +1882,37 @@ export class GrooveboxAudioEngine {
       (quant === '1-bar' && this.currentGlobalStep % 16 === 0) ||
       (quant === '2-bars' && this.currentGlobalStep % 32 === 0);
 
-    if (isBoundary) {
+    if (isBoundary && p.performance.queuedTrackPatterns.some(Boolean)) {
+      const nextActive = [...p.performance.activeTrackPatterns];
+      const nextQueued = [...p.performance.queuedTrackPatterns];
+      let changed = false;
       for (let t = 0; t < 8; t++) {
-        const queued = p.performance.queuedTrackPatterns[t];
+        const queued = nextQueued[t];
         if (queued) {
-          p.performance.activeTrackPatterns[t] = queued;
-          p.performance.queuedTrackPatterns[t] = null;
+          nextActive[t] = queued;
+          nextQueued[t] = null;
+          this.sustainedStepsRemaining[t] = 0;
+          changed = true;
+        }
+      }
+      if (changed) {
+        p.performance = {
+          ...p.performance,
+          activeTrackPatterns: nextActive,
+          queuedTrackPatterns: nextQueued,
+        };
+        if (this.audioCtx) {
+          const commitDelayMs = Math.max(
+            0,
+            (this.nextStepTime - this.audioCtx.currentTime) * 1000
+          );
+          const tid = window.setTimeout(() => {
+            this.playheadTimeouts.delete(tid);
+            for (const fn of this.clipCommitListeners) {
+              fn(nextActive, nextQueued);
+            }
+          }, commitDelayMs);
+          this.playheadTimeouts.add(tid);
         }
       }
     }
@@ -1642,24 +1959,6 @@ export class GrooveboxAudioEngine {
       this.songModeActive && this.songQueue.length > 0
         ? this.songQueue[this.songQueueCursor] ?? this.songQueue[0]
         : null;
-
-    if (activeSongItem && activeSongItem.cellIndex >= 0 && this.audioCtx) {
-      const targetCell = activeSongItem.cellIndex;
-      if (this.lastNotifiedSongCell !== targetCell) {
-        this.lastNotifiedSongCell = targetCell;
-        const delayMs = Math.max(
-          0,
-          (baseTime - this.audioCtx.currentTime) * 1000
-        );
-        const tid = window.setTimeout(() => {
-          this.playheadTimeouts.delete(tid);
-          if (this.isPlaying && this.songModeActive) {
-            this.notifySongCell(targetCell);
-          }
-        }, delayMs);
-        this.playheadTimeouts.add(tid);
-      }
-    }
 
     for (let t = 0; t < 8; t++) {
       const trkConfig = p.tracks[t];
@@ -1839,23 +2138,15 @@ export class GrooveboxAudioEngine {
       );
     }
 
-    const outLatencySec =
-      (this.audioCtx as (AudioContext & { outputLatency?: number }) | null)
-        ?.outputLatency ||
-      this.audioCtx?.baseLatency ||
-      0.018;
-    const delayMs = Math.max(
-      0,
-      (baseTime - (this.audioCtx?.currentTime ?? baseTime) + outLatencySec) *
-        1000
-    );
-    const tid = window.setTimeout(() => {
-      this.playheadTimeouts.delete(tid);
-      if (this.isPlaying) {
-        this.notifyPlayhead(globalStep, trackStepPositions);
-      }
-    }, delayMs);
-    this.playheadTimeouts.add(tid);
+    this.scheduledPlayheads.push({
+      time: baseTime,
+      globalStep,
+      trackSteps: trackStepPositions,
+      songCell:
+        activeSongItem && activeSongItem.cellIndex >= 0
+          ? activeSongItem.cellIndex
+          : null,
+    });
   }
 
   private computeRatchetVelocityScale(
@@ -1907,6 +2198,7 @@ export class GrooveboxAudioEngine {
   private triggerTapeStopSweep(time: number): void {
     const ctx = this.ensureInitialized();
     if (!this.isPlaying && this.masterGain) {
+      this.paramCache.delete(this.masterGain.gain);
       this.masterGain.gain.cancelScheduledValues(time);
       this.masterGain.gain.setValueAtTime(
         this.masterVolToGain(this.projectRef.globalFx.masterVolume),
@@ -1947,6 +2239,7 @@ export class GrooveboxAudioEngine {
   private triggerSubDropImpact(time: number): void {
     const ctx = this.ensureInitialized();
     if (!this.isPlaying && this.masterGain) {
+      this.paramCache.delete(this.masterGain.gain);
       this.masterGain.gain.cancelScheduledValues(time);
       this.masterGain.gain.setValueAtTime(
         this.masterVolToGain(this.projectRef.globalFx.masterVolume),
@@ -2003,6 +2296,7 @@ export class GrooveboxAudioEngine {
       const now = ctx.currentTime;
       // Temporarily open masterGain if sequencer is currently stopped so audition/hit sounds can be heard
       if (!this.isPlaying && this.masterGain) {
+        this.paramCache.delete(this.masterGain.gain);
         this.liveAuditionUntilTime = Math.max(
           this.liveAuditionUntilTime,
           now + durationSec + 0.18
@@ -2032,6 +2326,52 @@ export class GrooveboxAudioEngine {
     }
   }
 
+  private enforceTrackPolyphony(
+    trackIndex: number,
+    trk: TrackConfig,
+    when: number
+  ): void {
+    const ctx = this.audioCtx;
+    if (!ctx) return;
+    const isEco = Boolean(this.projectRef.ecoMode);
+    const list = this.activeVoicesByTrack[trackIndex];
+    if (!list) return;
+
+    const maxPoly = trk.isDrum
+      ? isEco
+        ? 2
+        : 3
+      : trk.synth.voice.mode === 'mono'
+        ? 2
+        : trackIndex === 6
+          ? isEco
+            ? 5
+            : 8
+          : isEco
+            ? 3
+            : 5;
+
+    if (list.length < maxPoly) return;
+
+    const toSteal = list.length - maxPoly + 1;
+    const fadeStart = Math.max(ctx.currentTime, when);
+    for (let i = 0; i < toSteal; i++) {
+      const victim = list.shift();
+      if (!victim) break;
+      this.activeVoiceGains.delete(victim.vca);
+      try {
+        victim.vca.gain.cancelScheduledValues(fadeStart);
+        victim.vca.gain.setValueAtTime(
+          Math.max(0.0001, victim.vca.gain.value),
+          fadeStart
+        );
+        victim.vca.gain.linearRampToValueAtTime(0.0001, fadeStart + 0.005);
+      } catch {
+        // Ignore already-ended voice
+      }
+    }
+  }
+
   private triggerTrackNote(
     trackIndex: number,
     noteEvent: NoteEvent,
@@ -2044,6 +2384,8 @@ export class GrooveboxAudioEngine {
     const ch = this.trackChannels[trackIndex];
     const trk: TrackConfig | undefined = this.projectRef.tracks[trackIndex];
     if (!ctx || !ch || !trk) return;
+
+    this.enforceTrackPolyphony(trackIndex, trk, startTime);
 
     const synth = trk.synth;
     const vel = Math.min(1, Math.max(0.05, noteEvent.velocity * velocityScale));
@@ -2164,6 +2506,15 @@ export class GrooveboxAudioEngine {
       {
         ctx,
         destination: ch.inputGain,
+        reverbSendDest: ch.reverbSendGain,
+        delaySendDest: ch.delaySendGain,
+        kaossCoords: activeKaoss
+          ? { x: activeKaoss.x, y: activeKaoss.y }
+          : this.performanceOverridesActive && this.perfKaossActive
+            ? { x: this.perfKaossActive.x, y: this.perfKaossActive.y }
+            : this.kaossActive
+              ? { x: this.kaossActive.x, y: this.kaossActive.y }
+              : null,
         track: trk,
         trackIndex,
         project: this.projectRef,
@@ -2194,9 +2545,15 @@ export class GrooveboxAudioEngine {
         },
         registerGain: (gain) => {
           this.activeVoiceGains.add(gain);
+          this.activeVoicesByTrack[trackIndex]?.push({ vca: gain, startTime });
         },
         unregisterGain: (gain) => {
           this.activeVoiceGains.delete(gain);
+          const list = this.activeVoicesByTrack[trackIndex];
+          if (list) {
+            const idx = list.findIndex((item) => item.vca === gain);
+            if (idx >= 0) list.splice(idx, 1);
+          }
         },
       },
       params

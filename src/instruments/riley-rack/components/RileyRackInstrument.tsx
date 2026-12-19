@@ -671,15 +671,28 @@ const RileyRackContent: React.FC<Partial<InstrumentComponentProps>> = ({
               <button
                 type="button"
                 onClick={handleToggleWavRecord}
-                className={`h-6 px-2 rounded font-studio-mono text-[10px] font-bold border transition-colors cursor-pointer ${
+                className={`box-border inline-grid place-items-center h-6 px-2 rounded font-studio-mono text-[10px] font-bold border transition-colors cursor-pointer ${
                   isWavRecording
                     ? 'bg-red-600 text-white border-red-400 animate-pulse'
                     : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10'
                 }`}
               >
-                {isWavRecording
-                  ? t('transport.stopWav', '■ STOP .WAV')
-                  : t('transport.recWav', '● REC .WAV')}
+                <span
+                  aria-hidden={!isWavRecording}
+                  className={`col-start-1 row-start-1 ${
+                    isWavRecording ? '' : 'invisible pointer-events-none select-none'
+                  }`}
+                >
+                  {t('transport.stopWav', '■ STOP .WAV')}
+                </span>
+                <span
+                  aria-hidden={isWavRecording}
+                  className={`col-start-1 row-start-1 ${
+                    !isWavRecording ? '' : 'invisible pointer-events-none select-none'
+                  }`}
+                >
+                  {t('transport.recWav', '● REC .WAV')}
+                </span>
               </button>
             </div>
           </div>
@@ -689,15 +702,28 @@ const RileyRackContent: React.FC<Partial<InstrumentComponentProps>> = ({
             <button
               type="button"
               onClick={() => void handleTogglePlay()}
-              className={`h-8 px-3 rounded-lg font-studio-mono text-xs font-bold tracking-wider transition-all cursor-pointer ${
+              className={`box-border inline-grid place-items-center h-8 px-3 rounded-lg border font-studio-mono text-xs font-bold tracking-wider transition-all cursor-pointer ${
                 isPlaying
-                  ? 'bg-amber-400 text-black'
-                  : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40'
+                  ? 'bg-amber-400 border-amber-300 text-black'
+                  : 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-500/40 text-amber-200'
               }`}
             >
-              {isPlaying
-                ? t('riley.stop', '■ STOP RACK')
-                : t('riley.run', '▶ RUN RACK')}
+              <span
+                aria-hidden={!isPlaying}
+                className={`col-start-1 row-start-1 ${
+                  isPlaying ? '' : 'invisible pointer-events-none select-none'
+                }`}
+              >
+                {t('riley.stop', '■ STOP RACK')}
+              </span>
+              <span
+                aria-hidden={isPlaying}
+                className={`col-start-1 row-start-1 ${
+                  !isPlaying ? '' : 'invisible pointer-events-none select-none'
+                }`}
+              >
+                {t('riley.run', '▶ RUN RACK')}
+              </span>
             </button>
 
             <button

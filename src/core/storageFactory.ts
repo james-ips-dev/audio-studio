@@ -28,12 +28,18 @@ export class IncompatiblePatchError extends Error {
   }
 }
 
+const isolatedDbCache = new Map<string, Promise<IDBDatabase>>();
+
 /**
- * Opens the strictly isolated IndexedDB instance for `${storageNamespace}_db`.
+ * Opens (and caches) the strictly isolated IndexedDB instance for `${storageNamespace}_db`.
  */
 function openIsolatedDatabase(dbName: string): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  const cached = isolatedDbCache.get(dbName);
+  if (cached) return cached;
+
+  const promise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
+      isolatedDbCache.delete(dbName);
       reject(new Error('IndexedDB is not supported in this browser environment.'));
       return;
     }
@@ -50,10 +56,25 @@ function openIsolatedDatabase(dbName: string): Promise<IDBDatabase> {
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        isolatedDbCache.delete(dbName);
+      };
+      db.onclose = () => {
+        isolatedDbCache.delete(dbName);
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      isolatedDbCache.delete(dbName);
       reject(request.error ?? new Error(`Failed to open IndexedDB: ${dbName}`));
+    };
   });
+
+  isolatedDbCache.set(dbName, promise);
+  return promise;
 }
 
 /**
@@ -82,17 +103,22 @@ export function createInstrumentStorage<TPayload = unknown>(
     mode: IDBTransactionMode,
     op: (store: IDBObjectStore) => IDBRequest<TResult>
   ): Promise<TResult> {
-    const db = await openIsolatedDatabase(dbName);
+    let db = await openIsolatedDatabase(dbName);
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(storeName, mode);
+    } catch {
+      isolatedDbCache.delete(dbName);
+      db = await openIsolatedDatabase(dbName);
+      tx = db.transaction(storeName, mode);
+    }
     return new Promise<TResult>((resolve, reject) => {
-      const tx = db.transaction(storeName, mode);
       const store = tx.objectStore(storeName);
       const request = op(store);
 
       request.onsuccess = () => resolve(request.result);
       request.onerror = () =>
         reject(request.error ?? new Error(`IndexedDB operation failed on ${dbName}`));
-      tx.oncomplete = () => db.close();
-      tx.onerror = () => db.close();
     });
   }
 

@@ -9,74 +9,6 @@ import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
 import type { Sh101Params } from '../../audio/synthModules/Sh101Module';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
 
-const SH101_PRESETS: { name: string; patch: Partial<Sh101Params> }[] = [
-  {
-    name: 'Electro Bass',
-    patch: {
-      pulseLevel: 0.55,
-      sawLevel: 0.75,
-      subLevel: 0.7,
-      subOctave: -1,
-      cutoff: 680,
-      resonance: 0.42,
-      envMod: 0.72,
-      attack: 0.003,
-      decay: 0.28,
-      sustain: 0.32,
-      release: 0.12,
-    },
-  },
-  {
-    name: 'Liquid Lead',
-    patch: {
-      pulseLevel: 0.75,
-      sawLevel: 0.45,
-      subLevel: 0.2,
-      cutoff: 1200,
-      resonance: 0.62,
-      envMod: 0.65,
-      filterMod: 0.18,
-      lfoRate: 5.2,
-      attack: 0.01,
-      decay: 0.45,
-      sustain: 0.65,
-      release: 0.25,
-      portamentoMs: 65,
-    },
-  },
-  {
-    name: 'Sub -2 Oct',
-    patch: {
-      pulseLevel: 0.15,
-      sawLevel: 0.4,
-      subLevel: 0.95,
-      subOctave: -2,
-      cutoff: 420,
-      resonance: 0.25,
-      envMod: 0.45,
-      attack: 0.004,
-      decay: 0.35,
-      sustain: 0.55,
-      release: 0.15,
-    },
-  },
-  {
-    name: 'Acid Pluck',
-    patch: {
-      pulseLevel: 0.25,
-      sawLevel: 0.9,
-      subLevel: 0.45,
-      cutoff: 320,
-      resonance: 0.78,
-      envMod: 0.88,
-      attack: 0.002,
-      decay: 0.22,
-      sustain: 0.1,
-      release: 0.1,
-    },
-  },
-];
-
 const CHASSIS_STYLES: Record<
   Sh101Params['chassisColor'],
   { border: string; bg: string; badge: string; accent: string }
@@ -102,64 +34,20 @@ const CHASSIS_STYLES: Record<
 };
 
 export const Sh101Panel: React.FC<SynthModulePanelProps<Sh101Params>> = ({
-  track,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
   const theme = CHASSIS_STYLES[params.chassisColor ?? 'grey'];
 
   return (
     <div
-      className={`h-full rounded-xl border ${theme.border} bg-gradient-to-b ${theme.bg} flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border ${theme.border} bg-gradient-to-b ${theme.bg} flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* SH-101 Header + Chassis Color Switcher + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className={`px-2 py-0.5 rounded font-studio-mono text-[11px] font-black tracking-wider ${theme.badge}`}>
-            SH-101
-          </span>
-          <span className="font-studio-mono text-xs font-bold text-white">
-            MONOSYNTH
-          </span>
-          {/* Grey / Red / Blue chassis swatches */}
-          <div className="flex items-center gap-1 ml-1 bg-black/40 px-1.5 py-0.5 rounded border border-white/10">
-            {(['grey', 'red', 'blue'] as const).map((col) => (
-              <button
-                key={col}
-                type="button"
-                onClick={() => onUpdateParams((prev) => ({ ...prev, chassisColor: col }))}
-                className={`w-3 h-3 rounded-full border cursor-pointer ${
-                  params.chassisColor === col ? 'border-white scale-110' : 'border-white/30 opacity-60'
-                } ${col === 'grey' ? 'bg-slate-400' : col === 'red' ? 'bg-red-500' : 'bg-sky-500'}`}
-                title={`SH-101 ${col.toUpperCase()} Chassis`}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1">
-          {SH101_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((prev) => ({ ...prev, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-studio-mono text-[9px] font-bold text-white cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* 4 Classic SH-101 Sections: MODULATOR | SOURCE MIXER | VCF | VCA & ADSR */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">
         {/* Source Mixer */}
@@ -439,19 +327,6 @@ export const Sh101Panel: React.FC<SynthModulePanelProps<Sh101Params>> = ({
               formatValue={(v) => `${Math.round(v * 1000)}ms`}
               onChange={(release) => onUpdateParams((prev) => ({ ...prev, release }))}
             />
-          </div>
-          <div className="flex justify-end pt-1 border-t border-white/10">
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onAuditionHit(track.index);
-              }}
-              style={{ backgroundColor: theme.accent }}
-              className="px-3 py-1 rounded font-studio-mono text-[9.5px] font-extrabold text-black cursor-pointer"
-            >
-              🔊 AUDITION SH-101
-            </button>
           </div>
         </div>
       </div>

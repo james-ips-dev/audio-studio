@@ -258,7 +258,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
   };
 
   return (
-    <div className="h-full w-full rounded-xl border border-white/10 bg-[#151821] px-1.5 py-2 flex flex-col gap-1.5 overflow-hidden">
+    <div className="h-full w-full rounded-xl border border-white/10 bg-[#151821] px-1.5 py-1.5 flex flex-col gap-1 overflow-hidden">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-1 font-studio-mono text-[9.5px] shrink-0">
         <div className="flex items-center gap-2">
@@ -272,7 +272,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
           <button
             type="button"
             onClick={onToggleDragExtendMode}
-            className={`h-6 px-2 rounded border font-bold cursor-pointer ${
+            className={`h-5 px-2 rounded border font-bold cursor-pointer ${
               dragExtendMode
                 ? 'bg-purple-500/25 text-purple-200 border-purple-400/50'
                 : 'bg-white/5 text-gray-400 border-white/10'
@@ -283,7 +283,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
           <button
             type="button"
             onClick={() => onAnswerMeCoPlay(focusedTrack.index)}
-            className="h-6 px-2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold cursor-pointer"
+            className="h-5 px-2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold cursor-pointer"
           >
             🤖 AUTO-GROOVE
           </button>
@@ -304,7 +304,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
               key={tl.id}
               type="button"
               onClick={() => onApplyVelocityTool(tl.id)}
-              className="h-6 px-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold cursor-pointer"
+              className="h-5 px-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-300 font-bold cursor-pointer"
             >
               {tl.label}
             </button>
@@ -425,11 +425,15 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
                         : isCoveredTie
                           ? `${focusedTrack.color}66`
                           : Math.floor(col / 4) % 2 === 0
-                            ? '#141824'
-                            : '#0F131D',
+                            ? '#2E3856'
+                            : '#0F131E',
                       borderColor: isHead ? '#FFFFFF' : 'rgba(255,255,255,0.05)',
                     }}
-                    className="h-full rounded-xs border cursor-pointer touch-none"
+                    className={`relative h-full rounded-xs border cursor-pointer touch-none ${
+                      col > 0 && col % 4 === 0
+                        ? "ml-1.5 before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-[2px] before:rounded-full before:bg-white/30"
+                        : ''
+                    }`}
                   />
                 );
               })}
@@ -441,7 +445,7 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
       {/* Bottom 16-Step Paintable Wave Velocity Lane (Pixel-Aligned with Sequencer Steps) */}
       <div
         className={`${
-          isExpanded ? 'h-28' : 'h-12'
+          isExpanded ? 'h-24' : 'h-10'
         } shrink-0 flex items-center gap-1.5 pt-0.5`}
       >
         <div className="w-44 sm:w-52 shrink-0 px-2 font-studio-mono text-[9px] text-gray-400 font-bold flex items-center justify-between">
@@ -492,10 +496,14 @@ export const PianoRollSongTab: React.FC<PianoRollSongTabProps> = ({
             return (
               <div
                 key={col}
-                className={`h-full w-full rounded-xs flex items-end overflow-hidden pointer-events-none border ${
+                className={`relative h-full w-full rounded-xs flex items-end overflow-visible pointer-events-none border ${
                   isActiveBar
                     ? 'border-white/60 bg-white/15'
                     : 'border-transparent bg-white/5'
+                } ${
+                  col > 0 && col % 4 === 0
+                    ? "ml-1.5 before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-[2px] before:rounded-full before:bg-white/30"
+                    : ''
                 }`}
               >
                 <div

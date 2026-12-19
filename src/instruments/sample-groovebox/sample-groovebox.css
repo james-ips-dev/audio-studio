@@ -16,6 +16,9 @@
 .inst-sample-groovebox select {
   color: #F9FAFB !important;
   background-color: #161A24 !important;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1;
 }
 
 .inst-sample-groovebox select option,

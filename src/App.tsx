@@ -194,7 +194,7 @@ export const App: React.FC = () => {
             style={{
               borderColor: `${activeInstrument.badge.accentHex}66`,
             }}
-            className={`h-6 rounded bg-[#161A24] border px-2 font-studio-mono text-[11px] font-bold text-white tracking-wider cursor-pointer ${
+            className={`h-5 py-0 leading-none rounded bg-[#161A24] border px-2 font-studio-mono text-[10px] font-bold text-white tracking-wider cursor-pointer ${
               isSwitching ? 'opacity-60 cursor-wait' : ''
             }`}
           >

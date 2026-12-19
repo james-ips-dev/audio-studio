@@ -9,155 +9,19 @@ import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
 import type { ObXaParams, ObXaWave } from '../../audio/synthModules/ObXaModule';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
 
-const OBXA_PRESETS: { name: string; patch: Partial<ObXaParams> }[] = [
-  {
-    name: 'Jump 80s Brass',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: 0,
-      osc1Level: 0.9,
-      osc2Wave: 'sawtooth',
-      osc2Semis: 0,
-      osc2Detune: 16,
-      osc2Level: 0.88,
-      xMod: 0,
-      voiceSpread: 0.8,
-      filterMode: '12dB',
-      cutoff: 2200,
-      resonance: 0.22,
-      filterEnvAmt: 0.65,
-      ampAttack: 0.008,
-      ampDecay: 0.45,
-      ampSustain: 0.78,
-      ampRelease: 0.28,
-    },
-  },
-  {
-    name: 'OB-Xa Lush Pad',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: 0,
-      osc1Level: 0.85,
-      osc2Wave: 'square',
-      osc2Semis: 0,
-      osc2Detune: 20,
-      osc2Level: 0.75,
-      xMod: 0,
-      voiceSpread: 0.92,
-      filterMode: '24dB',
-      cutoff: 1600,
-      resonance: 0.26,
-      filterEnvAmt: 0.42,
-      lfoToFilter: 0.14,
-      ampAttack: 0.22,
-      ampDecay: 0.95,
-      ampSustain: 0.84,
-      ampRelease: 0.75,
-    },
-  },
-  {
-    name: 'X-Mod Power',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: 0,
-      osc1Level: 0.88,
-      osc2Wave: 'square',
-      osc2Semis: 7,
-      osc2Detune: 8,
-      osc2Level: 0.65,
-      xMod: 0.48,
-      voiceSpread: 0.55,
-      filterMode: '24dB',
-      cutoff: 1900,
-      resonance: 0.4,
-      filterEnvAmt: 0.68,
-    },
-  },
-  {
-    name: 'Oberheim Fat Bass',
-    patch: {
-      osc1Wave: 'sawtooth',
-      osc1Octave: -1,
-      osc1Level: 0.9,
-      osc2Wave: 'square',
-      osc2Semis: -12,
-      osc2Detune: 8,
-      osc2Level: 0.78,
-      xMod: 0,
-      voiceSpread: 0.45,
-      filterMode: '24dB',
-      cutoff: 580,
-      resonance: 0.34,
-      filterEnvAmt: 0.76,
-      ampAttack: 0.003,
-      ampDecay: 0.36,
-      ampSustain: 0.45,
-      ampRelease: 0.14,
-    },
-  },
-];
-
 export const ObXaPanel: React.FC<SynthModulePanelProps<ObXaParams>> = ({
-  project,
-  track,
-  engine,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
-  const triggerChord = () => {
-    const root = 60 + project.rootNote;
-    for (const s of [0, 4, 7, 11]) {
-      engine.triggerLiveNote(track.index, root + s, 0.78, 0.55);
-    }
-  };
-
   return (
     <div
-      className={`h-full rounded-xl border border-sky-500/40 bg-gradient-to-b from-[#111927] via-[#0E131D] to-[#090C12] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border border-sky-500/40 bg-gradient-to-b from-[#111927] via-[#0E131D] to-[#090C12] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Oberheim Pinstripe-Blue Header + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-500/35 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-sky-500 text-slate-950 font-studio-mono text-[11px] font-black tracking-wider">
-            OBERHEIM OB-Xa
-          </span>
-          <span className="font-studio-mono text-xs font-bold tracking-wider text-sky-100">
-            8-VOICE <span className="text-sky-400 font-normal">// 12/24dB STEREO</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {OBXA_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/30 border border-sky-400/35 font-studio-mono text-[9px] font-bold text-sky-100 cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              triggerChord();
-            }}
-            className="px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 font-studio-mono text-[9.5px] font-extrabold text-slate-950 cursor-pointer"
-          >
-            🎹 TEST CHORD
-          </button>
-        </div>
-      </div>
 
       {/* 3-Column OB-Xa Layout */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">

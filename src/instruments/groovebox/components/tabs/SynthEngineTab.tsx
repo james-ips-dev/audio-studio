@@ -7,6 +7,7 @@ import {
   resolveTrackEngineId,
 } from '../../audio/synthModules/registry';
 import { renderSynthModulePanel } from '../synthModules/panelRegistry';
+import { MODULE_PRESETS, mutateModuleParams } from '../synthModules/moduleMeta';
 import {
   applyBeginnerMacroToSynth,
   applyPresetItemToSynth,
@@ -223,6 +224,8 @@ const MOD_SOURCES: ModMatrixSource[] = [
   'osc2Fm',
   'kaossX',
   'kaossY',
+  'macro1',
+  'macro2',
 ];
 const MOD_DESTS: ModMatrixDestination[] = [
   'cutoff',
@@ -233,9 +236,19 @@ const MOD_DESTS: ModMatrixDestination[] = [
   'pwm',
   'fmCrossMod',
   'osc1Level',
+  'osc2Level',
   'sub1Level',
+  'sub2Level',
+  'noiseLevel',
   'pan',
+  'stereoWidth',
   'unisonDetune',
+  'glideTime',
+  'ampAttack',
+  'ampDecay',
+  'filterEnvAmt',
+  'lfo1Rate',
+  'lfo2Rate',
   'reverbSend',
   'delaySend',
 ];
@@ -255,8 +268,9 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   onSaveUserSound,
 }) => {
   const [mutatedSparkle, setMutatedSparkle] = useState(false);
-  const [abSnapshot, setAbSnapshot] = useState<ProSynthConfig | null>(null);
-  const [isComparingB, setIsComparingB] = useState(false);
+  const [selectedModulePreset, setSelectedModulePreset] = useState<
+    Record<string, string>
+  >({});
   const [saveSoundOpen, setSaveSoundOpen] = useState(false);
   const [saveSoundName, setSaveSoundName] = useState('');
   const [saveSoundCategory, setSaveSoundCategory] =
@@ -461,7 +475,6 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   };
 
   const handleMutate = () => {
-    setAbSnapshot(track.synth);
     setMutatedSparkle(true);
     window.setTimeout(() => setMutatedSparkle(false), 750);
 
@@ -527,22 +540,404 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
     onAuditionHit(track.index);
   };
 
-  const handleToggleABCompare = () => {
-    if (!abSnapshot) {
-      setAbSnapshot(track.synth);
-      return;
-    }
-    const current = track.synth;
-    setAbSnapshot(current);
-    setIsComparingB((v) => !v);
-    onUpdateTrackSynth(track.index, () => abSnapshot);
-  };
-
   const isPro = project.mode === 'pro';
   const s = track.synth;
   const activeEngineId = resolveTrackEngineId(track);
   const availableModules = listSynthModules();
   const activeModule = getSynthModule(activeEngineId);
+  const moduleParams: Record<string, unknown> =
+    activeEngineId !== 'pro-synth'
+      ? (track.moduleParams?.[activeEngineId] ??
+        activeModule.createDefaultParams(track.index, track))
+      : {};
+  const modulePresets =
+    activeEngineId !== 'pro-synth' ? (MODULE_PRESETS[activeEngineId] ?? []) : [];
+  const modulePresetKey = `${track.index}:${activeEngineId}`;
+  const currentModulePresetName =
+    selectedModulePreset[modulePresetKey] ?? modulePresets[0]?.name ?? '';
+
+  const applyModulePreset = (presetName: string) => {
+    const chosen = modulePresets.find((p) => p.name === presetName);
+    if (!chosen) return;
+    setSelectedModulePreset((prev) => ({
+      ...prev,
+      [modulePresetKey]: chosen.name,
+    }));
+    onUpdateTrackModuleParams?.(track.index, activeEngineId, (prev) => ({
+      ...prev,
+      ...chosen.patch,
+    }));
+    onAuditionHit(track.index);
+  };
+
+  const cycleModulePreset = (dir: -1 | 1) => {
+    if (modulePresets.length === 0) return;
+    const idx = modulePresets.findIndex((p) => p.name === currentModulePresetName);
+    const nextIdx = (idx + dir + modulePresets.length) % modulePresets.length;
+    applyModulePreset(modulePresets[nextIdx].name);
+  };
+
+  const handleMutateActive = () => {
+    if (activeEngineId === 'pro-synth') {
+      handleMutate();
+      return;
+    }
+    setMutatedSparkle(true);
+    window.setTimeout(() => setMutatedSparkle(false), 750);
+    onUpdateTrackModuleParams?.(track.index, activeEngineId, (prev) =>
+      mutateModuleParams(prev)
+    );
+    onAuditionHit(track.index);
+  };
+
+  const updateModuleField = (patch: Record<string, unknown>) => {
+    onUpdateTrackModuleParams?.(track.index, activeEngineId, (prev) => ({
+      ...prev,
+      ...patch,
+    }));
+  };
+
+  const extraControlClass =
+    'h-5 w-[112px] bg-black/60 rounded border border-white/15 px-1.5 font-studio-mono text-[10px] font-bold text-white cursor-pointer shrink-0';
+
+  const renderExtraControl = (): React.ReactNode => {
+    if (activeEngineId === 'pro-synth') {
+      return (
+        <select
+          aria-label="Voice Mode"
+          value={s.voice.mode}
+          onChange={(e) => {
+            const mode = e.target.value as VoiceMode;
+            onUpdateTrackSynth(track.index, (prev) => ({
+              ...prev,
+              voice: { ...prev.voice, mode },
+            }));
+          }}
+          className={extraControlClass}
+        >
+          {VOICE_MODES.map((m) => (
+            <option key={m} value={m} className="bg-[#12151E]">
+              {m.toUpperCase()}
+            </option>
+          ))}
+        </select>
+      );
+    }
+
+    if (
+      activeEngineId === 'tr-808' ||
+      activeEngineId === 'tr-909' ||
+      activeEngineId === 'linndrum'
+    ) {
+      const kt = Boolean(moduleParams.keyTrack);
+      return (
+        <select
+          aria-label="Drum Keytrack"
+          value={kt ? 'on' : 'off'}
+          onChange={(e) => updateModuleField({ keyTrack: e.target.value === 'on' })}
+          className={extraControlClass}
+        >
+          <option value="off" className="bg-[#12151E]">
+            KEYTRACK OFF
+          </option>
+          <option value="on" className="bg-[#12151E]">
+            KEYTRACK ON
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'juno-106') {
+      const chorus = String(moduleParams.chorusMode ?? 'I');
+      return (
+        <select
+          aria-label="Juno-106 Chorus Mode"
+          value={chorus}
+          onChange={(e) => updateModuleField({ chorusMode: e.target.value })}
+          className={extraControlClass}
+        >
+          <option value="off" className="bg-[#12151E]">
+            CHORUS: OFF
+          </option>
+          <option value="I" className="bg-[#12151E]">
+            CHORUS: I
+          </option>
+          <option value="II" className="bg-[#12151E]">
+            CHORUS: II
+          </option>
+          <option value="I+II" className="bg-[#12151E]">
+            CHORUS: I+II
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'tb-303') {
+      const slideOn = Boolean(moduleParams.alwaysSlide);
+      return (
+        <select
+          aria-label="TB-303 Auto Slide"
+          value={slideOn ? 'on' : 'off'}
+          onChange={(e) => updateModuleField({ alwaysSlide: e.target.value === 'on' })}
+          className={extraControlClass}
+        >
+          <option value="off" className="bg-[#12151E]">
+            SLIDE: OFF
+          </option>
+          <option value="on" className="bg-[#12151E]">
+            SLIDE: ON
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'sh-101') {
+      const color = String(moduleParams.chassisColor ?? 'grey');
+      return (
+        <select
+          aria-label="SH-101 Chassis Color"
+          value={color}
+          onChange={(e) => updateModuleField({ chassisColor: e.target.value })}
+          className={extraControlClass}
+        >
+          <option value="grey" className="bg-[#12151E]">
+            CHASSIS: GREY
+          </option>
+          <option value="red" className="bg-[#12151E]">
+            CHASSIS: RED
+          </option>
+          <option value="blue" className="bg-[#12151E]">
+            CHASSIS: BLUE
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'bass-station-2') {
+      const fMode = String(moduleParams.filterMode ?? 'classic');
+      const fSlope = String(moduleParams.filterSlope ?? '24dB');
+      return (
+        <select
+          aria-label="Bass Station II Filter Mode"
+          value={`${fMode}:${fSlope}`}
+          onChange={(e) => {
+            const [filterMode, filterSlope] = e.target.value.split(':');
+            updateModuleField({ filterMode, filterSlope });
+          }}
+          className={extraControlClass}
+        >
+          <option value="classic:24dB" className="bg-[#12151E]">
+            CLASSIC 24dB
+          </option>
+          <option value="classic:12dB" className="bg-[#12151E]">
+            CLASSIC 12dB
+          </option>
+          <option value="acid:24dB" className="bg-[#12151E]">
+            ACID 24dB
+          </option>
+          <option value="acid:12dB" className="bg-[#12151E]">
+            ACID 12dB
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'jupiter-8') {
+      const slope = String(moduleParams.filterSlope ?? '24dB');
+      return (
+        <select
+          aria-label="Jupiter-8 Filter Slope"
+          value={slope}
+          onChange={(e) => updateModuleField({ filterSlope: e.target.value })}
+          className={extraControlClass}
+        >
+          <option value="24dB" className="bg-[#12151E]">
+            VCF: 24dB
+          </option>
+          <option value="12dB" className="bg-[#12151E]">
+            VCF: 12dB
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'oberheim-obxa') {
+      const fMode = String(moduleParams.filterMode ?? '24dB');
+      return (
+        <select
+          aria-label="OB-Xa Filter Slope"
+          value={fMode}
+          onChange={(e) => updateModuleField({ filterMode: e.target.value })}
+          className={extraControlClass}
+        >
+          <option value="24dB" className="bg-[#12151E]">
+            VCF: 24dB
+          </option>
+          <option value="12dB" className="bg-[#12151E]">
+            VCF: 12dB
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'arp-odyssey') {
+      const rev = String(moduleParams.filterRev ?? 'mk2');
+      return (
+        <select
+          aria-label="ARP Odyssey Filter Revision"
+          value={rev}
+          onChange={(e) => updateModuleField({ filterRev: e.target.value })}
+          className={extraControlClass}
+        >
+          <option value="mk1" className="bg-[#12151E]">
+            VCF: MK1
+          </option>
+          <option value="mk2" className="bg-[#12151E]">
+            VCF: MK2
+          </option>
+          <option value="mk3" className="bg-[#12151E]">
+            VCF: MK3
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'korg-ms2000') {
+      const modMode = String(moduleParams.osc2ModMode ?? 'off');
+      return (
+        <select
+          aria-label="MS2000 Osc Mod Mode"
+          value={modMode}
+          onChange={(e) => updateModuleField({ osc2ModMode: e.target.value })}
+          className={extraControlClass}
+        >
+          <option value="off" className="bg-[#12151E]">
+            MOD: OFF
+          </option>
+          <option value="cross" className="bg-[#12151E]">
+            MOD: CROSS
+          </option>
+          <option value="ring" className="bg-[#12151E]">
+            MOD: RING
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'yamaha-dx7') {
+      const alg = String(moduleParams.algorithm ?? 'epiano');
+      return (
+        <select
+          aria-label="DX7 Algorithm"
+          value={alg}
+          onChange={(e) => updateModuleField({ algorithm: e.target.value })}
+          className={extraControlClass}
+        >
+          <option value="epiano" className="bg-[#12151E]">
+            ALG 1: PAIR
+          </option>
+          <option value="stack" className="bg-[#12151E]">
+            ALG 2: STACK
+          </option>
+          <option value="bass3to1" className="bg-[#12151E]">
+            ALG 3: 3→1
+          </option>
+          <option value="parallel" className="bg-[#12151E]">
+            ALG 4: ORGAN
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'prophet-5') {
+      const slop = Number(moduleParams.vintageSlop ?? 0.35);
+      const bucket =
+        slop < 0.15 ? '0' : slop < 0.5 ? '0.35' : slop < 0.8 ? '0.65' : '1';
+      return (
+        <select
+          aria-label="Prophet-5 Vintage Slop"
+          value={bucket}
+          onChange={(e) =>
+            updateModuleField({ vintageSlop: Number(e.target.value) })
+          }
+          className={extraControlClass}
+        >
+          <option value="0" className="bg-[#12151E]">
+            SLOP: CLEAN
+          </option>
+          <option value="0.35" className="bg-[#12151E]">
+            SLOP: VINTAGE
+          </option>
+          <option value="0.65" className="bg-[#12151E]">
+            SLOP: WARM
+          </option>
+          <option value="1" className="bg-[#12151E]">
+            SLOP: DRIFT
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'minimoog-d') {
+      const glide = Number(moduleParams.glideMs ?? 25);
+      const bucket =
+        glide < 5 ? '0' : glide < 50 ? '25' : glide < 120 ? '85' : '180';
+      return (
+        <select
+          aria-label="Minimoog Glide"
+          value={bucket}
+          onChange={(e) =>
+            updateModuleField({ glideMs: Number(e.target.value) })
+          }
+          className={extraControlClass}
+        >
+          <option value="0" className="bg-[#12151E]">
+            GLIDE: OFF
+          </option>
+          <option value="25" className="bg-[#12151E]">
+            GLIDE: SHORT
+          </option>
+          <option value="85" className="bg-[#12151E]">
+            GLIDE: MED
+          </option>
+          <option value="180" className="bg-[#12151E]">
+            GLIDE: LONG
+          </option>
+        </select>
+      );
+    }
+
+    if (activeEngineId === 'korg-ms20') {
+      const glide = Number(moduleParams.portamentoMs ?? 20);
+      const bucket =
+        glide < 5 ? '0' : glide < 45 ? '20' : glide < 110 ? '75' : '160';
+      return (
+        <select
+          aria-label="MS-20 Portamento"
+          value={bucket}
+          onChange={(e) =>
+            updateModuleField({ portamentoMs: Number(e.target.value) })
+          }
+          className={extraControlClass}
+        >
+          <option value="0" className="bg-[#12151E]">
+            GLIDE: OFF
+          </option>
+          <option value="20" className="bg-[#12151E]">
+            GLIDE: SHORT
+          </option>
+          <option value="75" className="bg-[#12151E]">
+            GLIDE: MED
+          </option>
+          <option value="160" className="bg-[#12151E]">
+            GLIDE: LONG
+          </option>
+        </select>
+      );
+    }
+
+    return null;
+  };
 
   const engineSelector = (
     <select
@@ -552,7 +947,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
       onChange={(e) =>
         onSelectTrackEngine?.(track.index, e.target.value as SynthEngineId)
       }
-      className="bg-black/65 rounded border border-sky-400/35 px-1.5 py-0.5 font-studio-mono text-[10px] font-bold text-sky-300 cursor-pointer"
+      className="h-5 w-[132px] bg-black/65 rounded border border-sky-400/35 px-1.5 font-studio-mono text-[10px] font-bold text-sky-300 cursor-pointer shrink-0"
     >
       {availableModules.map((mod) => (
         <option key={mod.id} value={mod.id} className="bg-[#12151E] text-white">
@@ -562,11 +957,156 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
     </select>
   );
 
+  // Standardized single-row header across ALL synths & modes:
+  // [TRK 1] | [SYNTH] | [PATCH] | [EXTRA] | [HIT] | [MUTATE] | [SAVE]
+  const unifiedHeaderBar = (
+    <div className="flex items-center justify-between gap-1.5 rounded-lg border border-white/10 bg-[#151821] px-2 py-0.5 shrink-0 overflow-x-auto">
+      <div className="flex items-center gap-1.5 shrink-0">
+        <span
+          className="h-5 w-[44px] flex items-center justify-center rounded font-studio-mono text-[9.5px] font-black text-black tabular-nums shrink-0"
+          style={{ backgroundColor: track.color }}
+        >
+          TRK {track.index + 1}
+        </span>
+
+        <span className="h-3.5 w-px bg-white/15 shrink-0" />
+        {engineSelector}
+
+        <span className="h-3.5 w-px bg-white/15 shrink-0" />
+        {activeEngineId === 'pro-synth' ? (
+          <div className="flex items-center h-5 bg-black/60 rounded border border-white/15 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleCyclePreset(-1)}
+              className="h-full px-1 text-[9.5px] text-gray-300 hover:text-white cursor-pointer"
+            >
+              ◀
+            </button>
+            <select
+              aria-label="Track Synth Preset"
+              value={track.presetName}
+              onChange={(e) => handleSelectPresetByName(e.target.value)}
+              className="h-full bg-transparent px-1 font-studio-mono text-[9.5px] font-bold text-amber-300 w-[136px] truncate cursor-pointer"
+            >
+              <optgroup
+                label="🎛️ Studio Pro Presets (10)"
+                className="bg-[#12151E] text-sky-300"
+              >
+                {(TRACK_PRESET_BANKS[track.index] ?? [])
+                  .filter((p) => p.modeTag === 'pro')
+                  .map((p) => (
+                    <option
+                      key={p.name}
+                      value={p.name}
+                      className="bg-[#12151E] text-white"
+                    >
+                      {p.name}
+                    </option>
+                  ))}
+              </optgroup>
+              <optgroup
+                label="🌱 Play Mode Presets (10)"
+                className="bg-[#12151E] text-rose-300"
+              >
+                {(TRACK_PRESET_BANKS[track.index] ?? [])
+                  .filter((p) => p.modeTag === 'beginner')
+                  .map((p) => (
+                    <option
+                      key={p.name}
+                      value={p.name}
+                      className="bg-[#12151E] text-white"
+                    >
+                      {p.name}
+                    </option>
+                  ))}
+              </optgroup>
+            </select>
+            <button
+              type="button"
+              onClick={() => handleCyclePreset(1)}
+              className="h-full px-1 text-[9.5px] text-gray-300 hover:text-white cursor-pointer"
+            >
+              ▶
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center h-5 bg-black/60 rounded border border-white/15 shrink-0">
+            <button
+              type="button"
+              onClick={() => cycleModulePreset(-1)}
+              className="h-full px-1 text-[9.5px] text-gray-300 hover:text-white cursor-pointer"
+            >
+              ◀
+            </button>
+            <select
+              aria-label="Synth Module Preset"
+              value={currentModulePresetName}
+              onChange={(e) => applyModulePreset(e.target.value)}
+              className="h-full bg-transparent px-1 font-studio-mono text-[9.5px] font-bold text-amber-300 w-[136px] truncate cursor-pointer"
+            >
+              {modulePresets.map((p) => (
+                <option
+                  key={p.name}
+                  value={p.name}
+                  className="bg-[#12151E] text-white"
+                >
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => cycleModulePreset(1)}
+              className="h-full px-1 text-[9.5px] text-gray-300 hover:text-white cursor-pointer"
+            >
+              ▶
+            </button>
+          </div>
+        )}
+
+        <span className="h-3.5 w-px bg-white/15 shrink-0" />
+        {renderExtraControl()}
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onAuditionHit(track.index);
+          }}
+          style={{ backgroundColor: track.color }}
+          className="h-5 px-2 rounded font-studio-mono text-[9.5px] font-bold text-black cursor-pointer shadow shrink-0"
+        >
+          HIT
+        </button>
+        <span className="h-3.5 w-px bg-white/15 shrink-0" />
+        <button
+          type="button"
+          onClick={handleMutateActive}
+          className={`h-5 px-2 rounded font-studio-mono text-[9.5px] font-bold border cursor-pointer shrink-0 transition-colors ${
+            mutatedSparkle
+              ? 'bg-amber-400 text-black border-amber-300'
+              : 'bg-amber-400/20 hover:bg-amber-400/35 border-amber-400/50 text-amber-300'
+          }`}
+        >
+          MUTATE
+        </button>
+        <span className="h-3.5 w-px bg-white/15 shrink-0" />
+        <button
+          type="button"
+          onClick={openSaveSoundModal}
+          className="h-5 px-2 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 font-studio-mono text-[9.5px] font-bold text-emerald-300 cursor-pointer shrink-0"
+          title="Save current track synth patch to My Sounds"
+        >
+          {saveSuccessToast ? 'SAVED' : 'SAVE'}
+        </button>
+      </div>
+    </div>
+  );
+
   // Custom Synth Module View (when a non-ProSynth module is active on this track)
   if (activeEngineId !== 'pro-synth') {
-    const moduleParams =
-      track.moduleParams?.[activeEngineId] ??
-      activeModule.createDefaultParams(track.index, track);
     const customPanelNode = renderSynthModulePanel(activeEngineId, {
       project,
       track,
@@ -582,45 +1122,10 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
     });
 
     return (
-      <div className="flex flex-col gap-2 min-h-full">
+      <div className="flex flex-col gap-1.5 h-full min-h-0 overflow-hidden">
         {saveSoundModal}
-        <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-[#151821] px-2.5 py-1.5 shrink-0">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span
-              className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
-              style={{ backgroundColor: track.color }}
-            >
-              TRK {track.index + 1} // {track.name}
-            </span>
-            {engineSelector}
-            <span className="font-studio-mono text-[10px] text-gray-400 hidden sm:inline">
-              {activeModule.description}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onAuditionHit(track.index);
-              }}
-              style={{ backgroundColor: track.color }}
-              className="px-2.5 py-1 rounded font-studio-mono text-[10px] font-bold text-black cursor-pointer shadow"
-            >
-              🔊 HIT
-            </button>
-            <button
-              type="button"
-              onClick={openSaveSoundModal}
-              className="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 font-studio-mono text-[10px] font-bold text-emerald-300 cursor-pointer"
-              title="Save current synth patch to My Sounds Library"
-            >
-              {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
-            </button>
-          </div>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        {unifiedHeaderBar}
+        <div className="flex-1 min-h-0 overflow-y-auto studio-thin-scroll">
           {customPanelNode ?? (
             <div className="h-full rounded-xl border border-white/10 bg-[#151821] flex items-center justify-center font-studio-mono text-xs text-gray-400">
               No UI panel registered for engine: {activeEngineId}
@@ -634,123 +1139,18 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
   // Beginner Mode View
   if (!isPro) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:h-full">
+      <div className="flex flex-col gap-1.5 h-full min-h-0 overflow-hidden">
         {saveSoundModal}
-        {/* Left: Preset Browser, Live Zero-Crossing Oscilloscope & Waveform + ADSR */}
-        <div
-          className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 overflow-y-auto studio-thin-scroll ${
-            isExpanded ? 'p-3' : 'p-2'
-          }`}
-        >
-          <div className="flex flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              <span
-                className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
-                style={{ backgroundColor: track.color }}
-              >
-                TRK {track.index + 1} // {track.name}
-              </span>
-              {engineSelector}
-              <div className="flex items-center bg-black/50 rounded border border-white/10">
-                <button
-                  type="button"
-                  onClick={() => handleCyclePreset(-1)}
-                  className="px-1.5 py-0.5 text-xs text-gray-300 hover:text-white cursor-pointer"
-                >
-                  ◀
-                </button>
-                <select
-                  aria-label="Track Synth Preset"
-                  value={track.presetName}
-                  onChange={(e) => handleSelectPresetByName(e.target.value)}
-                  className="bg-transparent px-1.5 py-0.5 font-studio-mono text-[11px] font-bold text-white max-w-[160px] truncate cursor-pointer"
-                >
-                  <optgroup
-                    label="🌱 Play Mode Presets (10)"
-                    className="bg-[#12151E] text-rose-300"
-                  >
-                    {(TRACK_PRESET_BANKS[track.index] ?? [])
-                      .filter((p) => p.modeTag === 'beginner')
-                      .map((p) => (
-                        <option
-                          key={p.name}
-                          value={p.name}
-                          className="bg-[#12151E] text-white"
-                        >
-                          {p.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                  <optgroup
-                    label="🎛️ Studio Pro Presets (10)"
-                    className="bg-[#12151E] text-sky-300"
-                  >
-                    {(TRACK_PRESET_BANKS[track.index] ?? [])
-                      .filter((p) => p.modeTag === 'pro')
-                      .map((p) => (
-                        <option
-                          key={p.name}
-                          value={p.name}
-                          className="bg-[#12151E] text-white"
-                        >
-                          {p.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => handleCyclePreset(1)}
-                  className="px-1.5 py-0.5 text-xs text-gray-300 hover:text-white cursor-pointer"
-                >
-                  ▶
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1">
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  onAuditionHit(track.index);
-                }}
-                style={{ backgroundColor: track.color }}
-                className="px-2.5 py-1 rounded font-studio-mono text-[10px] font-bold text-black cursor-pointer shadow"
-              >
-                🔊 HIT
-              </button>
-              <button
-                type="button"
-                onClick={handleMutate}
-                className="px-2.5 py-1 rounded bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/50 font-studio-mono text-[10px] font-bold text-amber-300 cursor-pointer"
-              >
-                🎲 MUTATE
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleABCompare}
-                className={`px-2 py-1 rounded font-studio-mono text-[10px] font-bold border cursor-pointer ${
-                  isComparingB
-                    ? 'bg-sky-400 text-black border-sky-300'
-                    : 'bg-white/5 text-gray-300 border-white/10'
-                }`}
-              >
-                A/B
-              </button>
-              <button
-                type="button"
-                onClick={openSaveSoundModal}
-                className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 font-studio-mono text-[10px] font-bold text-emerald-300 cursor-pointer"
-                title="Save current track synth patch to My Sounds"
-              >
-                {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
-              </button>
-            </div>
-          </div>
-
-          {/* Live Zero-Crossing Oscilloscope + ADSR Mountain */}
-          <div className="grid grid-cols-2 gap-2 my-2 flex-1 min-h-[90px]">
+        {unifiedHeaderBar}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0 overflow-hidden">
+          {/* Left: Live Zero-Crossing Oscilloscope & Waveform + ADSR */}
+          <div
+            className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 overflow-hidden ${
+              isExpanded ? 'p-2.5' : 'p-1.5'
+            }`}
+          >
+            {/* Live Zero-Crossing Oscilloscope + ADSR Mountain */}
+          <div className="grid grid-cols-2 gap-1.5 my-0.5 flex-1 min-h-0">
             <div className="relative rounded-lg overflow-hidden border border-white/10 bg-[#0A0C12] flex items-center justify-center">
               <canvas
                 ref={scopeCanvasRef}
@@ -1098,133 +1498,23 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             </div>
           )}
         </div>
+        </div>
       </div>
     );
   }
 
   // PRO (STUDIO) Mode: Full Multi-Oscillator Synthesizer + Envelopes + 8-Slot Mod Matrix
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:h-full">
-      {/* Module 1 & 2: Voice/Glide + Oscilloscope/Waveform + Stacked Osc 1 & Osc 2 */}
+    <div className="flex flex-col gap-1.5 h-full min-h-0 overflow-hidden">
+      {saveSoundModal}
+      {unifiedHeaderBar}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-1.5 flex-1 min-h-0 overflow-hidden">
+      {/* Module 1 & 2: Oscilloscope/Waveform + Stacked Osc 1 & Osc 2 */}
       <div
         className={`studio-module-synth md:col-span-5 rounded-xl border border-white/10 bg-[#151821] flex flex-col justify-between min-h-0 overflow-y-auto studio-thin-scroll ${
-          isExpanded ? 'p-2.5' : 'p-2'
+          isExpanded ? 'p-2' : 'p-1.5'
         }`}
       >
-        <div className={`flex flex-col gap-1 border-b border-white/10 shrink-0 ${isExpanded ? 'pb-1.5' : 'pb-1'}`}>
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span
-              className="px-1.5 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black"
-              style={{ backgroundColor: track.color }}
-            >
-              {track.name}
-            </span>
-            {engineSelector}
-            <div className="flex items-center bg-black/60 rounded border border-white/15">
-              <button
-                type="button"
-                onClick={() => handleCyclePreset(-1)}
-                className="px-1 py-0.5 text-[10px] text-gray-300 hover:text-white cursor-pointer"
-              >
-                ◀
-              </button>
-              <select
-                aria-label="Pro Track Synth Preset"
-                value={track.presetName}
-                onChange={(e) => handleSelectPresetByName(e.target.value)}
-                className="bg-transparent px-1 py-0.5 font-studio-mono text-[10px] font-bold text-amber-300 max-w-[140px] truncate cursor-pointer"
-              >
-                <optgroup
-                  label="🎛️ Studio Pro Presets (10)"
-                  className="bg-[#12151E] text-sky-300"
-                >
-                  {(TRACK_PRESET_BANKS[track.index] ?? [])
-                    .filter((p) => p.modeTag === 'pro')
-                    .map((p) => (
-                      <option
-                        key={p.name}
-                        value={p.name}
-                        className="bg-[#12151E] text-white"
-                      >
-                        {p.name}
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup
-                  label="🌱 Play Mode Presets (10)"
-                  className="bg-[#12151E] text-rose-300"
-                >
-                  {(TRACK_PRESET_BANKS[track.index] ?? [])
-                    .filter((p) => p.modeTag === 'beginner')
-                    .map((p) => (
-                      <option
-                        key={p.name}
-                        value={p.name}
-                        className="bg-[#12151E] text-white"
-                      >
-                        {p.name}
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
-              <button
-                type="button"
-                onClick={() => handleCyclePreset(1)}
-                className="px-1 py-0.5 text-[10px] text-gray-300 hover:text-white cursor-pointer"
-              >
-                ▶
-              </button>
-            </div>
-            <select
-              aria-label="Voice Mode"
-              value={s.voice.mode}
-              onChange={(e) => {
-                const mode = e.target.value as VoiceMode;
-                onUpdateTrackSynth(track.index, (prev) => ({
-                  ...prev,
-                  voice: { ...prev.voice, mode },
-                }));
-              }}
-              className="bg-black/60 rounded border border-white/15 px-1.5 py-0.5 font-studio-mono text-[10px] text-white cursor-pointer"
-            >
-              {VOICE_MODES.map((m) => (
-                <option key={m} value={m} className="bg-[#12151E]">
-                  {m.toUpperCase()}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onAuditionHit(track.index);
-              }}
-              style={{ backgroundColor: track.color }}
-              className="px-2 py-0.5 rounded font-studio-mono text-[10px] font-bold text-black cursor-pointer"
-            >
-              AUDITION
-            </button>
-            <button
-              type="button"
-              onClick={handleMutate}
-              className="px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 font-studio-mono text-[10px] font-bold cursor-pointer"
-            >
-              🎲 MUTATE
-            </button>
-            <button
-              type="button"
-              onClick={openSaveSoundModal}
-              className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-400/40 font-studio-mono text-[10px] font-bold cursor-pointer"
-              title="Save current track synth patch to My Sounds"
-            >
-              {saveSuccessToast ? '✓ SAVED' : '💾 SAVE'}
-            </button>
-          </div>
-        </div>
-
         {/* Left Panel: Scope + Waveform (2 columns compact / 2 rows expanded) | Right Panel: Stacked Osc 1 & Osc 2 */}
         <div className="grid grid-cols-[0.95fr_1.35fr] gap-2 mt-1.5 flex-1 min-h-0">
           {/* Left Panel: Oscilloscope & Oscillator Waveform */}
@@ -1785,22 +2075,41 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <div className="bg-black/40 p-1.5 rounded border border-white/5 space-y-1">
               <div className="flex items-center justify-between text-indigo-300 font-bold">
                 <span>LFO 1</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateTrackSynth(track.index, (prev) => ({
-                      ...prev,
-                      lfo1: { ...prev.lfo1, sync: !prev.lfo1.sync },
-                    }))
-                  }
-                  className={`px-1 py-0.2 rounded text-[8px] border cursor-pointer ${
-                    s.lfo1.sync
-                      ? 'bg-indigo-500/30 text-indigo-200 border-indigo-400'
-                      : 'bg-white/5 text-gray-400 border-white/10'
-                  }`}
-                >
-                  {s.lfo1.sync ? 'SYNC' : 'FREE'}
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        lfo1: { ...prev.lfo1, retrigger: !prev.lfo1.retrigger },
+                      }))
+                    }
+                    title="Retrigger LFO 1 phase on each note attack vs free-running beat-synced phase"
+                    className={`px-1 py-0.2 rounded text-[8px] border cursor-pointer ${
+                      s.lfo1.retrigger
+                        ? 'bg-amber-500/25 text-amber-200 border-amber-400/70'
+                        : 'bg-white/5 text-gray-400 border-white/10'
+                    }`}
+                  >
+                    {s.lfo1.retrigger ? 'TRIG' : 'FLOW'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        lfo1: { ...prev.lfo1, sync: !prev.lfo1.sync },
+                      }))
+                    }
+                    className={`px-1 py-0.2 rounded text-[8px] border cursor-pointer ${
+                      s.lfo1.sync
+                        ? 'bg-indigo-500/30 text-indigo-200 border-indigo-400'
+                        : 'bg-white/5 text-gray-400 border-white/10'
+                    }`}
+                  >
+                    {s.lfo1.sync ? 'SYNC' : 'FREE'}
+                  </button>
+                </div>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-gray-400">WAVE:</span>
@@ -1869,22 +2178,41 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
             <div className="bg-black/40 p-1.5 rounded border border-white/5 space-y-1">
               <div className="flex items-center justify-between text-purple-300 font-bold">
                 <span>LFO 2</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateTrackSynth(track.index, (prev) => ({
-                      ...prev,
-                      lfo2: { ...prev.lfo2, sync: !prev.lfo2.sync },
-                    }))
-                  }
-                  className={`px-1 py-0.2 rounded text-[8px] border cursor-pointer ${
-                    s.lfo2.sync
-                      ? 'bg-purple-500/30 text-purple-200 border-purple-400'
-                      : 'bg-white/5 text-gray-400 border-white/10'
-                  }`}
-                >
-                  {s.lfo2.sync ? 'SYNC' : 'FREE'}
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        lfo2: { ...prev.lfo2, retrigger: !prev.lfo2.retrigger },
+                      }))
+                    }
+                    title="Retrigger LFO 2 phase on each note attack vs free-running beat-synced phase"
+                    className={`px-1 py-0.2 rounded text-[8px] border cursor-pointer ${
+                      s.lfo2.retrigger
+                        ? 'bg-amber-500/25 text-amber-200 border-amber-400/70'
+                        : 'bg-white/5 text-gray-400 border-white/10'
+                    }`}
+                  >
+                    {s.lfo2.retrigger ? 'TRIG' : 'FLOW'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTrackSynth(track.index, (prev) => ({
+                        ...prev,
+                        lfo2: { ...prev.lfo2, sync: !prev.lfo2.sync },
+                      }))
+                    }
+                    className={`px-1 py-0.2 rounded text-[8px] border cursor-pointer ${
+                      s.lfo2.sync
+                        ? 'bg-purple-500/30 text-purple-200 border-purple-400'
+                        : 'bg-white/5 text-gray-400 border-white/10'
+                    }`}
+                  >
+                    {s.lfo2.sync ? 'SYNC' : 'FREE'}
+                  </button>
+                </div>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-gray-400">WAVE:</span>
@@ -2058,7 +2386,7 @@ export const SynthEngineTab: React.FC<SynthEngineTabProps> = ({
           })}
         </div>
       </div>
-      {saveSoundModal}
+      </div>
     </div>
   );
 };

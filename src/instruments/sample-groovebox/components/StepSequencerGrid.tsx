@@ -22,8 +22,13 @@ export interface StepSequencerGridProps {
   focusedTrackIndex: number;
   visibleBar: number;
   autoFollowBar: boolean;
+  displayPatternId?: string;
+  perTrackPatternIds?: string[];
+  statusBadge?: string | null;
   currentGlobalStep?: number;
-  subscribePlayheadStep?: (cb: (step: number) => void) => () => void;
+  subscribePlayheadStep?: (
+    cb: (step: number, trackSteps?: number[]) => void
+  ) => () => void;
   isPlaying: boolean;
   pLockLatch: boolean;
   dragExtendMode: boolean;
@@ -56,6 +61,11 @@ export interface StepSequencerGridProps {
   onTrackVolumeChange: (trackIndex: number, volume: number) => void;
   onAnswerMeCoPlay: (trackIndex: number) => void;
   onDuplicateBar1ToAll: () => void;
+  onCopyTrackBar?: (
+    trackIndex: number,
+    sourceBar: number,
+    mode: 'next' | 'all'
+  ) => void;
   onClearTrackSteps: (trackIndex: number) => void;
 }
 
@@ -85,6 +95,9 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
   focusedTrackIndex,
   visibleBar,
   autoFollowBar,
+  displayPatternId,
+  perTrackPatternIds,
+  statusBadge,
   currentGlobalStep: propGlobalStep = 0,
   subscribePlayheadStep,
   isPlaying,
@@ -106,11 +119,13 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
   onTrackVolumeChange,
   onAnswerMeCoPlay,
   onDuplicateBar1ToAll,
+  onCopyTrackBar,
   onClearTrackSteps,
 }) => {
   const [euclidTrack, setEuclidTrack] = useState<number | null>(null);
   const [euclidPulses, setEuclidPulses] = useState<number>(5);
   const [euclidRot, setEuclidRot] = useState<number>(0);
+  const [copyBarTrack, setCopyBarTrack] = useState<number | null>(null);
   const [expandedTitleTrack, setExpandedTitleTrack] = useState<number | null>(
     null
   );
@@ -185,22 +200,38 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
     };
   }, []);
 
+  const primaryPatId = displayPatternId ?? project.activePatternId;
   const pat =
+    project.patterns[primaryPatId] ??
     project.patterns[project.activePatternId] ??
     Object.values(project.patterns)[0];
-  const barOffset = visibleBar * 16;
+  const effectiveVisibleBar = Math.min(
+    visibleBar,
+    Math.max(0, (pat?.bars ?? 1) - 1)
+  );
   const [localGlobalStep, setLocalGlobalStep] = useState<number>(propGlobalStep);
+  const [localTrackSteps, setLocalTrackSteps] = useState<number[] | null>(null);
   useEffect(() => {
     if (!subscribePlayheadStep) return;
-    return subscribePlayheadStep((step) => setLocalGlobalStep(step));
+    return subscribePlayheadStep((step, trackSteps) => {
+      setLocalGlobalStep(step);
+      setLocalTrackSteps(trackSteps ?? null);
+    });
   }, [subscribePlayheadStep]);
   const currentGlobalStep = subscribePlayheadStep ? localGlobalStep : propGlobalStep;
 
   const isPro = project.mode === 'pro';
 
+  const resolveTrackPattern = (trackIndex: number) => {
+    const pid = perTrackPatternIds?.[trackIndex] ?? primaryPatId;
+    return project.patterns[pid] ?? pat;
+  };
+
   const inspectedStepData =
     selectedStep && pat
-      ? pat.tracks[selectedStep.trackIndex]?.steps[selectedStep.stepIndex]
+      ? resolveTrackPattern(selectedStep.trackIndex)?.tracks[
+          selectedStep.trackIndex
+        ]?.steps[selectedStep.stepIndex]
       : null;
 
   const [slicePickerStep, setSlicePickerStep] = useState<{
@@ -213,6 +244,11 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
       {/* Top Sequencer Control Ribbon */}
       <div className="h-8 shrink-0 px-2.5 bg-[#141822] border-b border-white/8 flex items-center justify-between gap-2 overflow-x-auto font-studio-mono text-[9.5px]">
         <div className="flex items-center gap-1.5 shrink-0">
+          {statusBadge && (
+            <span className="h-5 px-2 rounded bg-amber-400/15 border border-amber-400/40 text-amber-300 font-bold flex items-center">
+              {statusBadge}
+            </span>
+          )}
           <span className="text-gray-400 font-bold">BARS:</span>
           {([1, 2, 3, 4] as const).map((b) => (
             <button
@@ -237,7 +273,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
               type="button"
               onClick={() => onSelectBar(bIdx)}
               className={`h-5 px-2 rounded font-bold cursor-pointer ${
-                visibleBar === bIdx
+                effectiveVisibleBar === bIdx
                   ? 'bg-sky-400 text-black'
                   : 'bg-white/5 text-gray-400 hover:text-white'
               }`}
@@ -395,21 +431,30 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
       {/* 8-Track Step Rows */}
       <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1 flex flex-col justify-between gap-1">
         {project.tracks.map((trk) => {
-          const seq = pat.tracks[trk.index];
+          const rowPatId = perTrackPatternIds?.[trk.index] ?? primaryPatId;
+          const rowPat = project.patterns[rowPatId] ?? pat;
+          const seq = rowPat.tracks[trk.index] ?? pat.tracks[trk.index];
           const isFocused = focusedTrackIndex === trk.index;
-          const patBars = Math.max(1, pat?.bars || 1);
+          const rowPatBars = Math.max(1, rowPat?.bars || 1);
+          const rowVisibleBar = Math.min(effectiveVisibleBar, rowPatBars - 1);
+          const rowBarOffset = rowVisibleBar * 16;
           const polyLen =
             !seq?.lengthSteps || seq.lengthSteps === 16
-              ? patBars * 16
+              ? rowPatBars * 16
               : seq.lengthSteps;
-          const trackPlayStep = currentGlobalStep % Math.max(1, polyLen);
+          const trackPlayStep =
+            subscribePlayheadStep &&
+            localTrackSteps &&
+            localTrackSteps[trk.index] !== undefined
+              ? localTrackSteps[trk.index]
+              : currentGlobalStep % Math.max(1, polyLen);
           const isSliceMode =
             trk.sample.keyMappingMode === 'slice' && trk.sample.slices.length > 0;
 
           // Build covered tie map for current 16-step bar
           const coveredByTie = new Set<number>();
           for (let s = 0; s < 16; s++) {
-            const gIdx = barOffset + s;
+            const gIdx = rowBarOffset + s;
             const st = seq.steps[gIdx];
             if (st?.active) {
               const dur = Math.max(1, st.notes[0]?.durationSteps ?? 1);
@@ -462,6 +507,11 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                         ✂{trk.sample.slices.length}
                       </span>
                     )}
+                    {perTrackPatternIds && (
+                      <span className="px-1 rounded bg-sky-400/15 border border-sky-400/35 text-sky-300 text-[8px] font-bold shrink-0">
+                        {rowPatId}
+                      </span>
+                    )}
                   </button>
 
                   {/* Left-to-Right Expanding Full Name Overlay on Hover / Touch */}
@@ -485,6 +535,11 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                     {isSliceMode && (
                       <span className="px-1 rounded bg-amber-400/20 text-amber-300 text-[8px] font-bold">
                         ✂{trk.sample.slices.length}
+                      </span>
+                    )}
+                    {perTrackPatternIds && (
+                      <span className="px-1 rounded bg-sky-400/20 text-sky-300 text-[8px] font-bold">
+                        {rowPatId}
                       </span>
                     )}
                   </button>
@@ -525,7 +580,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                     onChange={(e) =>
                       onTrackVolumeChange(trk.index, Number(e.target.value))
                     }
-                    className="w-10 accent-emerald-400 cursor-pointer hidden sm:block"
+                    className="w-8 accent-emerald-400 cursor-pointer hidden sm:block"
                   />
                   {isPro && (
                     <select
@@ -544,13 +599,45 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                       ))}
                     </select>
                   )}
+                  {onCopyTrackBar && rowPatBars > 1 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        if (rowPatBars === 2) {
+                          onCopyTrackBar(trk.index, rowVisibleBar, 'next');
+                          setCopyBarTrack(null);
+                        } else if (e.shiftKey) {
+                          onCopyTrackBar(trk.index, rowVisibleBar, 'all');
+                          setCopyBarTrack(null);
+                        } else {
+                          setEuclidTrack(null);
+                          setCopyBarTrack((prev) =>
+                            prev === trk.index ? null : trk.index
+                          );
+                        }
+                      }}
+                      title={
+                        rowPatBars === 2
+                          ? `Copy Bar ${rowVisibleBar + 1} → Bar ${((rowVisibleBar + 1) % 2) + 1} (${trk.name})`
+                          : `Copy Bar ${rowVisibleBar + 1} to next bar(s) on ${trk.name} (Shift+Click copies to all bars)`
+                      }
+                      className={`w-5 h-5 rounded text-[9px] font-bold cursor-pointer ${
+                        copyBarTrack === trk.index
+                          ? 'bg-sky-400 text-black'
+                          : 'bg-white/5 hover:bg-sky-400/25 text-gray-300 hover:text-sky-200'
+                      }`}
+                    >
+                      ⧉
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setCopyBarTrack(null);
                       setEuclidTrack((prev) =>
                         prev === trk.index ? null : trk.index
-                      )
-                    }
+                      );
+                    }}
                     title="Euclidean Rhythm Generator"
                     className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-gray-300 text-[9px] cursor-pointer"
                   >
@@ -586,7 +673,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                     0,
                     Math.min(0.9999, (e.clientX - rect.left) / Math.max(1, rect.width))
                   );
-                  const hoveredStep = barOffset + Math.floor(rel * 16);
+                  const hoveredStep = rowBarOffset + Math.floor(rel * 16);
                   if (hoveredStep !== g.currentStep) {
                     if (longPressTimerRef.current !== null) {
                       window.clearTimeout(longPressTimerRef.current);
@@ -599,7 +686,7 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                 }}
               >
                 {Array.from({ length: 16 }, (_, col) => {
-                  const stepIdx = barOffset + col;
+                  const stepIdx = rowBarOffset + col;
                   const st = seq.steps[stepIdx];
                   const rawActive = Boolean(st?.active);
                   const rawTieContinuation = coveredByTie.has(col);
@@ -671,7 +758,14 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                     slicePickerStep?.stepIndex === stepIdx;
 
                   return (
-                    <div key={col} className="relative h-full">
+                    <div
+                      key={col}
+                      className={`relative h-full ${
+                        col > 0 && col % 4 === 0
+                          ? "ml-1.5 before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-[2px] before:rounded-full before:bg-white/30"
+                          : ''
+                      }`}
+                    >
                       <button
                         type="button"
                         onContextMenu={(e) => {
@@ -733,8 +827,8 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                             : isTieContinuation
                               ? `${trk.color}55`
                               : Math.floor(col / 4) % 2 === 0
-                                ? '#1A1F2E'
-                                : '#131722',
+                                ? '#2E3856'
+                                : '#0F131E',
                           borderColor: isPlayhead
                             ? '#FFFFFF'
                             : isSelectedPLock
@@ -837,6 +931,40 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
                 })}
               </div>
 
+              {/* Inline Per-Track Copy Bar Popover (for 3–4 bar patterns) */}
+              {onCopyTrackBar && copyBarTrack === trk.index && rowPatBars > 2 && (
+                <div className="flex items-center gap-1 bg-[#1D2333] px-2 py-1 rounded border border-sky-400/40 font-studio-mono text-[9px] shrink-0">
+                  <span className="text-sky-300 font-bold">COPY:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCopyTrackBar(trk.index, rowVisibleBar, 'next');
+                      setCopyBarTrack(null);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-sky-400 text-black font-bold cursor-pointer"
+                  >
+                    B{rowVisibleBar + 1}→B{((rowVisibleBar + 1) % rowPatBars) + 1}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCopyTrackBar(trk.index, rowVisibleBar, 'all');
+                      setCopyBarTrack(null);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-emerald-400 text-black font-bold cursor-pointer"
+                  >
+                    B{rowVisibleBar + 1}→ALL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCopyBarTrack(null)}
+                    className="px-1 py-0.5 rounded bg-white/10 text-gray-300 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
               {/* Inline Euclidean Popover when active for this track */}
               {euclidTrack === trk.index && (
                 <div className="flex items-center gap-1 bg-[#1D2333] px-2 py-1 rounded border border-emerald-400/40 font-studio-mono text-[9px] shrink-0">
@@ -882,7 +1010,8 @@ export const StepSequencerGrid: React.FC<StepSequencerGridProps> = ({
 
       {/* Floating Quick-Edit Popover (Long-Press or Right-Click on any active step) */}
       {quickEditStep && pat && (() => {
-        const qStep = pat.tracks[quickEditStep.trackIndex]?.steps[quickEditStep.stepIndex];
+        const qPat = resolveTrackPattern(quickEditStep.trackIndex);
+        const qStep = qPat.tracks[quickEditStep.trackIndex]?.steps[quickEditStep.stepIndex];
         const qTrack = project.tracks[quickEditStep.trackIndex];
         if (!qStep || !qTrack) return null;
         const left = Math.max(12, Math.min(window.innerWidth - 270, quickEditStep.x - 130));

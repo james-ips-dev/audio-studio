@@ -157,6 +157,14 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   const [autoFollowBar, setAutoFollowBar] = useState<boolean>(true);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [activeSongCellIndex, setActiveSongCellIndex] = useState<number | null>(
+    null
+  );
+  const [songPreviewPatId, setSongPreviewPatId] = useState<string | null>(null);
+  const [focusedSongSlotIndex, setFocusedSongSlotIndex] = useState<
+    number | null
+  >(null);
+  const [focusedSongPatId, setFocusedSongPatId] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [recordMode, setRecordMode] = useState<'both' | 'notes' | 'motion'>(
     'both'
@@ -309,6 +317,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
   useEffect(() => {
     registerHandle({
       suspendAndCleanup: async () => {
+        void storage.saveAutosave(projectRef.current);
         if (wavRecorderRef.current) {
           wavRecorderRef.current.dispose();
           wavRecorderRef.current = null;
@@ -332,7 +341,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     return () => {
       void engine.dispose();
     };
-  }, [engine, registerHandle]);
+  }, [engine, registerHandle, storage]);
 
   // Boot Factory Sample Kits + Restore User Samples & Autosave
   useEffect(() => {
@@ -426,11 +435,21 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     return () => window.clearTimeout(timer);
   }, [project, storage]);
 
+  const subscribePlayheadStep = useCallback(
+    (cb: (step: number, trackSteps?: number[]) => void) =>
+      engine.onPlayheadStep(cb),
+    [engine]
+  );
+
+  const isSequencerHidden =
+    deckSizeMode === 'full-deck' ||
+    (customDeckPct !== null && customDeckPct >= 96);
+
   // Subscribe to Engine Playhead & Quantized Clip Commits
   useEffect(() => {
     const unsubStep = engine.onPlayheadStep((globalStep) => {
       currentStepRef.current = globalStep;
-      if (autoFollowBar) {
+      if (autoFollowBar && !isSequencerHidden) {
         setVisibleBar(Math.floor(globalStep / 16));
       }
     });
@@ -444,11 +463,25 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
         },
       }));
     });
+    const unsubSongCell = engine.onSongPlayhead((cellIdx) => {
+      setActiveSongCellIndex(cellIdx);
+      if (cellIdx !== null) {
+        setFocusedSongSlotIndex(cellIdx);
+      }
+    });
+    const unsubSongPreview = engine.onSongPreview((patId) => {
+      setSongPreviewPatId(patId);
+      if (patId) {
+        setFocusedSongPatId(patId);
+      }
+    });
     return () => {
       unsubStep();
       unsubClips();
+      unsubSongCell();
+      unsubSongPreview();
     };
-  }, [engine, autoFollowBar]);
+  }, [engine, autoFollowBar, isSequencerHidden]);
 
   // Live Note Trigger + Overdub Recorder Helper
   const triggerAndMaybeRecordNote = useCallback(
@@ -987,11 +1020,111 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
     };
   }, []);
 
+  // Resolve which pattern is currently displayed in the Sequencer (normal, Live Matrix, or Song Mode)
+  const songCells = project.songGrid?.cells ?? [];
+  const firstPopulatedSongIdx = songCells.findIndex((c) => Boolean(c));
+  const liveTrackPatternIds = useMemo(
+    () =>
+      activeTab === 'performance'
+        ? project.tracks.map(
+            (_, idx) =>
+              project.performance.queuedTrackPatterns[idx] ||
+              project.performance.activeTrackPatterns[idx] ||
+              project.activePatternId
+          )
+        : undefined,
+    [
+      activeTab,
+      project.activePatternId,
+      project.performance.activeTrackPatterns,
+      project.performance.queuedTrackPatterns,
+      project.tracks,
+    ]
+  );
+
+  const isSongContext =
+    activeTab === 'song' ||
+    activeSongCellIndex !== null ||
+    songPreviewPatId !== null;
+
+  let sequencerDisplayPatternId = project.activePatternId;
+  let sequencerStatusBadge: string | null = null;
+
+  if (songPreviewPatId && project.patterns[songPreviewPatId]) {
+    sequencerDisplayPatternId = songPreviewPatId;
+    sequencerStatusBadge = `PREVIEW • ${songPreviewPatId}`;
+  } else if (
+    activeSongCellIndex !== null &&
+    songCells[activeSongCellIndex] &&
+    project.patterns[songCells[activeSongCellIndex]!]
+  ) {
+    sequencerDisplayPatternId = songCells[activeSongCellIndex]!;
+    sequencerStatusBadge = `SONG #${activeSongCellIndex + 1} • ${sequencerDisplayPatternId}`;
+  } else if (activeTab === 'performance' && liveTrackPatternIds) {
+    sequencerDisplayPatternId =
+      liveTrackPatternIds[focusedTrackIndex] ?? project.activePatternId;
+    sequencerStatusBadge = `LIVE • T${focusedTrackIndex + 1}:${sequencerDisplayPatternId}`;
+  } else if (isSongContext) {
+    if (
+      focusedSongSlotIndex !== null &&
+      songCells[focusedSongSlotIndex] &&
+      project.patterns[songCells[focusedSongSlotIndex]!]
+    ) {
+      sequencerDisplayPatternId = songCells[focusedSongSlotIndex]!;
+      sequencerStatusBadge = `SONG #${focusedSongSlotIndex + 1} • ${sequencerDisplayPatternId}`;
+    } else if (focusedSongPatId && project.patterns[focusedSongPatId]) {
+      sequencerDisplayPatternId = focusedSongPatId;
+      sequencerStatusBadge = `SONG • ${focusedSongPatId}`;
+    } else if (
+      firstPopulatedSongIdx >= 0 &&
+      songCells[firstPopulatedSongIdx] &&
+      project.patterns[songCells[firstPopulatedSongIdx]!]
+    ) {
+      sequencerDisplayPatternId = songCells[firstPopulatedSongIdx]!;
+      sequencerStatusBadge = `SONG #${firstPopulatedSongIdx + 1} • ${sequencerDisplayPatternId}`;
+    } else {
+      sequencerStatusBadge = `SONG • ${project.activePatternId}`;
+    }
+  }
+
+  const sequencerViewRef = useRef({
+    activeTab,
+    displayPatternId: sequencerDisplayPatternId,
+  });
+  useEffect(() => {
+    sequencerViewRef.current = {
+      activeTab,
+      displayPatternId: sequencerDisplayPatternId,
+    };
+  }, [activeTab, sequencerDisplayPatternId]);
+
+  const resolveDisplayedTrackPatId = useCallback(
+    (proj: SamplerGrooveboxProject, trackIndex?: number): string => {
+      const view = sequencerViewRef.current;
+      if (view.activeTab === 'performance' && trackIndex !== undefined) {
+        const cand =
+          proj.performance.queuedTrackPatterns[trackIndex] ||
+          proj.performance.activeTrackPatterns[trackIndex] ||
+          proj.activePatternId;
+        if (proj.patterns[cand]) return cand;
+      }
+      if (proj.patterns[view.displayPatternId]) {
+        return view.displayPatternId;
+      }
+      return proj.activePatternId;
+    },
+    []
+  );
+
+  const effectiveIsPlaying =
+    isPlaying || activeSongCellIndex !== null || songPreviewPatId !== null;
+
   const handleToggleStep = useCallback(
     (trackIndex: number, stepIndex: number, forceState?: boolean) => {
       if (projectRef.current.safeLockEnabled) return;
       commitProjectChange((prev) => {
-        const pat = prev.patterns[prev.activePatternId];
+        const patId = resolveDisplayedTrackPatId(prev, trackIndex);
+        const pat = prev.patterns[patId];
         if (!pat) return prev;
         const nextTracks = pat.tracks.map((seq) => {
           if (seq.trackIndex !== trackIndex) return seq;
@@ -1014,12 +1147,12 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
           ...prev,
           patterns: {
             ...prev.patterns,
-            [prev.activePatternId]: { ...pat, tracks: nextTracks },
+            [patId]: { ...pat, tracks: nextTracks },
           },
         };
       });
     },
-    [commitProjectChange]
+    [commitProjectChange, resolveDisplayedTrackPatId]
   );
 
   const handleUpdateStepData = useCallback(
@@ -1029,7 +1162,8 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
       updater: (prev: StepData) => StepData
     ) => {
       commitProjectChange((prev) => {
-        const pat = prev.patterns[prev.activePatternId];
+        const patId = resolveDisplayedTrackPatId(prev, trackIndex);
+        const pat = prev.patterns[patId];
         if (!pat) return prev;
         const nextTracks = pat.tracks.map((seq) => {
           if (seq.trackIndex !== trackIndex) return seq;
@@ -1042,12 +1176,12 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
           ...prev,
           patterns: {
             ...prev.patterns,
-            [prev.activePatternId]: { ...pat, tracks: nextTracks },
+            [patId]: { ...pat, tracks: nextTracks },
           },
         };
       });
     },
-    [commitProjectChange]
+    [commitProjectChange, resolveDisplayedTrackPatId]
   );
 
   const handleWriteStepPLock = useCallback(
@@ -1087,7 +1221,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
           ==================================================================== */}
       <TransportBar
         project={project}
-        isPlaying={isPlaying}
+        isPlaying={effectiveIsPlaying}
         isRecording={isRecording}
         recordMode={recordMode}
         isWavRecording={isWavRecording}
@@ -1107,7 +1241,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
           void midiManagerRef.current.connect().then(setMidiInputs);
         }}
         onTogglePlay={() => {
-          if (isPlaying) {
+          if (isPlaying || engine.isEnginePlaying()) {
             engine.stop();
             setIsPlaying(false);
           } else {
@@ -1247,8 +1381,11 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             focusedTrackIndex={focusedTrackIndex}
             visibleBar={visibleBar}
             autoFollowBar={autoFollowBar}
-            subscribePlayheadStep={(cb) => engine.onPlayheadStep(cb)}
-            isPlaying={isPlaying}
+            displayPatternId={sequencerDisplayPatternId}
+            perTrackPatternIds={liveTrackPatternIds}
+            statusBadge={sequencerStatusBadge}
+            subscribePlayheadStep={isSequencerHidden ? undefined : subscribePlayheadStep}
+            isPlaying={effectiveIsPlaying}
             pLockLatch={pLockLatch}
             dragExtendMode={dragExtendMode}
             selectedStep={selectedStep}
@@ -1261,12 +1398,14 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             onToggleAutoFollow={() => setAutoFollowBar((v) => !v)}
             onSetPatternBars={(bars) =>
               commitProjectChange((prev) => {
-                const pat = prev.patterns[prev.activePatternId];
+                const patId = resolveDisplayedTrackPatId(prev, focusedTrackIndex);
+                const pat = prev.patterns[patId];
+                if (!pat) return prev;
                 return {
                   ...prev,
                   patterns: {
                     ...prev.patterns,
-                    [prev.activePatternId]: { ...pat, bars },
+                    [patId]: { ...pat, bars },
                   },
                 };
               })
@@ -1278,12 +1417,14 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             onUpdateStepData={handleUpdateStepData}
             onSetTrackLength={(trackIndex, lengthSteps) =>
               commitProjectChange((prev) => {
-                const pat = prev.patterns[prev.activePatternId];
+                const patId = resolveDisplayedTrackPatId(prev, trackIndex);
+                const pat = prev.patterns[patId];
+                if (!pat) return prev;
                 return {
                   ...prev,
                   patterns: {
                     ...prev.patterns,
-                    [prev.activePatternId]: {
+                    [patId]: {
                       ...pat,
                       tracks: pat.tracks.map((t) =>
                         t.trackIndex === trackIndex ? { ...t, lengthSteps } : t
@@ -1296,7 +1437,9 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             onApplyEuclidean={(trackIndex, stepsCount, pulses, rotation) =>
               commitProjectChange((prev) => {
                 const hits = computeEuclideanSteps(stepsCount, pulses, rotation);
-                const pat = prev.patterns[prev.activePatternId];
+                const patId = resolveDisplayedTrackPatId(prev, trackIndex);
+                const pat = prev.patterns[patId];
+                if (!pat) return prev;
                 const nextTracks = pat.tracks.map((seq) => {
                   if (seq.trackIndex !== trackIndex) return seq;
                   const nextSteps = seq.steps.map((s, idx) => ({
@@ -1309,7 +1452,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   ...prev,
                   patterns: {
                     ...prev.patterns,
-                    [prev.activePatternId]: { ...pat, tracks: nextTracks },
+                    [patId]: { ...pat, tracks: nextTracks },
                   },
                 };
               })
@@ -1344,7 +1487,9 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             }
             onAnswerMeCoPlay={(trackIndex) =>
               commitProjectChange((prev) => {
-                const pat = prev.patterns[prev.activePatternId];
+                const patId = resolveDisplayedTrackPatId(prev, trackIndex);
+                const pat = prev.patterns[patId];
+                if (!pat) return prev;
                 const updated = applyAnswerMeCoPlay(
                   pat,
                   trackIndex,
@@ -1355,14 +1500,16 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   ...prev,
                   patterns: {
                     ...prev.patterns,
-                    [prev.activePatternId]: updated,
+                    [patId]: updated,
                   },
                 };
               })
             }
             onDuplicateBar1ToAll={() =>
               commitProjectChange((prev) => {
-                const pat = prev.patterns[prev.activePatternId];
+                const patId = resolveDisplayedTrackPatId(prev, focusedTrackIndex);
+                const pat = prev.patterns[patId];
+                if (!pat) return prev;
                 const nextTracks = pat.tracks.map((seq) => ({
                   ...seq,
                   steps: seq.steps.map((_, idx) =>
@@ -1373,7 +1520,40 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   ...prev,
                   patterns: {
                     ...prev.patterns,
-                    [prev.activePatternId]: { ...pat, tracks: nextTracks },
+                    [patId]: { ...pat, tracks: nextTracks },
+                  },
+                };
+              })
+            }
+            onCopyTrackBar={(trackIndex, sourceBar, mode) =>
+              commitProjectChange((prev) => {
+                const patId = resolveDisplayedTrackPatId(prev, trackIndex);
+                const pat = prev.patterns[patId];
+                if (!pat || pat.bars <= 1) return prev;
+                const safeSrc = Math.max(0, Math.min(pat.bars - 1, sourceBar));
+                const targetBars =
+                  mode === 'next'
+                    ? [(safeSrc + 1) % pat.bars]
+                    : Array.from({ length: pat.bars }, (_, b) => b).filter(
+                        (b) => b !== safeSrc
+                      );
+                const nextTracks = pat.tracks.map((seq) => {
+                  if (seq.trackIndex !== trackIndex) return seq;
+                  const nextSteps = [...seq.steps];
+                  for (const dstBar of targetBars) {
+                    for (let s = 0; s < 16; s++) {
+                      nextSteps[dstBar * 16 + s] = JSON.parse(
+                        JSON.stringify(seq.steps[safeSrc * 16 + s])
+                      ) as StepData;
+                    }
+                  }
+                  return { ...seq, steps: nextSteps };
+                });
+                return {
+                  ...prev,
+                  patterns: {
+                    ...prev.patterns,
+                    [patId]: { ...pat, tracks: nextTracks },
                   },
                 };
               })
@@ -1381,7 +1561,9 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
             onClearTrackSteps={(trackIndex) => {
               if (project.safeLockEnabled) return;
               commitProjectChange((prev) => {
-                const pat = prev.patterns[prev.activePatternId];
+                const patId = resolveDisplayedTrackPatId(prev, trackIndex);
+                const pat = prev.patterns[patId];
+                if (!pat) return prev;
                 const defMidi = trackIndex === 7 ? 48 : 60;
                 const nextTracks = pat.tracks.map((seq) =>
                   seq.trackIndex === trackIndex
@@ -1397,7 +1579,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   ...prev,
                   patterns: {
                     ...prev.patterns,
-                    [prev.activePatternId]: { ...pat, tracks: nextTracks },
+                    [patId]: { ...pat, tracks: nextTracks },
                   },
                 };
               });
@@ -1424,13 +1606,13 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
           }
         >
           {/* Deck Navigation Bar: Drag Grip + Track Dropdown + 7 Tabs + 4-Way Layout Selector */}
-          <div className="h-9 shrink-0 bg-[#12151E] border-b border-white/10 px-2 flex items-center justify-between gap-1.5 overflow-x-auto">
-            <div className="flex items-center gap-1.5 shrink-0">
+          <div className="h-7 shrink-0 bg-[#12151E] border-b border-white/10 px-2 flex items-center justify-between gap-1.5 overflow-x-auto">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onPointerDown={handleSplitPointerDown}
                 title="Drag vertically to resize Sequencer / Deck split"
-                className="h-7 px-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-400 hover:text-white font-studio-mono text-[11px] leading-none cursor-row-resize touch-none shrink-0 flex items-center"
+                className="h-5 px-1.5 rounded bg-white/5 hover:bg-white/15 border border-white/10 text-gray-400 hover:text-white font-studio-mono text-[10px] leading-none cursor-row-resize touch-none shrink-0 flex items-center"
               >
                 ⋮⋮
               </button>
@@ -1442,7 +1624,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   borderColor: focusedTrack.color,
                   color: focusedTrack.color,
                 }}
-                className="h-7 rounded-md bg-[#161A24] border px-2 font-studio-mono text-[10px] font-bold cursor-pointer shrink-0"
+                className="h-5 py-0 leading-none rounded bg-[#161A24] border px-1.5 font-studio-mono text-[9.5px] font-bold cursor-pointer shrink-0"
               >
                 {project.tracks.map((trk) => (
                   <option
@@ -1469,7 +1651,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                     style={{
                       borderColor: active ? focusedTrack.color : 'transparent',
                     }}
-                    className={`h-7 px-2 rounded-md font-studio-mono text-[10px] font-bold flex items-center gap-1 border transition-all cursor-pointer shrink-0 ${
+                    className={`h-5 px-2 rounded font-studio-mono text-[9.5px] font-bold leading-none flex items-center gap-1 border transition-all cursor-pointer shrink-0 ${
                       active
                         ? 'bg-[#1D2231] text-white shadow'
                         : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
@@ -1482,7 +1664,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
               })}
 
               {/* 4-Way Multi-Button Layout Selector */}
-              <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded-md border border-white/15 shrink-0 font-studio-mono text-[9.5px]">
+              <div className="flex items-center gap-0.5 bg-black/50 p-0.5 rounded border border-white/15 shrink-0 font-studio-mono text-[9px]">
                 {(
                   [
                     { id: 'collapsed', label: 'SEQ', title: 'Sequencer Focus' },
@@ -1499,7 +1681,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                       setDeckSizeMode(m.id);
                     }}
                     title={m.title}
-                    className={`h-6 px-2 rounded font-bold cursor-pointer transition-all ${
+                    className={`h-5 px-1.5 rounded font-bold leading-none cursor-pointer transition-all ${
                       customDeckPct === null && deckSizeMode === m.id
                         ? 'bg-emerald-400 text-black shadow'
                         : 'text-gray-300 hover:text-white hover:bg-white/10'
@@ -1514,7 +1696,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
           {/* Active Deck Content */}
           {(customDeckPct !== null || deckSizeMode !== 'collapsed') && (
-            <div className="flex-1 min-h-0 p-2.5 overflow-y-auto studio-thin-scroll">
+            <div className="flex-1 min-h-0 px-2 py-1.5 overflow-hidden flex flex-col">
               {activeTab === 'sample' && (
                 <SampleEngineTab
                   project={project}
@@ -1763,6 +1945,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   engine={engine}
                   isExpanded={isDeckExpanded}
                   onLaunchTrackClip={async (trackIndex, patternId) => {
+                    setFocusedTrackIndex(trackIndex);
                     const currentlyPlaying = engine.isEnginePlaying();
 
                     setProject((prev) => {
@@ -1774,12 +1957,10 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                           ...nextPerf.queuedTrackPatterns,
                         ];
                         queuedTrackPatterns[trackIndex] = null;
-                        const nextProj = {
+                        return {
                           ...prev,
                           performance: { ...nextPerf, queuedTrackPatterns },
                         };
-                        engine.updateProject(nextProj);
-                        return nextProj;
                       }
 
                       const isAlreadyActive =
@@ -1788,7 +1969,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
 
                       // When already playing, clicking the active pad toggles track mute (`🔇` disable/enable)
                       if (isAlreadyActive && currentlyPlaying) {
-                        const nextProj = {
+                        return {
                           ...prev,
                           tracks: prev.tracks.map((t, i) =>
                             i === trackIndex
@@ -1796,8 +1977,6 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                               : t
                           ),
                         };
-                        engine.updateProject(nextProj);
-                        return nextProj;
                       }
 
                       const unmutedTracks = prev.tracks.map((t, i) =>
@@ -1818,7 +1997,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                         ];
                         activeTrackPatterns[trackIndex] = patternId;
                         queuedTrackPatterns[trackIndex] = null;
-                        const nextProj = {
+                        return {
                           ...prev,
                           tracks: unmutedTracks,
                           performance: {
@@ -1827,8 +2006,6 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                             queuedTrackPatterns,
                           },
                         };
-                        engine.updateProject(nextProj);
-                        return nextProj;
                       }
 
                       // Mid-bar switch: queue for next quantization boundary (pad flashes until next bar!)
@@ -1836,13 +2013,11 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                         ...nextPerf.queuedTrackPatterns,
                       ];
                       queuedTrackPatterns[trackIndex] = patternId;
-                      const nextProj = {
+                      return {
                         ...prev,
                         tracks: unmutedTracks,
                         performance: { ...nextPerf, queuedTrackPatterns },
                       };
-                      engine.updateProject(nextProj);
-                      return nextProj;
                     });
 
                     if (!currentlyPlaying) {
@@ -1851,19 +2026,15 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                     }
                   }}
                   onLaunchMasterScene={async (patternId) => {
-                    setProject((prev) => {
-                      const next: SamplerGrooveboxProject = {
-                        ...prev,
-                        activePatternId: patternId,
-                        performance: {
-                          ...prev.performance,
-                          activeTrackPatterns: Array(8).fill(patternId),
-                          queuedTrackPatterns: Array(8).fill(null),
-                        },
-                      };
-                      engine.updateProject(next);
-                      return next;
-                    });
+                    setProject((prev) => ({
+                      ...prev,
+                      activePatternId: patternId,
+                      performance: {
+                        ...prev.performance,
+                        activeTrackPatterns: Array(8).fill(patternId),
+                        queuedTrackPatterns: Array(8).fill(null),
+                      },
+                    }));
                     if (!engine.isEnginePlaying()) {
                       await engine.start();
                       setIsPlaying(true);
@@ -1911,7 +2082,7 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   project={project}
                   focusedTrack={focusedTrack}
                   visibleBar={visibleBar}
-                  subscribePlayheadStep={(cb) => engine.onPlayheadStep(cb)}
+                  subscribePlayheadStep={subscribePlayheadStep}
                   isPlaying={isPlaying}
                   isExpanded={isDeckExpanded}
                   dragExtendMode={dragExtendMode}
@@ -1984,10 +2155,16 @@ export const SampleGrooveboxRoot: React.FC<InstrumentComponentProps> = ({
                   project={project}
                   engine={engine}
                   isExpanded={isDeckExpanded}
+                  selectedCellIdx={focusedSongSlotIndex}
+                  onSelectSection={(patternId, cellIndex) => {
+                    setFocusedSongPatId(patternId);
+                    setFocusedSongSlotIndex(cellIndex);
+                  }}
                   onUpdateSongGrid={(rows, cells) =>
-                    commitProjectChange((prev) => ({
+                    setProject((prev) => ({
                       ...prev,
                       songGrid: { rows, cols: 8, cells },
+                      updatedAt: Date.now(),
                     }))
                   }
                   onSaveSongToProject={(name, rows, cells) =>

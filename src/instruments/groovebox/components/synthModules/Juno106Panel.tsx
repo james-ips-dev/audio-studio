@@ -6,172 +6,22 @@
 
 import React from 'react';
 import { RotaryKnob } from '../../../../shared-ui/RotaryKnob';
-import type {
-  Juno106Params,
-  JunoChorusMode,
-} from '../../audio/synthModules/Juno106Module';
+import type { Juno106Params } from '../../audio/synthModules/Juno106Module';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
 
-const JUNO_PRESETS: { name: string; patch: Partial<Juno106Params> }[] = [
-  {
-    name: 'Lush Juno Pad',
-    patch: {
-      range: 0,
-      pulseOn: true,
-      sawOn: true,
-      subLevel: 0.45,
-      hpfMode: 1,
-      cutoff: 2200,
-      resonance: 0.25,
-      envDepth: 0.4,
-      lfoToFilter: 0.12,
-      attack: 0.14,
-      decay: 0.85,
-      sustain: 0.78,
-      release: 0.65,
-      chorusMode: 'II',
-    },
-  },
-  {
-    name: '80s Brass Stab',
-    patch: {
-      range: 0,
-      pulseOn: false,
-      sawOn: true,
-      subLevel: 0.35,
-      hpfMode: 1,
-      cutoff: 950,
-      resonance: 0.38,
-      envDepth: 0.78,
-      lfoToFilter: 0.04,
-      attack: 0.015,
-      decay: 0.35,
-      sustain: 0.45,
-      release: 0.22,
-      chorusMode: 'I',
-    },
-  },
-  {
-    name: 'Juno Deep Bass',
-    patch: {
-      range: -12,
-      pulseOn: true,
-      sawOn: true,
-      subLevel: 0.85,
-      hpfMode: 0,
-      cutoff: 520,
-      resonance: 0.32,
-      envDepth: 0.65,
-      lfoToFilter: 0,
-      attack: 0.003,
-      decay: 0.32,
-      sustain: 0.42,
-      release: 0.14,
-      chorusMode: 'off',
-    },
-  },
-  {
-    name: 'Dreamy Arp Pluck',
-    patch: {
-      range: 12,
-      pulseOn: true,
-      sawOn: false,
-      subLevel: 0.25,
-      hpfMode: 2,
-      cutoff: 1600,
-      resonance: 0.52,
-      envDepth: 0.72,
-      lfoToFilter: 0.1,
-      attack: 0.003,
-      decay: 0.26,
-      sustain: 0.18,
-      release: 0.38,
-      chorusMode: 'I+II',
-    },
-  },
-];
-
 export const Juno106Panel: React.FC<SynthModulePanelProps<Juno106Params>> = ({
-  project,
-  track,
-  engine,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
-  const triggerChordPreview = () => {
-    const root = 60 + project.rootNote;
-    for (const semi of [0, 4, 7, 11]) {
-      engine.triggerLiveNote(track.index, root + semi, 0.78, 0.55);
-    }
-  };
-
   return (
     <div
-      className={`h-full rounded-xl border border-rose-500/35 bg-gradient-to-b from-[#232730] via-[#191C24] to-[#12151C] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border border-rose-500/35 bg-gradient-to-b from-[#232730] via-[#191C24] to-[#12151C] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Classic Juno-106 Red/Blue Header + Chorus Strip + Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/30 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5">
-            <span className="h-3.5 w-1.5 bg-rose-500 rounded-sm" />
-            <span className="h-3.5 w-1.5 bg-sky-500 rounded-sm" />
-          </div>
-          <span className="font-studio-mono text-xs font-black tracking-wider text-white">
-            JUNO-106 <span className="text-rose-400 font-normal">// POLYPHONIC DCO</span>
-          </span>
-
-          {/* Iconic Chorus I / II / I+II Buttons */}
-          <div className="flex items-center gap-1 bg-black/50 px-1.5 py-0.5 rounded border border-white/15 font-studio-mono text-[9px] font-bold">
-            <span className="text-slate-400 mr-0.5">CHORUS:</span>
-            {(['off', 'I', 'II', 'I+II'] as JunoChorusMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onUpdateParams((p) => ({ ...p, chorusMode: mode }))}
-                className={`px-1.5 py-0.5 rounded cursor-pointer ${
-                  params.chorusMode === mode
-                    ? 'bg-rose-500 text-white shadow-[0_0_8px_rgba(244,63,94,0.6)]'
-                    : 'text-slate-300 hover:bg-white/10'
-                }`}
-              >
-                {mode.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {JUNO_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-white/10 hover:bg-rose-500/25 border border-white/15 hover:border-rose-400/50 font-studio-mono text-[9px] font-bold text-white cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              triggerChordPreview();
-            }}
-            className="px-2.5 py-1 rounded bg-rose-500 hover:bg-rose-400 font-studio-mono text-[9.5px] font-extrabold text-white cursor-pointer"
-          >
-            🎹 TEST CHORD
-          </button>
-        </div>
-      </div>
 
       {/* 3-Column Juno-106 Sections: DCO + LFO | HPF & VCF | VCA & ADSR */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">

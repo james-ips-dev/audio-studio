@@ -215,18 +215,31 @@ button {
   z-index: 30;
 }
 
-@keyframes songCellGlow {
+@keyframes songCellPulse {
   0%, 100% {
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.7), 0 0 18px rgba(56, 189, 248, 0.65), inset 0 0 8px rgba(255, 255, 255, 0.35);
+    opacity: 0.35;
   }
   50% {
-    box-shadow: 0 0 16px rgba(255, 255, 255, 0.98), 0 0 30px rgba(251, 191, 36, 0.9), inset 0 0 12px rgba(255, 255, 255, 0.6);
+    opacity: 0.92;
   }
 }
 
 .song-cell-playing-glow {
-  animation: songCellGlow 0.9s ease-in-out infinite !important;
+  position: relative;
   border-color: #FFFFFF !important;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.7), inset 0 0 8px rgba(255, 255, 255, 0.35);
+}
+
+.song-cell-playing-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid rgba(251, 191, 36, 0.95);
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.22) 0%, transparent 75%);
+  pointer-events: none;
+  will-change: opacity;
+  animation: songCellPulse 0.9s ease-in-out infinite;
 }
 
 /* ==========================================================================

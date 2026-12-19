@@ -97,6 +97,7 @@ export class SampleGrooveboxEngine {
 
   private reverbConvolver: ConvolverNode | null = null;
   private isConvolverConnected: boolean = true;
+  private isEcoReverbConnected: boolean = false;
   private reverbEcoFeedback: GainNode | null = null;
   private reverbReturnGain: GainNode | null = null;
   private delayNode: DelayNode | null = null;
@@ -137,8 +138,10 @@ export class SampleGrooveboxEngine {
     time: number;
     globalStep: number;
     trackSteps: number[];
+    songCell: number | null;
   }> = [];
   private lastNotifiedGlobalStep: number = -1;
+  private masterParamCache: Map<AudioParam, number> = new Map();
   private beatRepeatRate: '1/8' | '1/16' | '1/32' = '1/16';
   private nextStepTime: number = 0;
   private currentGlobalStep: number = 0;
@@ -284,6 +287,7 @@ export class SampleGrooveboxEngine {
   public setBuildDropHeld(held: boolean): void {
     this.isBuildDropHeld = held;
     if (this.audioCtx && this.masterFilter) {
+      this.masterParamCache.clear();
       const now = this.audioCtx.currentTime;
       if (held) {
         this.masterFilter.type = 'highpass';
@@ -307,6 +311,7 @@ export class SampleGrooveboxEngine {
     this.beatRepeatRate = beatRepeatRate;
     const ctx = this.audioCtx;
     if (!ctx || !this.masterFilter) return;
+    this.masterParamCache.clear();
     const now = ctx.currentTime;
 
     if (fx === 'tape-stop') {
@@ -407,6 +412,7 @@ export class SampleGrooveboxEngine {
   public panic(): void {
     this.voiceEngine.panic(this.audioCtx);
     this.sustainedStepsRemaining = Array(this.numTracks).fill(0);
+    this.masterParamCache.clear();
     if (this.audioCtx) {
       const now = this.audioCtx.currentTime;
       if (this.delayFeedbackGain) {
@@ -468,6 +474,7 @@ export class SampleGrooveboxEngine {
       audioGuard.createIsolatedAudioContext('sample-groovebox');
     this.audioCtx = audioCtx;
     this.masterGain = masterGain;
+    this.masterParamCache.clear();
 
     const comp = audioCtx.createDynamicsCompressor();
     const tiltLow = audioCtx.createBiquadFilter();
@@ -515,14 +522,14 @@ export class SampleGrooveboxEngine {
     const ecoDly = audioCtx.createDelay(0.3);
     ecoDly.delayTime.value = 0.085;
     const ecoFb = audioCtx.createGain();
-    ecoFb.gain.value = 0.4;
+    ecoFb.gain.value = 0.0;
     ecoDly.connect(ecoFb);
     ecoFb.connect(ecoDly);
-    ecoFb.connect(revReturn);
 
     revReturn.connect(comp);
     this.reverbConvolver = convolver;
     this.isConvolverConnected = true;
+    this.isEcoReverbConnected = false;
     this.reverbEcoFeedback = ecoFb;
     this.reverbReturnGain = revReturn;
 
@@ -561,6 +568,21 @@ export class SampleGrooveboxEngine {
     return audioCtx;
   }
 
+  private setMasterParam(
+    param: AudioParam,
+    target: number,
+    now: number,
+    timeConstant: number
+  ): void {
+    const prev = this.masterParamCache.get(param);
+    if (prev !== undefined && Math.abs(prev - target) < 1e-5) {
+      return;
+    }
+    this.masterParamCache.set(param, target);
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(target, now, timeConstant);
+  }
+
   public syncMixerAndMasterGraph(): void {
     const ctx = this.audioCtx;
     if (!ctx || ctx.state === 'closed') return;
@@ -569,19 +591,22 @@ export class SampleGrooveboxEngine {
     const isEco = Boolean(p.ecoMode);
 
     if (this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(
+      this.setMasterParam(
+        this.masterGain.gain,
         this.masterVolToGain(p.globalFx.masterVolume),
         now,
         0.015
       );
     }
     if (this.masterCompressor) {
-      this.masterCompressor.threshold.setTargetAtTime(
+      this.setMasterParam(
+        this.masterCompressor.threshold,
         p.globalFx.masterCompressorThreshold,
         now,
         0.02
       );
-      this.masterCompressor.ratio.setTargetAtTime(
+      this.setMasterParam(
+        this.masterCompressor.ratio,
         p.globalFx.masterCompressorRatio,
         now,
         0.02
@@ -589,8 +614,8 @@ export class SampleGrooveboxEngine {
     }
     if (this.masterTiltLow && this.masterTiltHigh) {
       const tilt = p.globalFx.masterTiltEq;
-      this.masterTiltLow.gain.setTargetAtTime(-tilt * 6, now, 0.02);
-      this.masterTiltHigh.gain.setTargetAtTime(tilt * 6, now, 0.02);
+      this.setMasterParam(this.masterTiltLow.gain, -tilt * 6, now, 0.02);
+      this.setMasterParam(this.masterTiltHigh.gain, tilt * 6, now, 0.02);
     }
 
     const activeKaoss = this.performanceOverridesActive
@@ -606,30 +631,46 @@ export class SampleGrooveboxEngine {
       if (activeKaoss && activeKaoss.master && activeKaoss.xDest === 'cutoff') {
         cutoff = 60 * Math.pow(19000 / 60, activeKaoss.x);
       }
-      this.masterFilter.type = 'lowpass';
-      this.masterFilter.frequency.setTargetAtTime(cutoff, now, 0.02);
+      if (this.masterFilter.type !== 'lowpass') {
+        this.masterFilter.type = 'lowpass';
+      }
+      this.setMasterParam(this.masterFilter.frequency, cutoff, now, 0.02);
     }
 
     if (this.reverbReturnGain && this.reverbEcoFeedback) {
       if (this.reverbConvolver) {
         try {
-          if (isEco && this.isConvolverConnected) {
-            this.reverbConvolver.disconnect();
-            this.isConvolverConnected = false;
-          } else if (!isEco && !this.isConvolverConnected) {
-            this.reverbConvolver.connect(this.reverbReturnGain);
-            this.isConvolverConnected = true;
+          if (isEco) {
+            if (this.isConvolverConnected) {
+              this.reverbConvolver.disconnect();
+              this.isConvolverConnected = false;
+            }
+            if (!this.isEcoReverbConnected) {
+              this.reverbEcoFeedback.connect(this.reverbReturnGain);
+              this.isEcoReverbConnected = true;
+            }
+          } else {
+            if (!this.isConvolverConnected) {
+              this.reverbConvolver.connect(this.reverbReturnGain);
+              this.isConvolverConnected = true;
+            }
+            if (this.isEcoReverbConnected) {
+              this.reverbEcoFeedback.disconnect(this.reverbReturnGain);
+              this.isEcoReverbConnected = false;
+            }
           }
         } catch {
           // Safe fallback
         }
       }
-      this.reverbReturnGain.gain.setTargetAtTime(
+      this.setMasterParam(
+        this.reverbReturnGain.gain,
         p.globalFx.reverbReturn,
         now,
         0.02
       );
-      this.reverbEcoFeedback.gain.setTargetAtTime(
+      this.setMasterParam(
+        this.reverbEcoFeedback.gain,
         isEco ? 0.42 : 0,
         now,
         0.02
@@ -637,17 +678,20 @@ export class SampleGrooveboxEngine {
     }
 
     if (this.delayNode && this.delayFeedbackGain && this.delayReturnGain) {
-      this.delayNode.delayTime.setTargetAtTime(
+      this.setMasterParam(
+        this.delayNode.delayTime,
         subdivisionToDelaySeconds(p.globalFx.delayDiv, p.bpm),
         now,
         0.02
       );
-      this.delayFeedbackGain.gain.setTargetAtTime(
+      this.setMasterParam(
+        this.delayFeedbackGain.gain,
         Math.min(0.88, p.globalFx.delayFeedback),
         now,
         0.02
       );
-      this.delayReturnGain.gain.setTargetAtTime(
+      this.setMasterParam(
+        this.delayReturnGain.gain,
         p.globalFx.delayReturn,
         now,
         0.02
@@ -720,7 +764,7 @@ export class SampleGrooveboxEngine {
     this.schedulerTick();
     this.startPlayheadLoop();
 
-    const intervalMs = this.projectRef.ecoMode ? 40 : 25;
+    const intervalMs = this.projectRef.ecoMode ? 35 : 20;
     this.schedulerTimer = window.setInterval(() => {
       this.schedulerTick();
     }, intervalMs);
@@ -738,20 +782,33 @@ export class SampleGrooveboxEngine {
         return;
       }
 
-      // Sync directly to AudioContext clock (+8ms half-frame bias so the highlight
-      // commits on the frame the step sounds rather than trailing by 1-3 steps).
-      const now = this.audioCtx.currentTime + 0.008;
+      // Compensate for hardware output latency so the visual playhead lands when the step is heard.
+      const outLatency =
+        typeof this.audioCtx.outputLatency === 'number' &&
+        this.audioCtx.outputLatency > 0
+          ? this.audioCtx.outputLatency
+          : 0.015;
+      const now = this.audioCtx.currentTime - outLatency;
       let latest: {
         time: number;
         globalStep: number;
         trackSteps: number[];
+        songCell: number | null;
       } | null = null;
 
       while (
         this.scheduledPlayheads.length > 0 &&
         this.scheduledPlayheads[0].time <= now
       ) {
-        latest = this.scheduledPlayheads.shift()!;
+        const item = this.scheduledPlayheads.shift()!;
+        if (
+          this.songModeActive &&
+          item.songCell !== null &&
+          item.songCell >= 0
+        ) {
+          this.notifySongPlayhead(item.songCell);
+        }
+        latest = item;
       }
 
       if (latest && latest.globalStep !== this.lastNotifiedGlobalStep) {
@@ -829,6 +886,7 @@ export class SampleGrooveboxEngine {
   }
 
   public updateSongMatrix(cells: (string | null)[]): void {
+    const prevCellIndex = this.songQueue[this.songQueueCursor]?.cellIndex;
     const queue: { cellIndex: number; patternId: string }[] = [];
     for (let i = 0; i < cells.length; i++) {
       const pid = cells[i];
@@ -837,8 +895,22 @@ export class SampleGrooveboxEngine {
       }
     }
     this.songQueue = queue;
-    if (this.songQueueCursor >= queue.length) {
+    if (prevCellIndex !== undefined) {
+      const preservedIdx = queue.findIndex(
+        (item) => item.cellIndex === prevCellIndex
+      );
+      if (preservedIdx >= 0) {
+        this.songQueueCursor = preservedIdx;
+      } else if (this.songQueueCursor >= queue.length) {
+        this.songQueueCursor = 0;
+        this.songStepInCell = 0;
+      }
+    } else if (this.songQueueCursor >= queue.length) {
       this.songQueueCursor = 0;
+      this.songStepInCell = 0;
+    }
+    if (this.songModeActive && queue.length === 0) {
+      this.stopSongPlayback();
     }
   }
 
@@ -849,7 +921,6 @@ export class SampleGrooveboxEngine {
     this.songModeActive = true;
     this.songQueueCursor = 0;
     this.songStepInCell = 0;
-    this.notifySongPlayhead(this.songQueue[0].cellIndex);
     await this.start();
     return true;
   }
@@ -864,7 +935,7 @@ export class SampleGrooveboxEngine {
 
   private schedulerTick(): void {
     if (!this.isPlaying || !this.audioCtx) return;
-    const lookaheadSec = this.projectRef.ecoMode ? 0.32 : 0.15;
+    const lookaheadSec = this.projectRef.ecoMode ? 0.32 : 0.20;
 
     // Catch-up guard if tab was backgrounded or stalled
     if (this.nextStepTime < this.audioCtx.currentTime - 0.1) {
@@ -887,11 +958,23 @@ export class SampleGrooveboxEngine {
         if (this.songStepInCell >= maxSteps) {
           this.songStepInCell = 0;
           this.currentGlobalStep = 0;
+          this.sustainedStepsRemaining.fill(0);
           this.songQueueCursor = (this.songQueueCursor + 1) % this.songQueue.length;
-          this.notifySongPlayhead(this.songQueue[this.songQueueCursor].cellIndex);
         }
       } else if (this.songPreviewOnce && this.currentGlobalStep >= maxSteps) {
-        this.stop();
+        const stopDelayMs = Math.max(
+          0,
+          (this.nextStepTime - this.audioCtx.currentTime) * 1000
+        );
+        if (this.schedulerTimer !== null) {
+          window.clearInterval(this.schedulerTimer);
+          this.schedulerTimer = null;
+        }
+        const stopTid = window.setTimeout(() => {
+          this.playheadTimeouts.delete(stopTid);
+          this.stop();
+        }, stopDelayMs);
+        this.playheadTimeouts.add(stopTid);
         return;
       } else if (this.currentGlobalStep >= maxSteps) {
         this.currentGlobalStep = 0;
@@ -917,6 +1000,7 @@ export class SampleGrooveboxEngine {
           if (q) {
             nextActive[t] = q;
             nextQueued[t] = null;
+            this.sustainedStepsRemaining[t] = 0;
             changed = true;
           }
         }
@@ -1143,10 +1227,16 @@ export class SampleGrooveboxEngine {
       }
     }
 
+    const activeSongCell =
+      this.songModeActive && this.songQueue.length > 0
+        ? this.songQueue[this.songQueueCursor]?.cellIndex ?? null
+        : null;
+
     this.scheduledPlayheads.push({
       time: stepTime,
       globalStep,
       trackSteps: trackStepPositions,
+      songCell: activeSongCell,
     });
   }
 

@@ -159,7 +159,7 @@ export const Tr808Module: SynthModule<Tr808Params> = {
         : params.snappy;
 
     const outGain = ctx.createGain();
-    outGain.gain.setValueAtTime(Math.max(0, params.level) * velocity * 2.2, startTime);
+    outGain.gain.setValueAtTime(Math.max(0, params.level) * velocity * 0.78, startTime);
     registerGain(outGain);
 
     // Optional warm analog saturation stage

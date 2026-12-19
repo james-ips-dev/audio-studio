@@ -99,7 +99,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
   const [perfMixer, setPerfMixer] = useState<PerformanceMixerOverrides>(
     createDefaultPerfMixer
   );
-  const [vuLevels, setVuLevels] = useState<number[]>(Array(8).fill(0));
+  const vuBarRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   // Performance-only isolated Kaoss Pad state (never alters main Kaoss tab)
   const [perfKaossAll, setPerfKaossAll] = useState<boolean>(true);
@@ -118,6 +118,9 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
   const perfCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const perfPointerDownRef = useRef<boolean>(false);
   const perfTrailRef = useRef<{ x: number; y: number; alpha: number }[]>([]);
+  const perfCoordsRef = useRef<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
+  const perfReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const startKaossAnimRef = useRef<(() => void) | null>(null);
 
   // Sync Performance Mixer overrides to engine (only effective while activeTab === 'performance')
   useEffect(() => {
@@ -132,31 +135,42 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
     };
   }, [engine]);
 
-  // Live VU meter polling when Performance Mixer sub-tab is visible
+  // Live VU meter polling via direct DOM refs (zero React re-renders of the 144-pad matrix)
   useEffect(() => {
     if (rightTab !== 'mixer') return;
     const buf = new Float32Array(8);
+    const updateBars = () => {
+      engine.getTrackLevels(buf);
+      for (let i = 0; i < 8; i++) {
+        const el = vuBarRefs.current[i];
+        if (!el) continue;
+        const vu = buf[i] || 0;
+        el.style.height = `${Math.min(100, Math.round(vu * 100))}%`;
+        el.style.background =
+          vu > 0.85 ? '#F43F5E' : (project.tracks[i]?.color ?? '#38BDF8');
+      }
+    };
+    updateBars();
     const interval = window.setInterval(
-      () => {
-        engine.getTrackLevels(buf);
-        setVuLevels(Array.from(buf));
-      },
+      updateBars,
       project.ecoMode ? 80 : 45
     );
     return () => window.clearInterval(interval);
-  }, [engine, rightTab, project.ecoMode]);
+  }, [engine, rightTab, project.ecoMode, project.tracks]);
 
-  // Render glowing Kaoss X/Y trail on Performance Kaoss Pad canvas
+  // Render glowing Kaoss X/Y trail on demand (pauses rAF automatically when idle)
   useEffect(() => {
-    if (rightTab !== 'kaoss') return;
+    if (rightTab !== 'kaoss') {
+      startKaossAnimRef.current = null;
+      return;
+    }
     const canvas = perfCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let rafId = 0;
-    const render = () => {
-      rafId = requestAnimationFrame(render);
+    let rafId: number | null = null;
+    const drawFrame = () => {
       const w = canvas.width;
       const h = canvas.height;
       ctx.fillStyle = '#090B10';
@@ -187,10 +201,28 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
           if (pt.alpha <= 0) pts.splice(i, 1);
         }
       }
+
+      if (
+        perfPointerDownRef.current ||
+        (!perfKaossHold && pts.length > 0)
+      ) {
+        rafId = requestAnimationFrame(drawFrame);
+      } else {
+        rafId = null;
+      }
     };
 
-    rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
+    startKaossAnimRef.current = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+    drawFrame();
+
+    return () => {
+      startKaossAnimRef.current = null;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, [rightTab, perfKaossHold]);
 
   const activeKaossTargets = perfKaossAll
@@ -224,9 +256,13 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
     const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const y =
       1 - Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-    setPerfKaossCoords({ x, y });
+    perfCoordsRef.current = { x, y };
+    if (perfReadoutRef.current) {
+      perfReadoutRef.current.textContent = `X:${Math.round(x * 100)}% • Y:${Math.round(y * 100)}%`;
+    }
     perfTrailRef.current.push({ x, y, alpha: 1 });
     if (perfTrailRef.current.length > 28) perfTrailRef.current.shift();
+    startKaossAnimRef.current?.();
 
     engine.setPerfKaossWarp({
       x,
@@ -317,10 +353,10 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
   const deckBPct = Math.round(perf.crossfaderPosition * 100);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 h-full">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 h-full min-h-0 overflow-hidden">
       {/* Left/Center: Per-Track Clip Launch Matrix + Master Scene Launch Column */}
       {!mixerFullActive && (
-        <div className="studio-module-seq md:col-span-7 xl:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between h-full min-h-0">
+        <div className="studio-module-seq md:col-span-7 xl:col-span-8 rounded-xl border border-white/10 bg-[#151821] p-1.5 flex flex-col justify-between h-full min-h-0 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
           <span className="font-studio-mono text-[10px] font-bold uppercase text-rose-400">
             {isPro
@@ -499,7 +535,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
 
       {/* Right: 3-Tab Isolated Performance Deck (`FX`, `MIXER`, `KAOSS`) */}
       <div
-        className={`studio-module-fx rounded-xl border border-white/10 bg-[#151821] p-2.5 flex flex-col justify-between gap-2 h-full min-h-0 ${
+        className={`studio-module-fx rounded-xl border border-white/10 bg-[#151821] p-1.5 flex flex-col justify-between gap-1.5 h-full min-h-0 overflow-hidden ${
           mixerFullActive ? 'md:col-span-12' : 'md:col-span-5 xl:col-span-4'
         }`}
       >
@@ -797,7 +833,6 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
               }`}
             >
               {project.tracks.map((trk, idx) => {
-                const vu = vuLevels[idx] || 0;
                 const pVol = perfMixer.volumes[idx] ?? 0.8;
                 const pPan = perfMixer.pans[idx] ?? 0;
                 const pRev = perfMixer.reverbSends[idx] ?? 0;
@@ -833,9 +868,12 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                         }`}
                       >
                         <div
+                          ref={(el) => {
+                            vuBarRefs.current[idx] = el;
+                          }}
                           style={{
-                            height: `${Math.min(100, Math.round(vu * 100))}%`,
-                            background: vu > 0.85 ? '#F43F5E' : trk.color,
+                            height: '0%',
+                            background: trk.color,
                           }}
                           className="w-full rounded-xs transition-all duration-75"
                         />
@@ -915,7 +953,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                         }
                         className={`rounded font-studio-mono font-bold cursor-pointer ${
                           mixerFullActive
-                            ? 'h-6 text-[9px]'
+                            ? 'h-5 text-[9px]'
                             : 'h-5 text-[8px]'
                         } ${
                           pMute
@@ -937,7 +975,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                         }
                         className={`rounded font-studio-mono font-bold cursor-pointer ${
                           mixerFullActive
-                            ? 'h-6 text-[9px]'
+                            ? 'h-5 text-[9px]'
                             : 'h-5 text-[8px]'
                         } ${
                           pSolo
@@ -1006,7 +1044,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                   onChange={(e) =>
                     setPerfKaossXDest(e.target.value as KaossAxisDest)
                   }
-                  className="h-6 w-full rounded bg-black/70 border border-white/15 px-1 text-white cursor-pointer"
+                  className="h-5 w-full rounded bg-black/70 border border-white/15 px-1 text-white cursor-pointer"
                 >
                   {KAOSS_DEST_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -1026,7 +1064,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                   onChange={(e) =>
                     setPerfKaossYDest(e.target.value as KaossAxisDest)
                   }
-                  className="h-6 w-full rounded bg-black/70 border border-white/15 px-1 text-white cursor-pointer"
+                  className="h-5 w-full rounded bg-black/70 border border-white/15 px-1 text-white cursor-pointer"
                 >
                   {KAOSS_DEST_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -1045,7 +1083,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                     engine.setPerfKaossWarp(null);
                   }
                 }}
-                className={`h-6 px-2 rounded border font-bold shrink-0 cursor-pointer ${
+                className={`h-5 px-2 rounded border font-bold shrink-0 cursor-pointer ${
                   perfKaossHold
                     ? 'bg-amber-400 text-black border-amber-300'
                     : 'bg-white/10 text-gray-200 border-white/15 hover:bg-white/15'
@@ -1071,6 +1109,7 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                 }}
                 onPointerUp={(e) => {
                   perfPointerDownRef.current = false;
+                  setPerfKaossCoords(perfCoordsRef.current);
                   try {
                     e.currentTarget.releasePointerCapture(e.pointerId);
                   } catch {
@@ -1086,7 +1125,10 @@ export const PerformanceTab: React.FC<PerformanceTabProps> = ({
                 <span className="truncate">
                   {perfKaossXDest.toUpperCase()} × {perfKaossYDest.toUpperCase()}
                 </span>
-                <span className="text-white font-bold shrink-0">
+                <span
+                  ref={perfReadoutRef}
+                  className="text-white font-bold shrink-0"
+                >
                   X:{Math.round(perfKaossCoords.x * 100)}% • Y:
                   {Math.round(perfKaossCoords.y * 100)}%
                 </span>

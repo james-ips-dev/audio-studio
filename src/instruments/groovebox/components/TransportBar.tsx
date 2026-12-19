@@ -42,7 +42,6 @@ export interface TransportBarProps {
   onClonePattern: (mode?: 'next' | 'next2' | 'all') => void;
   onToggleEco: () => void;
   onToggleSafeLock: () => void;
-  onSceneCrossfade: (val: number) => void;
   onMasterVolumeChange: (val: number) => void;
   getMasterAnalyser?: () => AnalyserNode | null;
   onUndo: () => void;
@@ -88,7 +87,6 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   onClonePattern,
   onToggleEco,
   onToggleSafeLock,
-  onSceneCrossfade,
   onMasterVolumeChange,
   getMasterAnalyser,
   onUndo,
@@ -209,22 +207,37 @@ export const TransportBar: React.FC<TransportBarProps> = ({
   const isPro = project.mode === 'pro';
 
   return (
-    <header className="min-h-10 h-auto py-1.5 lg:h-10 lg:py-0 shrink-0 border-b border-white/10 bg-[#12151E] px-2 sm:px-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 relative z-30">
+    <header className="min-h-8 h-auto py-1.5 lg:h-8 lg:py-0 shrink-0 border-b border-white/10 bg-[#12151E] px-2 sm:px-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 relative z-30">
       {/* Left Group: Transport, Overdub Record, Panic, P-Lock, BPM, Swing, Key & Pattern */}
       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 min-w-0">
         <button
           type="button"
           onClick={onTogglePlay}
-          className={`box-border h-7 px-3 rounded-md font-studio-mono text-[10px] font-bold tracking-wider leading-none transition-all cursor-pointer flex items-center gap-1 ${
+          className={`box-border inline-grid place-items-center h-5 px-3 rounded-md border font-studio-mono text-[10px] font-bold tracking-wider leading-none transition-all cursor-pointer ${
             isPlaying
-              ? 'bg-emerald-400 text-black shadow-[0_0_12px_rgba(52,211,153,0.5)]'
-              : 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+              ? 'bg-emerald-400 border-emerald-300 text-black shadow-[0_0_12px_rgba(52,211,153,0.5)]'
+              : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
           }`}
         >
-          <span>{isPlaying ? t('transport.stop', '■ STOP') : t('transport.play', '▶ PLAY')}</span>
+          <span
+            aria-hidden={!isPlaying}
+            className={`col-start-1 row-start-1 ${
+              isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            {t('transport.stop', '■ STOP')}
+          </span>
+          <span
+            aria-hidden={isPlaying}
+            className={`col-start-1 row-start-1 ${
+              !isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            {t('transport.play', '▶ PLAY')}
+          </span>
         </button>
 
-        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-7 overflow-hidden">
+        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-5 overflow-hidden">
           <button
             type="button"
             onClick={onToggleRecord}
@@ -260,7 +273,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           onClick={onPanic}
           title="Emergency All Notes Off (!PANIC) — Kills all active voices and delay feedback"
-          className="box-border h-7 px-2 rounded-md bg-rose-500/15 hover:bg-rose-500 hover:text-black border border-rose-500/40 font-studio-mono text-[10px] font-extrabold leading-none text-rose-300 transition-colors cursor-pointer flex items-center"
+          className="box-border h-5 px-2 rounded-md bg-rose-500/15 hover:bg-rose-500 hover:text-black border border-rose-500/40 font-studio-mono text-[10px] font-extrabold leading-none text-rose-300 transition-colors cursor-pointer flex items-center"
         >
           !PANIC
         </button>
@@ -269,7 +282,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           onClick={onTogglePLockLatch}
           title="Single-Pointer Parameter Lock Latch Mode (Shortcut: L)"
-          className={`box-border h-7 px-2 rounded-md font-studio-mono text-[10px] font-bold leading-none transition-all cursor-pointer border flex items-center ${
+          className={`box-border h-5 px-2 rounded-md font-studio-mono text-[10px] font-bold leading-none transition-all cursor-pointer border flex items-center ${
             pLockLatch
               ? 'bg-amber-400 text-black border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
               : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10'
@@ -280,7 +293,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </button>
 
         {/* BPM + Tap */}
-        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-7 px-1.5 gap-1 font-studio-mono text-[10px]">
+        <div className="box-border flex items-center bg-black/45 rounded-md border border-white/10 h-5 px-1.5 gap-1 font-studio-mono text-[10px]">
           <span className="text-gray-400">BPM</span>
           <input
             type="number"
@@ -306,7 +319,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         {/* Swing / Groove Selector (right next to BPM) */}
         <label
           title="Groove / Swing Template"
-          className="box-border flex items-center bg-black/45 rounded-md border border-white/10 px-1.5 h-7 w-[104px]"
+          className="box-border flex items-center bg-black/45 rounded-md border border-white/10 px-1.5 h-5 w-[104px]"
         >
           <select
             aria-label="Groove Swing Template"
@@ -327,7 +340,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </label>
 
         {/* Global Song Key & Scale Selector */}
-        <div className="box-border hidden md:flex items-center bg-black/45 rounded-md border border-white/10 h-7 w-[104px] px-1 gap-0.5">
+        <div className="box-border hidden md:flex items-center bg-black/45 rounded-md border border-white/10 h-5 w-[104px] px-1 gap-0.5">
           <select
             aria-label="Root Note"
             value={project.rootNote}
@@ -363,7 +376,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             onClick={() => setPatternPopoverOpen((v) => !v)}
-            className="box-border h-7 px-2 rounded-md bg-black/45 hover:bg-white/10 border border-white/15 font-studio-mono text-[10px] font-bold leading-none text-white flex items-center gap-1 cursor-pointer"
+            className="box-border h-5 px-2 rounded-md bg-black/45 hover:bg-white/10 border border-white/15 font-studio-mono text-[10px] font-bold leading-none text-white flex items-center gap-1 cursor-pointer"
           >
             <span className="text-gray-400">PAT</span>
             <span className="text-rose-400">{project.activePatternId}</span>
@@ -452,7 +465,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           disabled={!canUndo}
           onClick={onUndo}
           title="Undo (Ctrl+Z)"
-          className="box-border h-7 w-7 rounded-md bg-white/5 hover:bg-white/10 disabled:opacity-30 border border-white/10 text-[10px] font-bold leading-none cursor-pointer flex items-center justify-center"
+          className="box-border h-5 w-5 rounded-md bg-white/5 hover:bg-white/10 disabled:opacity-30 border border-white/10 text-[10px] font-bold leading-none cursor-pointer flex items-center justify-center"
         >
           ↶
         </button>
@@ -461,14 +474,14 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           disabled={!canRedo}
           onClick={onRedo}
           title="Redo (Ctrl+Shift+Z)"
-          className="box-border h-7 w-7 rounded-md bg-white/5 hover:bg-white/10 disabled:opacity-30 border border-white/10 text-[10px] font-bold leading-none cursor-pointer flex items-center justify-center"
+          className="box-border h-5 w-5 rounded-md bg-white/5 hover:bg-white/10 disabled:opacity-30 border border-white/10 text-[10px] font-bold leading-none cursor-pointer flex items-center justify-center"
         >
           ↷
         </button>
 
         {/* Master Volume Slider */}
         <div
-          className="box-border hidden lg:flex items-center gap-1.5 bg-black/45 px-2 h-7 rounded-md border border-white/10"
+          className="box-border hidden lg:flex items-center gap-1.5 bg-black/45 px-2 h-5 rounded-md border border-white/10"
           title="Master Output Volume"
         >
           <span className="font-studio-mono text-[10px] font-bold text-gray-400 leading-none">
@@ -491,7 +504,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         </div>
 
         {/* Dual-Mode Switch: EASY vs PRO */}
-        <div className="box-border flex items-center bg-black/55 rounded-md border border-white/10 h-7 overflow-hidden">
+        <div className="box-border flex items-center bg-black/55 rounded-md border border-white/10 h-5 overflow-hidden">
           <button
             type="button"
             onClick={() => onModeChange('beginner')}
@@ -528,7 +541,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
         <button
           type="button"
           onClick={() => onOpenLibraryDrawer('projects')}
-          className="box-border h-7 px-2.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 font-studio-mono text-[10px] font-bold leading-none text-sky-200 cursor-pointer flex items-center gap-1"
+          className="box-border h-5 px-2.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 font-studio-mono text-[10px] font-bold leading-none text-sky-200 cursor-pointer flex items-center gap-1"
           title="Open Projects, Synth Presets & Import/Export Library"
         >
           <span>📁 LIBRARY</span>
@@ -539,7 +552,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           <button
             type="button"
             onClick={() => setProjectMenuOpen((v) => !v)}
-            className="box-border h-7 px-2.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 font-studio-mono text-[10px] font-bold leading-none text-rose-200 cursor-pointer flex items-center gap-1"
+            className="box-border h-5 px-2.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 font-studio-mono text-[10px] font-bold leading-none text-rose-200 cursor-pointer flex items-center gap-1"
           >
             <span>☰ MENU</span>
           </button>
@@ -660,22 +673,6 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                     {project.ecoMode ? '🌿 ECO ON' : '🌿 ECO OFF'}
                   </button>
                 </div>
-
-                {isPro && (
-                  <div className="flex items-center gap-2 bg-black/40 px-2.5 py-1.5 rounded-lg border border-white/10 font-studio-mono text-[10px]">
-                    <span className="text-sky-400 font-bold">SCENE A</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      value={project.sceneCrossfader}
-                      onChange={(e) => onSceneCrossfade(Number(e.target.value))}
-                      className="flex-1 accent-sky-400 cursor-pointer"
-                    />
-                    <span className="text-fuchsia-400 font-bold">SCENE B</span>
-                  </div>
-                )}
 
                 {/* Kid-Safe / Parent Lock (`🔒 SAFE MODE`) */}
                 <div className="pt-1 border-t border-white/10">

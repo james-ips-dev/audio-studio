@@ -158,7 +158,7 @@ export const LinnDrumModule: SynthModule<LinnDrumParams> = {
     const whiteNoise = noiseBuffers?.white ?? createNoiseBuffer(ctx, 1.5);
 
     const outGain = ctx.createGain();
-    outGain.gain.setValueAtTime(Math.max(0, p.level) * velocity * 2.1, startTime);
+    outGain.gain.setValueAtTime(Math.max(0, p.level) * velocity * 0.76, startTime);
     registerGain(outGain);
 
     // Master warmth LP + optional 8-bit EPROM grit stage

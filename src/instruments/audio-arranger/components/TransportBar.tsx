@@ -270,13 +270,28 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           type="button"
           onClick={onTogglePlay}
           title="Play / Pause Arrangement (Spacebar)"
-          className={`box-border h-7 px-3 rounded-md font-studio-mono text-[10px] font-bold tracking-wider leading-none transition-all cursor-pointer flex items-center gap-1 ${
+          className={`box-border inline-grid place-items-center h-7 px-3 rounded-md border font-studio-mono text-[10px] font-bold tracking-wider leading-none transition-all cursor-pointer ${
             isPlaying
-              ? 'bg-emerald-400 text-black shadow-[0_0_12px_rgba(52,211,153,0.5)]'
-              : 'bg-white/10 hover:bg-white/15 text-white border border-white/15'
+              ? 'bg-emerald-400 border-emerald-300 text-black shadow-[0_0_12px_rgba(52,211,153,0.5)]'
+              : 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
           }`}
         >
-          <span>{isPlaying ? '■ STOP' : '▶ PLAY'}</span>
+          <span
+            aria-hidden={!isPlaying}
+            className={`col-start-1 row-start-1 ${
+              isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            ■ STOP
+          </span>
+          <span
+            aria-hidden={isPlaying}
+            className={`col-start-1 row-start-1 ${
+              !isPlaying ? '' : 'invisible pointer-events-none select-none'
+            }`}
+          >
+            ▶ PLAY
+          </span>
         </button>
 
         <button

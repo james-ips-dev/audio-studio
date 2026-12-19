@@ -12,162 +12,19 @@ import type {
 } from '../../audio/synthModules/Prophet5Module';
 import type { SynthModulePanelProps } from '../../audio/synthModules/types';
 
-const PROPHET_PRESETS: { name: string; patch: Partial<Prophet5Params> }[] = [
-  {
-    name: 'Prophet Warm Pad',
-    patch: {
-      oscAWave: 'sawtooth',
-      oscAOctave: 0,
-      oscALevel: 0.85,
-      oscBWave: 'sawtooth',
-      oscBSemis: 0,
-      oscBFine: 14,
-      oscBLevel: 0.82,
-      unisonSpread: 0.65,
-      polyModOscBToFreqA: 0,
-      polyModOscBToFilter: 0,
-      vintageSlop: 0.45,
-      cutoff: 2100,
-      resonance: 0.24,
-      filterEnvAmt: 0.45,
-      ampAttack: 0.16,
-      ampDecay: 0.85,
-      ampSustain: 0.82,
-      ampRelease: 0.72,
-    },
-  },
-  {
-    name: '80s Analog Brass',
-    patch: {
-      oscAWave: 'sawtooth',
-      oscAOctave: 0,
-      oscALevel: 0.9,
-      oscBWave: 'square',
-      oscBSemis: 0,
-      oscBFine: 9,
-      oscBLevel: 0.75,
-      unisonSpread: 0.45,
-      polyModOscBToFreqA: 0,
-      polyModOscBToFilter: 0,
-      cutoff: 950,
-      resonance: 0.3,
-      filterEnvAmt: 0.78,
-      filterAttack: 0.035,
-      filterDecay: 0.45,
-      ampAttack: 0.025,
-      ampDecay: 0.45,
-      ampSustain: 0.72,
-      ampRelease: 0.25,
-    },
-  },
-  {
-    name: 'Poly-Mod Grit',
-    patch: {
-      oscAWave: 'sawtooth',
-      oscAOctave: 0,
-      oscALevel: 0.88,
-      oscBWave: 'triangle',
-      oscBSemis: 7,
-      oscBFine: 5,
-      oscBLevel: 0.45,
-      polyModOscBToFreqA: 0.42,
-      polyModOscBToFilter: 0.25,
-      cutoff: 2600,
-      resonance: 0.42,
-      filterEnvAmt: 0.65,
-      ampAttack: 0.005,
-      ampDecay: 0.52,
-      ampSustain: 0.45,
-      ampRelease: 0.28,
-    },
-  },
-  {
-    name: 'Prophet Sub Bass',
-    patch: {
-      oscAWave: 'sawtooth',
-      oscAOctave: -1,
-      oscALevel: 0.9,
-      oscBWave: 'square',
-      oscBSemis: -12,
-      oscBFine: 6,
-      oscBLevel: 0.78,
-      unisonSpread: 0.35,
-      polyModOscBToFreqA: 0,
-      polyModOscBToFilter: 0,
-      cutoff: 540,
-      resonance: 0.32,
-      filterEnvAmt: 0.75,
-      filterAttack: 0.004,
-      filterDecay: 0.32,
-      ampAttack: 0.003,
-      ampDecay: 0.36,
-      ampSustain: 0.42,
-      ampRelease: 0.14,
-    },
-  },
-];
-
 export const Prophet5Panel: React.FC<SynthModulePanelProps<Prophet5Params>> = ({
-  project,
-  track,
-  engine,
   isExpanded = false,
   pLockLatch,
   params,
   onUpdateParams,
   onWriteStepPLock,
-  onAuditionHit,
 }) => {
-  const triggerChord = () => {
-    const root = 60 + project.rootNote;
-    for (const s of [0, 4, 7, 11]) {
-      engine.triggerLiveNote(track.index, root + s, 0.78, 0.55);
-    }
-  };
-
   return (
     <div
-      className={`h-full rounded-xl border-2 border-red-700/45 bg-gradient-to-b from-[#231915] via-[#151314] to-[#0E0D0E] flex flex-col justify-between gap-2 ${
-        isExpanded ? 'p-3' : 'p-2.5'
+      className={`h-full rounded-xl border-2 border-red-700/45 bg-gradient-to-b from-[#231915] via-[#151314] to-[#0E0D0E] flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
+        isExpanded ? 'p-2.5' : 'p-1.5'
       }`}
     >
-      {/* Walnut & Red Sequential Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-600/30 pb-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-red-600 text-white font-studio-mono text-[11px] font-black tracking-wider">
-            PROPHET-5
-          </span>
-          <span className="font-studio-mono text-xs font-bold tracking-wider text-amber-100">
-            SEQUENTIAL <span className="text-red-400 font-normal">// POLY-MOD ANALOG</span>
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {PROPHET_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => {
-                onUpdateParams((p) => ({ ...p, ...preset.patch }));
-                onAuditionHit(track.index);
-              }}
-              className="px-2 py-1 rounded bg-red-500/15 hover:bg-red-500/30 border border-red-500/35 font-studio-mono text-[9px] font-bold text-red-100 cursor-pointer"
-            >
-              {preset.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              triggerChord();
-            }}
-            className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 font-studio-mono text-[9.5px] font-extrabold text-white cursor-pointer"
-          >
-            🎹 TEST CHORD
-          </button>
-        </div>
-      </div>
 
       {/* 3-Column Prophet-5 Layout */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 flex-1 min-h-0">

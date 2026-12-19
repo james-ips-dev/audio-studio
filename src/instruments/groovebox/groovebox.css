@@ -12,10 +12,13 @@
   color: #F3F4F6;
 }
 
-/* Ensure all dropdown select elements, optgroups, and options in Groovebox are high contrast & light text */
+/* Ensure all dropdown select elements, optgroups, and options in Groovebox are high contrast & compact */
 .inst-groovebox select {
   color: #F9FAFB !important;
   background-color: #161A24 !important;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1;
 }
 
 .inst-groovebox select option,
