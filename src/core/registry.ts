@@ -5,6 +5,7 @@ import { AudioArrangerDefinition } from '../instruments/audio-arranger';
 import { Aether8Definition } from '../instruments/aether8';
 import { RileyRackDefinition } from '../instruments/riley-rack';
 import { DjMixerDefinition } from '../instruments/dj-mixer';
+import { VoiceStudioDefinition } from '../instruments/voice-studio';
 
 export const INSTRUMENT_REGISTRY: InstrumentDefinition[] = [
   GrooveboxDefinition,
@@ -13,6 +14,7 @@ export const INSTRUMENT_REGISTRY: InstrumentDefinition[] = [
   Aether8Definition,
   RileyRackDefinition,
   DjMixerDefinition,
+  VoiceStudioDefinition,
   // Future instruments plug in here with zero changes to existing instruments:
   // HybridGrooveboxDefinition,
   // KineticFmDefinition,

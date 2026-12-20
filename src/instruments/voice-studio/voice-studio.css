@@ -1,0 +1,94 @@
+/* ==========================================================================
+   VOICE 3D STUDIO v1.0 — SCOPED STYLES (.inst-voicestudio)
+   Supports all 4 Studio Suite themes: dark, soft-dark, soft-light, light
+   ========================================================================== */
+
+.inst-voicestudio {
+  --vs-bg-main: #080b11;
+  --vs-bg-panel: rgba(15, 20, 30, 0.92);
+  --vs-bg-card: rgba(23, 30, 44, 0.88);
+  --vs-bg-float: rgba(10, 14, 22, 0.76);
+  --vs-border: rgba(255, 255, 255, 0.10);
+  --vs-text-main: #f1f5f9;
+  --vs-text-muted: #94a3b8;
+  --vs-accent: #84cc16;
+  background-color: var(--vs-bg-main);
+  color: var(--vs-text-main);
+}
+
+/* Keep the 3D WebGL stage deep-space dark across ALL 4 host themes */
+.inst-voicestudio .vs-stage-wrap,
+.inst-voicestudio canvas.vs-stage-canvas {
+  background-color: #05070d !important;
+}
+
+/* Floating pills over the always-dark 3D stage keep dark translucent glass */
+.inst-voicestudio .vs-stage-hud-pill {
+  background-color: rgba(10, 14, 23, 0.76) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #f1f5f9 !important;
+  backdrop-filter: blur(8px);
+}
+
+.inst-voicestudio .vs-stage-hud-pill span,
+.inst-voicestudio .vs-stage-hud-pill button,
+.inst-voicestudio .vs-stage-hud-pill select {
+  color: #e2e8f0 !important;
+}
+
+/* 4-Mode Studio Theme Parity for structural panels & drawers */
+[data-theme="soft-dark"] .inst-voicestudio {
+  --vs-bg-main: #1b212c;
+  --vs-bg-panel: #222936;
+  --vs-bg-card: #293242;
+  --vs-border: rgba(255, 255, 255, 0.14);
+  background-color: #1b212c !important;
+}
+
+[data-theme="light"] .inst-voicestudio {
+  --vs-bg-main: #e2e7ef;
+  --vs-bg-panel: #f1f4f8;
+  --vs-bg-card: #ffffff;
+  --vs-border: rgba(15, 23, 42, 0.15);
+  --vs-text-main: #0f172a;
+  --vs-text-muted: #475569;
+  background-color: #e2e7ef !important;
+  color: #0f172a !important;
+}
+
+[data-theme="soft-light"] .inst-voicestudio {
+  --vs-bg-main: #cfd6e0;
+  --vs-bg-panel: #dce2eb;
+  --vs-bg-card: #e7ecf3;
+  --vs-border: rgba(15, 23, 42, 0.18);
+  --vs-text-main: #111827;
+  --vs-text-muted: #334155;
+  background-color: #cfd6e0 !important;
+  color: #111827 !important;
+}
+
+.vs-panel {
+  background-color: var(--vs-bg-panel);
+  border: 1px solid var(--vs-border);
+}
+
+.vs-card {
+  background-color: var(--vs-bg-card);
+  border: 1px solid var(--vs-border);
+}
+
+@keyframes vsBarQueuePulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+.vs-queued-badge {
+  will-change: opacity, transform;
+  animation: vsBarQueuePulse 0.75s ease-in-out infinite;
+}
