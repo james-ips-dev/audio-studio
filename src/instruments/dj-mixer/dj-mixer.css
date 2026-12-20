@@ -1,0 +1,175 @@
+/* ==========================================================================
+   DJ MIXER v1.0 — SCOPED STYLES (.inst-djmixer)
+   Supports all 4 Studio Suite themes: dark, soft-dark, soft-light, light
+   ========================================================================== */
+
+.inst-djmixer {
+  --dj-bg-main: #0A0D12;
+  --dj-bg-panel: #121620;
+  --dj-bg-card: #171C28;
+  --dj-border: rgba(255, 255, 255, 0.09);
+  --dj-accent-a: #22D3EE;
+  --dj-accent-b: #FB923C;
+  background-color: var(--dj-bg-main);
+  color: #F3F4F6;
+}
+
+.inst-djmixer ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.inst-djmixer ::-webkit-scrollbar-track {
+  background: rgba(100, 116, 139, 0.12);
+}
+
+.inst-djmixer ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.38);
+  border-radius: 3px;
+}
+
+.inst-djmixer ::-webkit-scrollbar-thumb:hover {
+  background: #06B6D4;
+}
+
+/* Keep waveform, platter & VU canvases dark across all host themes */
+.inst-djmixer canvas.dj-dark-canvas {
+  background-color: #090C12 !important;
+}
+
+/* 4-Mode Studio Theme Parity */
+[data-theme="soft-dark"] .inst-djmixer {
+  --dj-bg-main: #1C222D;
+  --dj-bg-panel: #232A37;
+  --dj-bg-card: #2A3242;
+  --dj-border: rgba(255, 255, 255, 0.14);
+  background-color: #1C222D !important;
+}
+
+[data-theme="light"] .inst-djmixer {
+  --dj-bg-main: #E2E7EF;
+  --dj-bg-panel: #F1F4F8;
+  --dj-bg-card: #FFFFFF;
+  --dj-border: rgba(15, 23, 42, 0.15);
+  background-color: #E2E7EF !important;
+  color: #0F172A !important;
+}
+
+[data-theme="soft-light"] .inst-djmixer {
+  --dj-bg-main: #CFD6E0;
+  --dj-bg-panel: #DCE2EB;
+  --dj-bg-card: #E6EBF2;
+  --dj-border: rgba(15, 23, 42, 0.18);
+  background-color: #CFD6E0 !important;
+  color: #111827 !important;
+}
+
+.dj-panel {
+  background-color: var(--dj-bg-panel);
+  border: 1px solid var(--dj-border);
+}
+
+.dj-card {
+  background-color: var(--dj-bg-card);
+  border: 1px solid var(--dj-border);
+}
+
+/* Tactile DJ Crossfader */
+.dj-crossfader {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.25) 0%, rgba(15, 23, 42, 0.85) 50%, rgba(251, 146, 60, 0.25) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  outline: none;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dj-crossfader::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 36px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #F8FAFC 0%, #CBD5E1 48%, #94A3B8 52%, #E2E8F0 100%);
+  border: 2px solid #0F172A;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  cursor: grab;
+}
+
+.dj-crossfader::-moz-range-thumb {
+  width: 28px;
+  height: 36px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #F8FAFC 0%, #CBD5E1 48%, #94A3B8 52%, #E2E8F0 100%);
+  border: 2px solid #0F172A;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  cursor: grab;
+}
+
+[data-theme="light"] .dj-crossfader,
+[data-theme="soft-light"] .dj-crossfader {
+  border-color: rgba(15, 23, 42, 0.25);
+}
+
+/* Vertical DJ Channel & Pitch Faders */
+.dj-vfader-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.dj-vfader {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 14px;
+  height: 112px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dj-vfader::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #E2E8F0 0%, #F8FAFC 48%, #64748B 52%, #E2E8F0 100%);
+  border: 1.5px solid #0F172A;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+}
+
+.dj-vfader::-moz-range-thumb {
+  width: 28px;
+  height: 16px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #E2E8F0 0%, #F8FAFC 48%, #64748B 52%, #E2E8F0 100%);
+  border: 1.5px solid #0F172A;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+}
+
+[data-theme="light"] .dj-vfader,
+[data-theme="soft-light"] .dj-vfader {
+  background: rgba(148, 163, 184, 0.45);
+  border-color: rgba(15, 23, 42, 0.25);
+}
+
+/* Vinyl Platter Surface (always rich dark hardware feel) */
+.dj-platter-disc {
+  background:
+    radial-gradient(circle at center, transparent 0 22%, rgba(255, 255, 255, 0.05) 22.6% 23.2%, transparent 23.8% 36%, rgba(255, 255, 255, 0.04) 36.4% 37%, transparent 37.5% 50%, rgba(255, 255, 255, 0.05) 50.4% 51%, transparent 51.5% 65%, rgba(255, 255, 255, 0.04) 65.4% 66%, transparent 66.5%),
+    conic-gradient(from 0deg, #0D1117, #1A2230 22%, #0D1117 48%, #1C2535 72%, #0D1117 100%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.9), 0 8px 22px rgba(0, 0, 0, 0.55);
+}
