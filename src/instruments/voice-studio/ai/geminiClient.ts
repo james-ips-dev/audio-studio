@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import type { SongPatch, SongState } from '../state/types';
 import {
+  FAST_GEMINI_MODEL,
   getSavedApiKey,
   getSavedModel,
   getThinkingLevelForModel,
@@ -11,7 +12,12 @@ import {
   parseAndValidateSongPatch,
 } from './patchSchema';
 
-export type GeminiErrorKind = 'missing-key' | 'auth' | 'rate-limit' | 'network' | 'parse';
+export type GeminiErrorKind =
+  | 'missing-key'
+  | 'auth'
+  | 'rate-limit'
+  | 'network'
+  | 'parse';
 
 export class GeminiStudioError extends Error {
   public readonly kind: GeminiErrorKind;
@@ -25,16 +31,28 @@ export class GeminiStudioError extends Error {
   }
 }
 
-const SYSTEM_INSTRUCTION = `You are an expert electronic music producer and live-coding 3D VJ inside a browser-based 16-step groovebox.
-The user will give a natural-language command to modify the currently playing music and/or 3D visuals.
+const SYSTEM_INSTRUCTION = `You are an expert electronic music producer, hardware synthesizer sound designer, and live-coding 3D VJ inside a 16-step Web Audio groovebox.
+The user will give a natural-language command to modify the currently playing music, synths, arpeggiator, effects, vocal chops, and/or 3D visuals.
+
+CAPABILITIES YOU CAN CONTROL:
+1. HARDWARE ENGINES ("engines"):
+   - drums: "tr-909", "tr-808", "linndrum", "pro-synth" (plus synthParams.drums.percVoice: "cp" clap, "cb" 808 cowbell, "rs" rimshot, "tamb" tambourine, "lt"/"mt"/"ht" toms, "cr" crash, "rd" ride).
+   - bassline / chords / melody: "pro-synth" (custom dual-osc/supersaw/FM), "tb-303" (acid), "sh-101", "minimoog-d", "bass-station-2", "juno-106", "jupiter-8", "prophet-5", "oberheim-obxa", "korg-ms20", "korg-ms2000", "arp-odyssey", "yamaha-dx7" (FM).
+2. CUSTOM SOUND DESIGN ("synthParams"):
+   - Sculpt custom sounds on bassline, chords, or melody using wave1/wave2 ("sine","triangle","sawtooth","square","pwm","supersaw"), osc2Mix, subLevel, noiseLevel, cutoff (60..16000), resonance (0.5..16), envMod (0..1), fmDepth (0..1), attack, decay, sustain, release, detune (0..60), glideMs, drive (0..1).
+3. ARPEGGIATOR ("arp"):
+   - enabled (boolean), target ("chords" or "melody"), mode ("up","down","upDown","random"), rate ("8n","16n","32n"), octaves (1..3), gate (0.15..1.0).
+4. EFFECTS RACK ("fx" & "soundDesign"):
+   - fx: filterType ("lowpass","highpass","bandpass"), drive (0..1), bitcrush (0..1), phaserWet (0..0.85), phaserRate, flangerWet (0..0.85), flangerRate, delayMode ("pingPong" or "tapeEcho").
+   - soundDesign: filterCutoff (180..14000), filterResonance (0.5..12), delaySend (0..0.75), reverbWet (0..0.8).
+5. GEMINI TTS VOCAL CHOPS ("vocals"):
+   - Whenever the user asks for a voice, vocals, chant, spoken drop, or vocal chops, set vocals.phrase (short catchy phrase, 2-8 words), vocals.voice ("Kore","Puck","Charon","Fenrir","Aoede","Zephyr"), vocals.chopMode ("oneshot" for a clean phrase drop on step 0, or "sliced" to chop syllables across multiple steps), vocals.steps (16 numbers 0..1, e.g. [0.95,0,0,0, 0,0,0.8,0, 0.9,0,0,0, 0,0,0.75,0]), and mutes.vocals: false!
 
 RULES:
-1. Return ONLY a partial JSON patch matching the schema—include ONLY the sections/fields you actually want to change.
-2. Always include a short 1-line "summary" (under 12 words).
-3. Drum arrays (kick, snare, hihat, perc) MUST have EXACTLY 16 numbers between 0.0 and 1.0 (0 = off).
-4. Note events use integer "step" (0..15), standard MIDI note names (e.g., "D2", "F#3", "C5"), integer "lengthSteps" (1..16), and "velocity" (0.05..1.0).
-5. Keep musical parts harmonious with transport.rootNote and transport.scale unless the user asks to change key.
-6. Colors must be 6-digit hex strings like "#84CC16".`;
+- Return ONLY a partial JSON patch containing the sections you want to change, plus a concise "summary" (under 14 words).
+- All step arrays (kick, snare, hihat, perc, vocals.steps) MUST have EXACTLY 16 numbers in 0.0..1.0.
+- Note events use integer "step" (0..15), MIDI note names ("D2", "F#3", "C5"), integer "lengthSteps" (1..16), and "velocity" (0.05..1.0).
+- Colors must be 6-digit hex strings like "#84CC16".`;
 
 function classifyError(err: unknown): GeminiStudioError {
   if (err instanceof GeminiStudioError) return err;
@@ -72,14 +90,15 @@ export async function verifyGeminiApiKey(
   if (!apiKey) {
     return {
       ok: false,
-      error: new GeminiStudioError('missing-key', 'Please enter your Gemini API key.'),
+      error: new GeminiStudioError(
+        'missing-key',
+        'Please enter your Gemini API key.'
+      ),
     };
   }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    // Verify the key using models.list() so verification doesn't fail due to
-    // model-specific config flags (like thinkingConfig) or maxOutputTokens.
     const pager = await ai.models.list({ config: { pageSize: 1 } });
     for await (const _m of pager) {
       break;
@@ -103,7 +122,7 @@ export async function requestSongPatchFromGemini(
     );
   }
 
-  const modelId = getSavedModel();
+  const preferredModel = getSavedModel();
   const compactSnapshot = {
     transport: {
       bpm: currentState.transport.bpm,
@@ -111,54 +130,85 @@ export async function requestSongPatchFromGemini(
       rootNote: currentState.transport.rootNote,
       scale: currentState.transport.scale,
     },
-    soundDesign: currentState.soundDesign,
+    engines: currentState.engines,
+    arp: currentState.arp,
+    fx: currentState.fx,
+    soundDesign: {
+      filterCutoff: currentState.soundDesign.filterCutoff,
+      filterResonance: currentState.soundDesign.filterResonance,
+      delaySend: currentState.soundDesign.delaySend,
+      reverbWet: currentState.soundDesign.reverbWet,
+    },
+    vocals: {
+      phrase: currentState.tracks.vocals.phrase,
+      voice: currentState.tracks.vocals.voice,
+      chopMode: currentState.tracks.vocals.chopMode,
+      activeHits: currentState.tracks.vocals.steps.map((v) => (v > 0 ? 1 : 0)),
+    },
     visuals: currentState.visuals,
     mutes: currentState.tracks.mutes,
-    drumSummary: {
-      kickHits: currentState.tracks.drums.kick.map((v) => (v > 0 ? 1 : 0)),
-      snareHits: currentState.tracks.drums.snare.map((v) => (v > 0 ? 1 : 0)),
-      hihatHits: currentState.tracks.drums.hihat.map((v) => (v > 0 ? 1 : 0)),
-      percHits: currentState.tracks.drums.perc.map((v) => (v > 0 ? 1 : 0)),
-    },
   };
 
+  const ai = new GoogleGenAI({ apiKey });
+  const promptPayload = `Current studio state:\n${JSON.stringify(compactSnapshot)}\n\nUser command: "${userPrompt.trim()}"`;
+
+  // Automatic 503 high-demand resilience: try preferred model, then retry/fallback to low-latency Flash-Lite
+  const attempts =
+    preferredModel === FAST_GEMINI_MODEL
+      ? [FAST_GEMINI_MODEL, FAST_GEMINI_MODEL]
+      : [preferredModel, FAST_GEMINI_MODEL];
+
   const t0 = performance.now();
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: modelId,
-      contents: `Current song state:\n${JSON.stringify(compactSnapshot)}\n\nUser command: "${userPrompt.trim()}"`,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: 'application/json',
-        responseSchema: geminiSongPatchResponseSchema,
-        maxOutputTokens: 2048,
-        abortSignal: signal,
-        thinkingConfig: {
-          thinkingLevel: getThinkingLevelForModel(modelId) as never,
-        },
-      },
-    });
+  let lastError: unknown = null;
 
-    const text = response.text?.trim();
-    if (!text) {
-      throw new GeminiStudioError('parse', 'Gemini returned an empty response.');
-    }
-
-    let patch: SongPatch;
+  for (let i = 0; i < attempts.length; i++) {
+    const modelId = attempts[i];
     try {
-      patch = parseAndValidateSongPatch(text);
-    } catch {
-      throw new GeminiStudioError(
-        'parse',
-        'AI response did not match the valid music patch schema. Try rephrasing.'
-      );
-    }
+      const response = await ai.models.generateContent({
+        model: modelId,
+        contents: promptPayload,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          responseMimeType: 'application/json',
+          responseSchema: geminiSongPatchResponseSchema,
+          maxOutputTokens: 2048,
+          abortSignal: signal,
+          thinkingConfig: {
+            thinkingLevel: getThinkingLevelForModel(modelId) as never,
+          },
+        },
+      });
 
-    const latencyMs = Math.round(performance.now() - t0);
-    return { patch, latencyMs };
-  } catch (err) {
-    console.error('[VOICE 3D STUDIO] Gemini request failed:', err);
-    throw classifyError(err);
+      const text = response.text?.trim();
+      if (!text) {
+        throw new GeminiStudioError('parse', 'Gemini returned an empty response.');
+      }
+
+      let patch: SongPatch;
+      try {
+        patch = parseAndValidateSongPatch(text);
+      } catch {
+        throw new GeminiStudioError(
+          'parse',
+          'AI response did not match the valid music patch schema. Try rephrasing.'
+        );
+      }
+
+      const latencyMs = Math.round(performance.now() - t0);
+      return { patch, latencyMs };
+    } catch (err) {
+      lastError = err;
+      if (signal?.aborted) break;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTemporary503 = /\b503\b|unavailable|high demand/i.test(msg);
+      if (isTemporary503 && i < attempts.length - 1) {
+        await new Promise<void>((r) => window.setTimeout(r, 320));
+        continue;
+      }
+      break;
+    }
   }
+
+  console.error('[VOICE 3D STUDIO] Gemini request failed:', lastError);
+  throw classifyError(lastError);
 }

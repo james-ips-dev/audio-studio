@@ -45,6 +45,7 @@ import type {
   PatchHistoryEntry,
   SongPatch,
   SongState,
+  TtsVoiceName,
 } from './state/types';
 import './voice-studio.css';
 
@@ -53,6 +54,7 @@ const LazyStage3D = React.lazy(() => import('./visuals/Stage3D'));
 const AUTOSAVE_DEBOUNCE_MS = 2500;
 
 const GEOMETRY_OPTIONS: ReadonlyArray<GeometryPreset> = [
+  'gradientTunnel',
   'neonGrid',
   'cyberSphere',
   'crystalRings',
@@ -106,6 +108,8 @@ export const VoiceStudioRoot: React.FC<InstrumentComponentProps> = ({
   const [keyModalError, setKeyModalError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [isHumming, setIsHumming] = useState<boolean>(false);
+  const [isVocalBusy, setIsVocalBusy] = useState<boolean>(false);
+  const [hasAiVocalCached, setHasAiVocalCached] = useState<boolean>(false);
 
   const autosaveTimerRef = useRef<number | null>(null);
   const latestStateRef = useRef<SongState>(songState);
@@ -115,6 +119,12 @@ export const VoiceStudioRoot: React.FC<InstrumentComponentProps> = ({
 
   useEffect(() => {
     latestStateRef.current = songState;
+    const ready =
+      engineRef.current?.hasAiVocalReady(
+        songState.tracks.vocals.phrase,
+        songState.tracks.vocals.voice
+      ) ?? false;
+    queueMicrotask(() => setHasAiVocalCached(ready));
   }, [songState]);
 
   // Instantiate engine, wire subscriptions, restore autosave, and register Host Shell handle
@@ -230,6 +240,83 @@ export const VoiceStudioRoot: React.FC<InstrumentComponentProps> = ({
     engineRef.current?.applyImmediatePatch(patch);
   }, []);
 
+  const handleGenerateAndAuditionVocal = useCallback(
+    async (phrase: string, voice: TtsVoiceName) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+
+      const clean = phrase.trim();
+      if (!clean) return;
+
+      engine.applyImmediatePatch({
+        vocals: { phrase: clean, voice },
+      });
+
+      if (!getSavedApiKey()) {
+        await engine.auditionVocalChop();
+        setStatusBanner(
+          vsT(
+            language,
+            'Playing offline vocoder chop — connect free Gemini key for real AI TTS voices!',
+            'オフラインボコーダー再生中（無料AIキー接続でリアルTTS音声を生成）'
+          )
+        );
+        return;
+      }
+
+      setIsVocalBusy(true);
+      setStatusBanner(
+        vsT(
+          language,
+          `🎤 Generating Gemini TTS voice (${voice}): "${clean}"...`,
+          `🎤 Gemini TTS音声を生成中 (${voice}): "${clean}"...`
+        )
+      );
+
+      try {
+        const t0 = performance.now();
+        const ok = await engine.prepareVocalPhrase(clean, voice);
+        const ms = Math.round(performance.now() - t0);
+        setHasAiVocalCached(ok);
+        await engine.auditionVocalChop();
+
+        if (ok) {
+          setHistory((prev) =>
+            [
+              {
+                id: `${Date.now()}-tts`,
+                timestamp: Date.now(),
+                prompt: `${voice}: "${clean}"`,
+                summary: `Gemini TTS vocal synthesized (${voice})`,
+                latencyMs: ms,
+                source: 'tts' as const,
+              },
+              ...prev,
+            ].slice(0, 24)
+          );
+          setStatusBanner(
+            vsT(
+              language,
+              `✅ Gemini TTS ready (${ms} ms): "${clean}"`,
+              `✅ Gemini TTS音声準備完了 (${ms} ms): "${clean}"`
+            )
+          );
+        } else {
+          setStatusBanner(
+            vsT(
+              language,
+              'TTS unavailable for this model/key — using robotic vocoder fallback.',
+              'TTSモデル非対応のためボコーダー音源を使用します。'
+            )
+          );
+        }
+      } finally {
+        setIsVocalBusy(false);
+      }
+    },
+    [language]
+  );
+
   const handleSubmitPrompt = useCallback(
     async (promptText: string, source: 'text' | 'voice' | 'hum' = 'text') => {
       const engine = engineRef.current;
@@ -254,6 +341,31 @@ export const VoiceStudioRoot: React.FC<InstrumentComponentProps> = ({
         const summary =
           patch.summary?.trim() ||
           vsT(language, 'AI patch queued for next bar', '次小節にAIパッチを適用');
+
+        // If the AI patch introduces or updates a TTS vocal phrase, pre-synthesize it in parallel!
+        const nextPhrase =
+          patch.vocals?.phrase?.trim() ?? engine.getState().tracks.vocals.phrase;
+        const nextVoice =
+          patch.vocals?.voice ?? engine.getState().tracks.vocals.voice;
+        const hasVocalHits =
+          patch.vocals?.steps?.some((v) => v > 0.02) ||
+          patch.vocals?.phrase !== undefined;
+
+        if (
+          hasVocalHits &&
+          nextPhrase &&
+          !engine.hasAiVocalReady(nextPhrase, nextVoice)
+        ) {
+          setIsVocalBusy(true);
+          void engine
+            .prepareVocalPhrase(nextPhrase, nextVoice, controller.signal)
+            .then((ok) => {
+              setHasAiVocalCached(ok);
+            })
+            .finally(() => {
+              setIsVocalBusy(false);
+            });
+        }
 
         engine.queueBarQuantizedPatch({ ...patch, summary });
         setKeyError(false);
@@ -768,12 +880,17 @@ export const VoiceStudioRoot: React.FC<InstrumentComponentProps> = ({
         )}
       </div>
 
-      {/* Bottom 16-Step Playhead + 4-Track Mixer + Macro FX Knobs */}
+      {/* Bottom 16-Step Playhead + 5-Track Hardware Mixer + Arp/FX + Macro Knobs */}
       <TrackMuteMixerBar
         songState={songState}
         language={language}
+        isVocalBusy={isVocalBusy}
+        hasAiVocalCached={hasAiVocalCached}
         subscribePlayhead={subscribePlayhead}
         onImmediatePatch={handleImmediatePatch}
+        onGenerateAndAuditionVocal={(phrase, voice) =>
+          void handleGenerateAndAuditionVocal(phrase, voice)
+        }
       />
 
       {/* Guided 3-Step Free Gemini API Key Onboarding Modal */}

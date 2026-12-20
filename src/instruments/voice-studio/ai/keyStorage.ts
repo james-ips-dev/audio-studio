@@ -1,29 +1,33 @@
 const API_KEY_STORAGE_KEY = 'studio_suite_gemini_api_key';
-const MODEL_STORAGE_KEY = 'studio_suite_gemini_model';
+const MODEL_STORAGE_KEY = 'studio_suite_gemini_model_v2';
 const SKIP_SESSION_KEY = 'studio_suite_gemini_onboarding_skipped';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 export const FAST_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const BALANCED_GEMINI_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_GEMINI_MODEL = FAST_GEMINI_MODEL;
+
+export const DEFAULT_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+export const FALLBACK_TTS_MODEL = 'gemini-3.8-flash-tts';
 
 export interface ModelPresetOption {
   id: string;
   labelEn: string;
   labelJa: string;
-  thinkingLevel: 'low' | 'minimal';
+  thinkingLevel: 'minimal' | 'low';
 }
 
 export const GEMINI_MODEL_PRESETS: ReadonlyArray<ModelPresetOption> = [
   {
-    id: DEFAULT_GEMINI_MODEL,
-    labelEn: 'Balanced Fast (gemini-3.8-flash)',
-    labelJa: 'バランス高速 (gemini-3.8-flash)',
-    thinkingLevel: 'low',
+    id: FAST_GEMINI_MODEL,
+    labelEn: 'Ultra-Low Latency • Default (gemini-3.5-flash-lite)',
+    labelJa: '超低遅延・標準 (gemini-3.5-flash-lite)',
+    thinkingLevel: 'minimal',
   },
   {
-    id: FAST_GEMINI_MODEL,
-    labelEn: 'Ultra-Low Latency (gemini-3.5-flash-lite)',
-    labelJa: '超低遅延 (gemini-3.5-flash-lite)',
-    thinkingLevel: 'minimal',
+    id: BALANCED_GEMINI_MODEL,
+    labelEn: 'Deep Musicality (gemini-3.8-flash)',
+    labelJa: '高精度アレンジ (gemini-3.8-flash)',
+    thinkingLevel: 'low',
   },
 ];
 

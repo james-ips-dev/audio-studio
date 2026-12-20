@@ -28,29 +28,34 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 const QUICK_CHIPS: ReadonlyArray<{ en: string; ja: string; prompt: string }> = [
   {
-    en: '126 BPM Deep House',
-    ja: '126BPM ディープハウス',
-    prompt: 'Switch to a 126 BPM deep house groove with warm electric piano chords and cyan neon grid visuals',
+    en: '303 Acid + 909 Drop',
+    ja: '303アシッド + 909',
+    prompt:
+      'Switch drums to tr-909, bassline to tb-303 with high resonance and acid slides at 136 BPM, add overdrive and red cyber sphere visuals',
   },
   {
-    en: 'Acid Techno Drop',
-    ja: 'アシッドテクノ',
-    prompt: 'Make it 136 BPM acid techno with 303 acid bass, punchy kick, red cyber sphere, and pulse camera',
+    en: '🎤 Vocal Chop Hook',
+    ja: '🎤 AIボーカルチョップ',
+    prompt:
+      'Add a sliced vocal chop saying "Welcome to the cyber horizon" with voice Kore on steps 0, 3, 6, 8, 12, 14 and unmute vocals',
   },
   {
-    en: 'Darker & Dubby',
-    ja: 'ダーク＆ダビー',
-    prompt: 'Lower the filter cutoff to 1400 Hz, raise reverb and delay for a darker dubby atmosphere',
+    en: 'Juno + OB-Xa 2-Oct Arp',
+    ja: 'Juno + OB-Xa アルペジオ',
+    prompt:
+      'Set chords to oberheim-obxa, lead to juno-106, enable a 2-octave 16n upDown arpeggiator on chords with phaser and star tunnel visuals',
   },
   {
-    en: 'Double-Time Hi-Hats',
-    ja: '倍速ハイハット',
-    prompt: 'Double-time the hi-hats across all 16 steps with dynamic velocity accents',
+    en: '808 Cowbell + Minimoog',
+    ja: '808カウベル + Minimoog',
+    prompt:
+      'Switch drums to tr-808 with percVoice cb cowbell melody, fat minimoog-d bassline, and tapeEcho delay',
   },
   {
-    en: 'Strip to Kick & Bass',
-    ja: 'キック＆ベースのみ',
-    prompt: 'Mute chords and melody so only drums and bassline play, switch camera to orbit',
+    en: 'Crushed MS-20 Industrial',
+    ja: 'MS-20 ビットクラッシュ',
+    prompt:
+      'Switch bassline and lead to korg-ms20, add 35% bitcrush and 45% drive, dark phrygian riff, and kaleidoscope camera',
   },
 ];
 

@@ -1,17 +1,23 @@
 import type { Language } from '../../../core/useTranslation';
+import type {
+  DrumEngineId,
+  MelodicEngineId,
+  TtsVoiceName,
+} from '../state/types';
 
 export function vsT(lang: Language, en: string, ja: string): string {
   return lang === 'ja' ? ja : en;
 }
 
 export const GEOMETRY_LABELS: Record<
-  'neonGrid' | 'cyberSphere' | 'crystalRings' | 'starTunnel',
+  'neonGrid' | 'cyberSphere' | 'crystalRings' | 'starTunnel' | 'gradientTunnel',
   { en: string; ja: string }
 > = {
   neonGrid: { en: 'Neon Horizon', ja: 'ネオン・グリッド' },
   cyberSphere: { en: 'Cyber Sphere', ja: 'サイバー球体' },
   crystalRings: { en: 'Crystal Rings', ja: 'クリスタル・リング' },
   starTunnel: { en: 'Star Tunnel', ja: 'スタートンネル' },
+  gradientTunnel: { en: 'Gradient Tunnel', ja: 'グラデーション・トンネル' },
 };
 
 export const CAMERA_LABELS: Record<
@@ -24,32 +30,34 @@ export const CAMERA_LABELS: Record<
   kaleidoscope: { en: 'Kaleido Spin', ja: 'カレイド回転' },
 };
 
-export const CHORD_PRESET_LABELS: Record<
-  'warmPad' | 'electricPiano' | 'analogBrass' | 'glassPluck',
-  { en: string; ja: string }
-> = {
-  warmPad: { en: 'Warm Pad', ja: 'ウォームパッド' },
-  electricPiano: { en: 'Rhodes EP', ja: 'ローズEP' },
-  analogBrass: { en: 'Analog Brass', ja: 'アナログブラス' },
-  glassPluck: { en: 'Glass Pluck', ja: 'グラスプラック' },
+export const DRUM_ENGINE_LABELS: Record<DrumEngineId, string> = {
+  'tr-909': 'Roland TR-909',
+  'tr-808': 'Roland TR-808',
+  linndrum: 'LinnDrum LM-2',
+  'pro-synth': 'ProSynth Drum',
 };
 
-export const BASS_PRESET_LABELS: Record<
-  'acidBass' | 'subBass' | 'fmDonk' | 'reeseBass',
-  { en: string; ja: string }
-> = {
-  acidBass: { en: '303 Acid', ja: '303アシッド' },
-  subBass: { en: 'Deep Sub', ja: 'ディープサブ' },
-  fmDonk: { en: 'FM Punch', ja: 'FMパンチ' },
-  reeseBass: { en: 'Reese Detune', ja: 'リースベース' },
+export const MELODIC_ENGINE_LABELS: Record<MelodicEngineId, string> = {
+  'pro-synth': 'ProSynth Dual/FM',
+  'tb-303': 'Roland TB-303 Acid',
+  'sh-101': 'Roland SH-101',
+  'minimoog-d': 'Minimoog Model D',
+  'bass-station-2': 'Bass Station II',
+  'juno-106': 'Roland Juno-106',
+  'jupiter-8': 'Roland Jupiter-8',
+  'prophet-5': 'Sequential Prophet-5',
+  'oberheim-obxa': 'Oberheim OB-Xa',
+  'korg-ms20': 'Korg MS-20',
+  'korg-ms2000': 'Korg MS2000',
+  'arp-odyssey': 'ARP Odyssey',
+  'yamaha-dx7': 'Yamaha DX7 FM',
 };
 
-export const LEAD_PRESET_LABELS: Record<
-  'pluck' | 'syncLead' | 'bellFm' | 'softFlute',
-  { en: string; ja: string }
-> = {
-  pluck: { en: 'Neon Pluck', ja: 'ネオンプラック' },
-  syncLead: { en: 'Sync Lead', ja: 'シンクリード' },
-  bellFm: { en: 'Crystal Bell', ja: 'クリスタルベル' },
-  softFlute: { en: 'Air Flute', ja: 'エアフルート' },
+export const TTS_VOICE_LABELS: Record<TtsVoiceName, string> = {
+  Kore: 'Kore (Crisp Vocal)',
+  Puck: 'Puck (Energetic MC)',
+  Charon: 'Charon (Deep Voice)',
+  Fenrir: 'Fenrir (Dark Cyber)',
+  Aoede: 'Aoede (Airy Dream)',
+  Zephyr: 'Zephyr (Bright Pop)',
 };

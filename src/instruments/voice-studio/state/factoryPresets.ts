@@ -1,12 +1,17 @@
 import type { FactoryScenePreset, SongState } from './types';
-import { cloneSongState } from './types';
+import {
+  cloneSongState,
+  DEFAULT_ARP_STATE,
+  DEFAULT_FX_STATE,
+  DEFAULT_VOCAL_STATE,
+} from './types';
 
 export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
   {
     id: 'neon-deep-house',
-    nameEn: 'Neon Horizon House',
-    nameJa: 'ネオン・ディープハウス',
-    badge: '124 BPM • Dm9',
+    nameEn: '909 Deep Horizon',
+    nameJa: '909 ディープホライゾン',
+    badge: '124 BPM • TR-909 + DX7 + SH-101',
     state: {
       transport: {
         bpm: 124,
@@ -18,13 +23,11 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
       },
       tracks: {
         chords: [
-          // Dm9 stab on step 0 & offbeat step 6
           { step: 0, note: 'D3', lengthSteps: 4, velocity: 0.76 },
           { step: 0, note: 'F3', lengthSteps: 4, velocity: 0.74 },
           { step: 0, note: 'A3', lengthSteps: 4, velocity: 0.72 },
           { step: 0, note: 'C4', lengthSteps: 4, velocity: 0.72 },
           { step: 0, note: 'E4', lengthSteps: 4, velocity: 0.68 },
-          // G13 warm lift on step 6 & step 12
           { step: 6, note: 'F3', lengthSteps: 4, velocity: 0.72 },
           { step: 6, note: 'A3', lengthSteps: 4, velocity: 0.70 },
           { step: 6, note: 'B3', lengthSteps: 4, velocity: 0.72 },
@@ -52,29 +55,43 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
         drums: {
           kick:  [0.95, 0, 0, 0,  0.92, 0, 0, 0,  0.95, 0, 0, 0,  0.92, 0, 0.35, 0],
           snare: [0, 0, 0, 0,     0.85, 0, 0, 0,  0, 0, 0, 0,     0.88, 0, 0, 0],
-          hihat: [0.32, 0.25, 0.82, 0.28, 0.32, 0.25, 0.85, 0.30, 0.32, 0.25, 0.82, 0.28, 0.32, 0.28, 0.88, 0.42],
+          hihat: [0.32, 0.25, 0.86, 0.28, 0.32, 0.25, 0.86, 0.30, 0.32, 0.25, 0.86, 0.28, 0.32, 0.28, 0.88, 0.42],
           perc:  [0, 0, 0, 0.45,  0, 0, 0, 0,     0, 0, 0.42, 0,  0, 0, 0, 0.52],
         },
+        vocals: { ...DEFAULT_VOCAL_STATE },
         mutes: {
           chords: false,
           bassline: false,
           melody: false,
           drums: false,
+          vocals: false,
         },
         volumes: {
           chords: 0.74,
           bassline: 0.86,
           melody: 0.68,
           drums: 0.88,
+          vocals: 0.86,
         },
       },
+      engines: {
+        drums: 'tr-909',
+        bassline: 'sh-101',
+        chords: 'yamaha-dx7',
+        melody: 'juno-106',
+      },
+      synthParams: {
+        drums: { percVoice: 'cp', drive: 0.18 },
+        bassline: { cutoff: 950, resonance: 3.5, subLevel: 0.65, decay: 0.38 },
+        chords: { fmDepth: 0.38, decay: 0.75 },
+        melody: { cutoff: 3600, resonance: 2.2, release: 0.35 },
+      },
+      arp: { ...DEFAULT_ARP_STATE },
+      fx: { ...DEFAULT_FX_STATE },
       soundDesign: {
-        chordPreset: 'electricPiano',
-        bassPreset: 'subBass',
-        leadPreset: 'pluck',
-        filterCutoff: 4600,
-        filterResonance: 2.1,
-        delaySend: 0.32,
+        filterCutoff: 6800,
+        filterResonance: 1.8,
+        delaySend: 0.30,
         reverbWet: 0.34,
       },
       visuals: {
@@ -89,9 +106,9 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
   },
   {
     id: 'acid-cyber-sphere',
-    nameEn: 'Acid Cyber Reactor',
-    nameJa: 'アシッド・サイバーリアクター',
-    badge: '134 BPM • Fm',
+    nameEn: '303 Acid Reactor',
+    nameJa: '303 アシッドリアクター',
+    badge: '134 BPM • TR-909 + TB-303 + MS-20',
     state: {
       transport: {
         bpm: 134,
@@ -113,17 +130,17 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
         bassline: [
           { step: 0, note: 'F2', lengthSteps: 1, velocity: 0.96 },
           { step: 1, note: 'F2', lengthSteps: 1, velocity: 0.68 },
-          { step: 2, note: 'F3', lengthSteps: 1, velocity: 0.92 },
+          { step: 2, note: 'F3', lengthSteps: 1, velocity: 0.92, glide: true },
           { step: 3, note: 'C2', lengthSteps: 1, velocity: 0.72 },
-          { step: 4, note: 'F#2', lengthSteps: 2, velocity: 0.94 },
+          { step: 4, note: 'F#2', lengthSteps: 2, velocity: 0.94, glide: true },
           { step: 6, note: 'F2', lengthSteps: 1, velocity: 0.76 },
           { step: 7, note: 'D#2', lengthSteps: 1, velocity: 0.88 },
           { step: 8, note: 'F2', lengthSteps: 1, velocity: 0.95 },
-          { step: 9, note: 'G#2', lengthSteps: 1, velocity: 0.84 },
+          { step: 9, note: 'G#2', lengthSteps: 1, velocity: 0.84, glide: true },
           { step: 10, note: 'F3', lengthSteps: 2, velocity: 0.96 },
           { step: 12, note: 'C3', lengthSteps: 1, velocity: 0.82 },
           { step: 13, note: 'G#2', lengthSteps: 1, velocity: 0.78 },
-          { step: 14, note: 'F#2', lengthSteps: 2, velocity: 0.90 },
+          { step: 14, note: 'F#2', lengthSteps: 2, velocity: 0.90, glide: true },
         ],
         melody: [
           { step: 0, note: 'C5', lengthSteps: 2, velocity: 0.68 },
@@ -137,26 +154,52 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
           hihat: [0.4, 0.45, 0.92, 0.45, 0.4, 0.45, 0.92, 0.5, 0.4, 0.45, 0.92, 0.45, 0.4, 0.5, 0.95, 0.6],
           perc:  [0, 0, 0.5, 0,   0, 0.45, 0, 0,  0, 0, 0.55, 0,  0, 0.5, 0, 0],
         },
+        vocals: { ...DEFAULT_VOCAL_STATE, phrase: 'Acid reactor engaged', voice: 'Fenrir' },
         mutes: {
           chords: false,
           bassline: false,
           melody: false,
           drums: false,
+          vocals: false,
         },
         volumes: {
-          chords: 0.58,
+          chords: 0.56,
           bassline: 0.92,
           melody: 0.62,
           drums: 0.90,
+          vocals: 0.86,
         },
       },
+      engines: {
+        drums: 'tr-909',
+        bassline: 'tb-303',
+        chords: 'jupiter-8',
+        melody: 'korg-ms20',
+      },
+      synthParams: {
+        drums: { percVoice: 'rs', drive: 0.35 },
+        bassline: { cutoff: 460, resonance: 12.5, envMod: 0.85, decay: 0.38, drive: 0.4 },
+        chords: { cutoff: 2600, resonance: 2.5 },
+        melody: { cutoff: 3800, resonance: 5.5, drive: 0.3 },
+      },
+      arp: {
+        enabled: true,
+        target: 'melody',
+        mode: 'up',
+        rate: '16n',
+        octaves: 2,
+        gate: 0.5,
+      },
+      fx: {
+        ...DEFAULT_FX_STATE,
+        drive: 0.22,
+        phaserWet: 0.24,
+        phaserRate: 0.55,
+      },
       soundDesign: {
-        chordPreset: 'analogBrass',
-        bassPreset: 'acidBass',
-        leadPreset: 'syncLead',
-        filterCutoff: 3400,
-        filterResonance: 6.8,
-        delaySend: 0.40,
+        filterCutoff: 6400,
+        filterResonance: 2.8,
+        delaySend: 0.38,
         reverbWet: 0.26,
       },
       visuals: {
@@ -171,9 +214,9 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
   },
   {
     id: 'crystal-lofi-sunset',
-    nameEn: 'Crystal Chill Sunset',
-    nameJa: 'クリスタル・チルサンセット',
-    badge: '92 BPM • Am7',
+    nameEn: '808 Prophet Chill',
+    nameJa: '808 プロフェット・チル',
+    badge: '92 BPM • TR-808 + Prophet-5 + Minimoog',
     state: {
       transport: {
         bpm: 92,
@@ -213,26 +256,44 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
           hihat: [0.55, 0, 0.46, 0, 0.58, 0, 0.48, 0.3, 0.55, 0, 0.46, 0, 0.58, 0, 0.52, 0.34],
           perc:  [0, 0, 0, 0,     0, 0, 0, 0.38,  0, 0, 0, 0,        0, 0.35, 0, 0],
         },
+        vocals: { ...DEFAULT_VOCAL_STATE, phrase: 'Floating in crystal light', voice: 'Aoede' },
         mutes: {
           chords: false,
           bassline: false,
           melody: false,
           drums: false,
+          vocals: false,
         },
         volumes: {
           chords: 0.80,
           bassline: 0.80,
           melody: 0.72,
-          drums: 0.76,
+          drums: 0.78,
+          vocals: 0.86,
         },
       },
+      engines: {
+        drums: 'tr-808',
+        bassline: 'minimoog-d',
+        chords: 'prophet-5',
+        melody: 'yamaha-dx7',
+      },
+      synthParams: {
+        drums: { percVoice: 'cb', decay: 0.65 },
+        bassline: { cutoff: 720, resonance: 1.8 },
+        chords: { cutoff: 2200, attack: 0.08, release: 0.65 },
+        melody: { fmDepth: 0.32, decay: 0.9 },
+      },
+      arp: { ...DEFAULT_ARP_STATE },
+      fx: {
+        ...DEFAULT_FX_STATE,
+        delayMode: 'tapeEcho',
+        flangerWet: 0.18,
+      },
       soundDesign: {
-        chordPreset: 'warmPad',
-        bassPreset: 'reeseBass',
-        leadPreset: 'bellFm',
-        filterCutoff: 2900,
+        filterCutoff: 3800,
         filterResonance: 1.4,
-        delaySend: 0.44,
+        delaySend: 0.42,
         reverbWet: 0.56,
       },
       visuals: {
@@ -247,9 +308,9 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
   },
   {
     id: 'hyper-star-tunnel',
-    nameEn: 'Star Tunnel Synthwave',
-    nameJa: 'スタートンネル・シンセウェーブ',
-    badge: '116 BPM • Cm',
+    nameEn: 'Linn OB-Xa Synthwave',
+    nameJa: 'Linn OB-Xa シンセウェーブ',
+    badge: '116 BPM • LinnDrum + OB-Xa + Arp',
     state: {
       transport: {
         bpm: 116,
@@ -298,25 +359,49 @@ export const FACTORY_SCENE_PRESETS: ReadonlyArray<FactoryScenePreset> = [
           hihat: [0.55, 0.35, 0.7, 0.35, 0.55, 0.35, 0.7, 0.35, 0.55, 0.35, 0.7, 0.35, 0.55, 0.35, 0.78, 0.48],
           perc:  [0, 0, 0, 0,     0.55, 0, 0, 0,  0, 0, 0, 0,     0.55, 0, 0, 0.45],
         },
+        vocals: { ...DEFAULT_VOCAL_STATE, phrase: 'Hyperdrive into the star tunnel', voice: 'Puck' },
         mutes: {
           chords: false,
           bassline: false,
           melody: false,
           drums: false,
+          vocals: false,
         },
         volumes: {
-          chords: 0.72,
+          chords: 0.74,
           bassline: 0.88,
           melody: 0.74,
           drums: 0.86,
+          vocals: 0.86,
         },
       },
+      engines: {
+        drums: 'linndrum',
+        bassline: 'arp-odyssey',
+        chords: 'oberheim-obxa',
+        melody: 'korg-ms2000',
+      },
+      synthParams: {
+        drums: { percVoice: 'tamb' },
+        bassline: { cutoff: 1450, resonance: 3.2 },
+        chords: { cutoff: 4200, detune: 18 },
+        melody: { cutoff: 5800 },
+      },
+      arp: {
+        enabled: true,
+        target: 'chords',
+        mode: 'upDown',
+        rate: '16n',
+        octaves: 2,
+        gate: 0.62,
+      },
+      fx: {
+        ...DEFAULT_FX_STATE,
+        phaserWet: 0.2,
+      },
       soundDesign: {
-        chordPreset: 'glassPluck',
-        bassPreset: 'fmDonk',
-        leadPreset: 'softFlute',
-        filterCutoff: 6200,
-        filterResonance: 2.5,
+        filterCutoff: 7600,
+        filterResonance: 2.2,
         delaySend: 0.38,
         reverbWet: 0.44,
       },

@@ -283,6 +283,176 @@ const Stage3D: React.FC<Stage3DProps> = ({
     scene.add(tunnelGroup);
 
     /* ========================================================================
+       5. 2001 / LAWNMOWER MAN GRADIENT STARGATE TUNNEL (gradientTunnel)
+       ======================================================================== */
+    const gradientTunnelGroup = new THREE.Group();
+    const gradTunnelUniforms = {
+      uTime: { value: 0 },
+      uDrums: { value: 0 },
+      uBass: { value: 0 },
+      uChords: { value: 0 },
+      uLead: { value: 0 },
+      uVocals: { value: 0 },
+      uBloom: { value: 0.9 },
+      uColorA: { value: currentPrimary.clone() },
+      uColorB: { value: currentSecondary.clone() },
+    };
+
+    const gradTunnelGeo = new THREE.CylinderGeometry(5.5, 5.5, 60, 64, 48, true);
+    gradTunnelGeo.rotateX(Math.PI / 2);
+
+    const gradTunnelMat = new THREE.ShaderMaterial({
+      uniforms: gradTunnelUniforms,
+      side: THREE.DoubleSide,
+      depthWrite: true,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying float vDist;
+        uniform float uTime;
+        uniform float uDrums;
+        uniform float uBass;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          float angle = atan(p.y, p.x);
+          // Drums punch the corridor breathing; Bass drives the deep wall wave
+          float pulse = sin(p.z * 0.25 + uTime * 2.5) * (0.2 + uBass * 0.65)
+                      + cos(angle * 3.0 - uTime * 1.8) * (uDrums * 0.35);
+          p.x += cos(angle) * pulse;
+          p.y += sin(angle) * pulse;
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          vDist = -mvPos.z;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        varying float vDist;
+        uniform float uTime;
+        uniform float uDrums;
+        uniform float uBass;
+        uniform float uChords;
+        uniform float uLead;
+        uniform float uVocals;
+        uniform float uBloom;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+
+        void main() {
+          float u = vUv.x * 16.0;
+          float v = vUv.y * 8.0 + uTime * 1.4;
+
+          // Chords drive the flowing neon light ribbons & color sweep
+          float stripes = 0.5 + 0.5 * sin(u * 3.14159 + sin(v * 0.8) * 1.5);
+          float sharpRibbons = pow(stripes, 2.2);
+
+          // Drums punch the racing transverse energy rings
+          float rings = pow(0.5 + 0.5 * sin(v * 6.28318), 3.0);
+
+          // Lead fires bright specular sparkles along the corridor
+          float sparkle = pow(sharpRibbons * rings, 2.2) * (0.35 + uLead * 1.35);
+
+          vec3 colorC = vec3(1.0, 0.22, 0.78);
+          float hueShift = 0.5 + 0.5 * sin(v * 0.7 + u * 0.4 - uTime * 0.6 + uChords * 1.2);
+          vec3 grad = mix(mix(uColorA, uColorB, sharpRibbons), colorC, hueShift * (0.28 + uChords * 0.35));
+
+          float energy = 0.32
+                       + sharpRibbons * (0.55 + uChords * 0.75)
+                       + rings * (0.35 + uDrums * 1.05);
+          vec3 col = grad * energy * (0.85 + uBloom * 0.35)
+                   + vec3(1.0, 0.96, 1.0) * sparkle;
+
+          // Bass + Vocals light up the vanishing point halo at the tunnel core
+          float horizon = smoothstep(10.0, 50.0, vDist);
+          vec3 bassCore = mix(uColorB, vec3(0.4, 0.9, 1.0), 0.35) * (0.45 + uBass * 0.75);
+          vec3 vocalHalo = vec3(1.0, 0.95, 0.8) * uVocals * 1.1;
+          col = mix(col, bassCore + vocalHalo, horizon * 0.78);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+
+    const gradTunnelMesh = new THREE.Mesh(gradTunnelGeo, gradTunnelMat);
+    gradTunnelMesh.position.z = -18;
+    gradientTunnelGroup.add(gradTunnelMesh);
+
+    // 5 INDEPENDENT PER-PART ELEMENTS (distinct colors, separate motion)
+    // 1. Drums (Amber): expanding transverse pulse rings
+    const drumRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+    });
+    const drumRingGeo = new THREE.TorusGeometry(3.8, 0.11, 10, 48);
+    const drumRings: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(drumRingGeo, drumRingMat);
+      m.position.z = -i * 10 - 2;
+      gradientTunnelGroup.add(m);
+      drumRings.push(m);
+    }
+
+    // 2. Bass (Cyan): heavy pulsing floor rails
+    const bassMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+    });
+    const bassGeo = new THREE.BoxGeometry(0.45, 0.45, 34);
+    const bassLeft = new THREE.Mesh(bassGeo, bassMat);
+    const bassRight = new THREE.Mesh(bassGeo, bassMat);
+    bassLeft.position.set(-2.3, -2.5, -14);
+    bassRight.position.set(2.3, -2.5, -14);
+    gradientTunnelGroup.add(bassLeft, bassRight);
+
+    // 3. Chords (Purple): drifting arched energy ribbons
+    const chordMat = new THREE.MeshBasicMaterial({
+      color: 0xa855f7,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+    });
+    const chordGeo = new THREE.TorusGeometry(4.2, 0.14, 8, 32, Math.PI);
+    const chordArches: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const arch = new THREE.Mesh(chordGeo, chordMat);
+      arch.position.z = -i * 12 - 5;
+      gradientTunnelGroup.add(arch);
+      chordArches.push(arch);
+    }
+
+    // 4. Lead (Pink): fast spiraling energy streaks
+    const leadMat = new THREE.MeshBasicMaterial({
+      color: 0xec4899,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+    });
+    const leadGeo = new THREE.OctahedronGeometry(0.28, 0);
+    const leadStreaks: THREE.Mesh[] = [];
+    for (let i = 0; i < 8; i++) {
+      const s = new THREE.Mesh(leadGeo, leadMat);
+      gradientTunnelGroup.add(s);
+      leadStreaks.push(s);
+    }
+
+    // 5. Vocals (Emerald): pulsing center vocal orb
+    const vocalMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+    });
+    const vocalOrb = new THREE.Mesh(new THREE.SphereGeometry(0.85, 24, 24), vocalMat);
+    vocalOrb.position.set(0, 0, -11);
+    gradientTunnelGroup.add(vocalOrb);
+
+    scene.add(gradientTunnelGroup);
+
+    /* ========================================================================
        RESIZE OBSERVER
        ======================================================================== */
     const handleResize = () => {
@@ -299,7 +469,17 @@ const Stage3D: React.FC<Stage3DProps> = ({
     /* ========================================================================
        IMPERATIVE 60FPS ANIMATION LOOP
        ======================================================================== */
-    const fft: FftBandEnergy = { subBass: 0, mid: 0, high: 0, rms: 0 };
+    const fft: FftBandEnergy = {
+      subBass: 0,
+      mid: 0,
+      high: 0,
+      rms: 0,
+      drums: 0,
+      bass: 0,
+      chords: 0,
+      lead: 0,
+      vocals: 0,
+    };
     const camTargetPos = new THREE.Vector3(0, 3.2, 9.5);
     const lookTarget = new THREE.Vector3(0, 0, 0);
     let camRoll = 0;
@@ -345,6 +525,7 @@ const Stage3D: React.FC<Stage3DProps> = ({
       sphereGroup.visible = vis.geometry === 'cyberSphere';
       ringsGroup.visible = vis.geometry === 'crystalRings';
       tunnelGroup.visible = vis.geometry === 'starTunnel';
+      gradientTunnelGroup.visible = vis.geometry === 'gradientTunnel';
 
       if (gridGroup.visible) {
         gridMat.color.copy(currentPrimary);
@@ -470,6 +651,73 @@ const Stage3D: React.FC<Stage3DProps> = ({
           const pulse = 1 + bassKick * 0.22 + Math.sin(elapsed * 3 + i * 0.5) * 0.06;
           frame.scale.setScalar(pulse);
         }
+      } else if (gradientTunnelGroup.visible) {
+        const d = fft.drums * react;
+        const b = fft.bass * react;
+        const c = fft.chords * react;
+        const l = fft.lead * react;
+        const v = fft.vocals * react;
+
+        gradTunnelUniforms.uTime.value = elapsed;
+        gradTunnelUniforms.uDrums.value = d;
+        gradTunnelUniforms.uBass.value = b;
+        gradTunnelUniforms.uChords.value = c;
+        gradTunnelUniforms.uLead.value = l;
+        gradTunnelUniforms.uVocals.value = v;
+        gradTunnelUniforms.uBloom.value = bloom;
+        gradTunnelUniforms.uColorA.value.copy(currentPrimary);
+        gradTunnelUniforms.uColorB.value.copy(currentSecondary);
+
+        // 1. Drums (Amber): fast rushing pulse rings
+        for (let i = 0; i < drumRings.length; i++) {
+          const r = drumRings[i];
+          r.position.z += dt * (8 + d * 18) * speed;
+          if (r.position.z > 6) r.position.z -= 40;
+          const sc = 0.82 + d * 0.42;
+          r.scale.set(sc, sc, 1);
+        }
+        drumRingMat.opacity = Math.min(1, 0.28 + d * 0.72);
+
+        // 2. Bass (Cyan): heavy breathing floor rails
+        const railScale = 0.8 + b * 2.2;
+        bassLeft.scale.set(railScale, railScale, 1);
+        bassRight.scale.set(railScale, railScale, 1);
+        bassLeft.position.y = -2.6 + b * 0.4;
+        bassRight.position.y = -2.6 + b * 0.4;
+        bassMat.opacity = Math.min(1, 0.3 + b * 0.7);
+
+        // 3. Chords (Purple): drifting arches rotating independently
+        for (let i = 0; i < chordArches.length; i++) {
+          const arch = chordArches[i];
+          arch.position.z += dt * (4 + c * 6) * speed;
+          if (arch.position.z > 6) arch.position.z -= 36;
+          arch.rotation.z = Math.sin(elapsed * 0.8 + i * 2.0) * 1.4;
+          const archScale = 0.9 + c * 0.25;
+          arch.scale.setScalar(archScale);
+        }
+        chordMat.opacity = Math.min(1, 0.25 + c * 0.7);
+
+        // 4. Lead (Pink): fast spiraling energy streaks
+        for (let i = 0; i < leadStreaks.length; i++) {
+          const s = leadStreaks[i];
+          const ang = elapsed * 2.6 + (i / leadStreaks.length) * Math.PI * 2;
+          const rad = 2.6 + Math.sin(elapsed * 3 + i) * 0.6;
+          s.position.set(
+            Math.cos(ang) * rad,
+            Math.sin(ang) * rad,
+            -2 - ((i * 3.5 + elapsed * 12) % 28)
+          );
+          s.rotation.x += dt * 3;
+          s.rotation.y += dt * 4;
+          s.scale.set(0.6 + l * 1.1, 0.6 + l * 1.1, 1.5 + l * 3.5);
+        }
+        leadMat.opacity = Math.min(1, 0.3 + l * 0.75);
+
+        // 5. Vocals (Emerald): pulsing center vocal orb
+        const vScale = 0.55 + v * 1.45;
+        vocalOrb.scale.setScalar(vScale);
+        vocalOrb.position.y = Math.sin(elapsed * 2.4) * 0.35;
+        vocalMat.opacity = Math.min(1, 0.2 + v * 0.85);
       }
 
       /* ======================================================================
