@@ -2,7 +2,7 @@ import type { InstrumentDefinition } from './types';
 import { GrooveboxDefinition } from '../instruments/groovebox';
 import { SampleGrooveboxDefinition } from '../instruments/sample-groovebox';
 import { AudioArrangerDefinition } from '../instruments/audio-arranger';
-import { Aether8Definition } from '../instruments/aether8';
+import { ModulizerDefinition } from '../instruments/modulizer';
 import { RileyRackDefinition } from '../instruments/riley-rack';
 import { DjMixerDefinition } from '../instruments/dj-mixer';
 import { VoiceStudioDefinition } from '../instruments/voice-studio';
@@ -11,7 +11,7 @@ export const INSTRUMENT_REGISTRY: InstrumentDefinition[] = [
   GrooveboxDefinition,
   SampleGrooveboxDefinition,
   AudioArrangerDefinition,
-  Aether8Definition,
+  ModulizerDefinition,
   RileyRackDefinition,
   DjMixerDefinition,
   VoiceStudioDefinition,

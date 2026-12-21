@@ -248,7 +248,7 @@ button {
    ========================================================================== */
 
 [data-theme="soft-dark"] .inst-groovebox,
-[data-theme="soft-dark"] .inst-aether8,
+[data-theme="soft-dark"] .inst-modulizer,
 [data-theme="soft-dark"] .inst-rileyrack {
   background-color: #202632 !important;
 }
@@ -361,14 +361,14 @@ button {
 }
 
 [data-theme="light"] .inst-groovebox,
-[data-theme="light"] .inst-aether8,
+[data-theme="light"] .inst-modulizer,
 [data-theme="light"] .inst-rileyrack {
   background-color: #E2E7EF !important;
   color: #0F172A !important;
 }
 
 [data-theme="soft-light"] .inst-groovebox,
-[data-theme="soft-light"] .inst-aether8,
+[data-theme="soft-light"] .inst-modulizer,
 [data-theme="soft-light"] .inst-rileyrack {
   background-color: #CFD6E0 !important;
   color: #111827 !important;
