@@ -33,6 +33,25 @@ export interface TrackChannelGraph {
   meterBuf: Uint8Array<ArrayBuffer>;
 }
 
+const ENGINE_INPUT_TRIM: Record<string, number> = {
+  'tr-808': 0.72,
+  'tr-909': 0.70,
+  'linndrum': 0.65,
+  'tb-303': 0.60,
+  'sh-101': 0.68,
+  'minimoog-d': 0.62,
+  'bass-station-2': 0.60,
+  'juno-106': 0.82,
+  'jupiter-8': 0.78,
+  'prophet-5': 0.78,
+  'oberheim-obxa': 0.78,
+  'korg-ms20': 0.58,
+  'korg-ms2000': 0.72,
+  'arp-odyssey': 0.64,
+  'yamaha-dx7': 0.76,
+  'pro-synth': 0.75,
+};
+
 function createReverbImpulse(ctx: AudioContext, durationSec = 2.4, decay = 2.8): AudioBuffer {
   const rate = ctx.sampleRate;
   const length = Math.max(1, Math.floor(rate * durationSec));
@@ -373,6 +392,9 @@ export class ModulizerAudioEngine {
       if (!ch || !track) continue;
 
       this.rebuildInsertChainIfNeeded(ch, track.insertFx);
+
+      const trim = ENGINE_INPUT_TRIM[track.engineId] ?? 0.72;
+      ch.input.gain.setTargetAtTime(trim, now, 0.02);
 
       const audible = anySolo ? track.mixer.solo : !track.mixer.mute;
       const targetVol = audible ? Math.max(0, Math.min(1.5, track.mixer.volume)) : 0;

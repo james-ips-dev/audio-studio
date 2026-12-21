@@ -31,14 +31,14 @@ const INITIAL_TRACK_SPECS: {
   reverbSend: number;
   delaySend: number;
 }[] = [
-  { name: 'KICK 808', engineId: 'tr-808', drumVoice: 'bd', defaultPitch: 36, volume: 1.0, pan: 0, reverbSend: 0.0, delaySend: 0.0 },
-  { name: 'SNARE 808', engineId: 'tr-808', drumVoice: 'sd', defaultPitch: 38, volume: 0.85, pan: 0, reverbSend: 0.16, delaySend: 0.0 },
-  { name: 'CH 909', engineId: 'tr-909', drumVoice: 'ch', defaultPitch: 42, volume: 0.62, pan: -0.18, reverbSend: 0.05, delaySend: 0.12 },
-  { name: 'OH 909', engineId: 'tr-909', drumVoice: 'oh', defaultPitch: 46, volume: 0.55, pan: 0.22, reverbSend: 0.14, delaySend: 0.18 },
-  { name: 'ACID 303', engineId: 'tb-303', defaultPitch: 36, volume: 0.72, pan: 0, reverbSend: 0.08, delaySend: 0.28 },
-  { name: 'MOOG SUB', engineId: 'minimoog-d', defaultPitch: 48, volume: 0.68, pan: -0.12, reverbSend: 0.12, delaySend: 0.2 },
-  { name: 'JUNO PAD', engineId: 'juno-106', defaultPitch: 60, volume: 0.52, pan: 0.18, reverbSend: 0.42, delaySend: 0.22 },
-  { name: 'MS-20 MOD', engineId: 'korg-ms20', defaultPitch: 60, volume: 0.48, pan: 0.08, reverbSend: 0.35, delaySend: 0.45 },
+  { name: 'KICK 808', engineId: 'tr-808', drumVoice: 'bd', defaultPitch: 36, volume: 0.86, pan: 0, reverbSend: 0.0, delaySend: 0.0 },
+  { name: 'SNARE 808', engineId: 'tr-808', drumVoice: 'sd', defaultPitch: 38, volume: 0.78, pan: 0, reverbSend: 0.16, delaySend: 0.0 },
+  { name: 'CH 909', engineId: 'tr-909', drumVoice: 'ch', defaultPitch: 42, volume: 0.70, pan: -0.18, reverbSend: 0.05, delaySend: 0.12 },
+  { name: 'OH 909', engineId: 'tr-909', drumVoice: 'oh', defaultPitch: 46, volume: 0.66, pan: 0.22, reverbSend: 0.14, delaySend: 0.18 },
+  { name: 'ACID 303', engineId: 'tb-303', defaultPitch: 36, volume: 0.74, pan: 0, reverbSend: 0.08, delaySend: 0.28 },
+  { name: 'MOOG SUB', engineId: 'minimoog-d', defaultPitch: 48, volume: 0.72, pan: -0.12, reverbSend: 0.12, delaySend: 0.2 },
+  { name: 'JUNO PAD', engineId: 'juno-106', defaultPitch: 60, volume: 0.72, pan: 0.18, reverbSend: 0.42, delaySend: 0.22 },
+  { name: 'MS-20 MOD', engineId: 'korg-ms20', defaultPitch: 60, volume: 0.68, pan: 0.08, reverbSend: 0.35, delaySend: 0.45 },
 ];
 
 export function createEmptyStep(defaultPitch = 60): StepCell {

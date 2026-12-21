@@ -56,6 +56,7 @@ export const ModulizerRoot: React.FC<InstrumentComponentProps> = ({
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState(0);
   const [viewBar, setViewBar] = useState(0);
+  const [followPlayhead, setFollowPlayhead] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentStep, setCurrentStep] = useState(-1);
   const [currentSongBlockIndex, setCurrentSongBlockIndex] = useState(-1);
@@ -199,16 +200,29 @@ export const ModulizerRoot: React.FC<InstrumentComponentProps> = ({
     setProject((prev) => {
       const pat = prev.patterns[prev.activePatternId];
       if (!pat) return prev;
-      return {
+      const next: ModulizerProject = {
         ...prev,
         patterns: {
           ...prev.patterns,
           [prev.activePatternId]: { ...pat, bars },
         },
       };
+      // Sync ref immediately so scheduler wraps bar length without lag
+      projectRef.current = next;
+      return next;
     });
+    schedulerRef.current?.clampStep(bars * 16);
     setViewBar((b) => Math.min(b, bars - 1));
   }, []);
+
+  // Automatically follow the active playing bar when FOLLOW is enabled
+  useEffect(() => {
+    if (!isPlaying || !followPlayhead || currentStep < 0) return;
+    const pat = projectRef.current.patterns[projectRef.current.activePatternId];
+    if (!pat) return;
+    const playingBar = Math.min(pat.bars - 1, Math.floor(currentStep / 16));
+    setViewBar((prev) => (prev === playingBar ? prev : playingBar));
+  }, [currentStep, followPlayhead, isPlaying]);
 
   const handleToggleStep = useCallback((trackIndex: number, stepIndex: number) => {
     setProject((prev) => {
@@ -875,9 +889,14 @@ export const ModulizerRoot: React.FC<InstrumentComponentProps> = ({
             project={project}
             selectedTrack={selectedTrack}
             viewBar={viewBar}
+            followPlayhead={followPlayhead}
             currentStep={currentStep}
             onSelectTrack={setSelectedTrack}
-            onViewBarChange={setViewBar}
+            onViewBarChange={(b) => {
+              setFollowPlayhead(false);
+              setViewBar(b);
+            }}
+            onToggleFollow={() => setFollowPlayhead((f) => !f)}
             onSetPatternBars={handleSetPatternBars}
             onToggleStep={handleToggleStep}
             onUpdateStep={handleUpdateStep}

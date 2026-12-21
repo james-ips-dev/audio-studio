@@ -91,6 +91,12 @@ export class ModularScheduler {
     this.callbacks.onSongBlockChange?.(-1);
   }
 
+  public clampStep(totalSteps: number): void {
+    if (totalSteps > 0 && this.currentStep >= totalSteps) {
+      this.currentStep = this.currentStep % totalSteps;
+    }
+  }
+
   private resolveCurrentPatternId(project: ModulizerProject): {
     patternId: ModulizerProject['activePatternId'];
     mutedTracks: number[];

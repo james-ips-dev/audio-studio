@@ -24,9 +24,11 @@ interface SequencerViewProps {
   project: ModulizerProject;
   selectedTrack: number;
   viewBar: number; // 0..3
+  followPlayhead: boolean;
   currentStep: number; // -1 when stopped, else 0..63
   onSelectTrack: (trackIndex: number) => void;
   onViewBarChange: (bar: number) => void;
+  onToggleFollow: () => void;
   onSetPatternBars: (bars: 1 | 2 | 3 | 4) => void;
   onToggleStep: (trackIndex: number, stepIndex: number) => void;
   onUpdateStep: (
@@ -51,9 +53,11 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   project,
   selectedTrack,
   viewBar,
+  followPlayhead,
   currentStep,
   onSelectTrack,
   onViewBarChange,
+  onToggleFollow,
   onSetPatternBars,
   onToggleStep,
   onUpdateStep,
@@ -99,6 +103,14 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 {len}B
               </button>
             ))}
+            {project.playbackMode === 'song' && (
+              <span
+                className="ml-1 rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300"
+                title="Currently playing the Song timeline — switch to LIVE in MATRIX to loop a single pattern"
+              >
+                SONG
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1 border-l border-white/10 pl-3">
@@ -129,6 +141,18 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={onToggleFollow}
+              title="Automatically follow the playing bar when pattern length > 1 bar"
+              className={`ml-1 rounded border px-2 py-0.5 text-[9px] font-bold transition ${
+                followPlayhead
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                  : 'border-white/10 bg-white/5 text-gray-400 hover:bg-white/10'
+              }`}
+            >
+              FOLLOW
+            </button>
           </div>
         </div>
 
